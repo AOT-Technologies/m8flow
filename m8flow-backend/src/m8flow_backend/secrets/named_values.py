@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import uuid
@@ -112,7 +113,7 @@ def value_by_name(session: Session, *, tenant_id: str, name: str) -> str | None:
     if row is None or not row.is_configured:
         return None
     if not row.is_sensitive:
-        return None if row.value is None else str(row.value)
+        return _as_text(row.value)
     if not row.provider_key:
         return None
     configuration_id = _configuration_id_for_provider_key(row.provider_key, named_value_id=row.id)
@@ -124,6 +125,19 @@ def value_by_name(session: Session, *, tenant_id: str, name: str) -> str | None:
 
 def get_named_value(session: Session, *, tenant_id: str, variable_id: str) -> dict[str, Any]:
     return _serialize(_get_row(session, tenant_id=tenant_id, variable_id=variable_id))
+
+
+def _as_text(value: Any) -> str | None:
+    """An ordinary value (stored as JSON) as text: strings as typed, booleans as
+    True/False (value_by_name's existing contract), whole numbers without a trailing .0
+    (so a port saved as 465.0 reads as 465), anything else as JSON."""
+    if value is None or isinstance(value, str | bool):
+        return None if value is None else str(value)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, int | float):
+        return str(value)
+    return json.dumps(value)
 
 
 def create_named_value(

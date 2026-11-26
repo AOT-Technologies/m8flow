@@ -345,7 +345,7 @@ def test_a_stale_send_is_parked_when_the_tenant_lost_its_smtp(app, db_session):
 
     with app.app_context():
         g.db_session = db_session
-        assert ExternalFormNotificationService.mark_smtp_unconfigured([row.id], "no SMTP") == 1
+        assert ExternalFormNotificationService.mark_smtp_unconfigured([row.id], "no SMTP") == [row.id]
 
     db_session.expire_all()
     assert (row.status, row.notified_at_in_seconds) == (ExternalFormRequestStatus.smtp_unconfigured.value, None)
@@ -631,3 +631,26 @@ def test_standard_variables_configure_starttls_and_ssl(app, db_session):
 
     assert settings is not None
     assert (settings["starttls"], settings["ssl"], settings["port"]) == (True, False, 587)
+
+
+def test_named_values_stored_as_json_numbers_and_booleans_read_as_text(app, db_session):
+    from m8flow_backend.identity import ensure_tenant, ensure_user
+    from m8flow_backend.secrets.named_values import create_named_value
+
+    tenant = "json-value-tenant"
+    ensure_tenant(db_session, tenant_id=tenant, slug=tenant, name=tenant)
+    user = ensure_user(db_session, username="cara", service="https://example.test/realms/m8flow", service_id="cara")
+    for name, value in (
+        ("NATS_SMTP_HOST", "smtp.named.test"),
+        ("NATS_SMTP_FROM_EMAIL", "noreply@named.test"),
+        ("NATS_SMTP_PORT", 465.0),
+        ("NATS_SMTP_SSL", True),
+    ):
+        create_named_value(db_session, tenant_id=tenant, body={"name": name, "value": value}, user_id=user.id)
+    db_session.commit()
+
+    with app.app_context():
+        settings = ExternalFormNotificationService.resolve_smtp_settings(tenant)
+
+    assert settings["port"] == 465
+    assert settings["ssl"] is True

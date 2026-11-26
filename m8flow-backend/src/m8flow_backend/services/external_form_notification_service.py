@@ -411,15 +411,16 @@ class ExternalFormNotificationService:
         }
 
     @classmethod
-    def mark_smtp_unconfigured(cls, request_ids: list[int], reason: str) -> int:
-        """Park requests that cannot be emailed because the tenant has no usable SMTP config.
+    def mark_smtp_unconfigured(cls, request_ids: list[int], reason: str) -> list[int]:
+        """Park requests that cannot be emailed because the tenant has no usable SMTP config,
+        returning the ids actually parked.
 
         'smtp_unconfigured' is outside CLAIMABLE_STATUSES, so the sweep stops considering
         these rows entirely -- this is what ends the indefinite retry loop. The status
         guard mirrors release_failed(): a row the recipient just submitted, or one another
         worker already claimed, is left alone."""
         if not request_ids:
-            return 0
+            return []
         now = int(time.time())
         result = db.session.execute(
             sa_update(ExternalFormRequestModel)
@@ -433,10 +434,12 @@ class ExternalFormNotificationService:
                 updated_at=datetime.fromtimestamp(now, timezone.utc),
                 last_error=truncate_last_error(reason),
             )
+            .returning(ExternalFormRequestModel.id)
             .execution_options(synchronize_session=False)
         )
+        parked = list(result.scalars())
         db.session.commit()
-        return result.rowcount
+        return parked
 
     @classmethod
     def revive_smtp_unconfigured(cls, tenant_id: str) -> int:
