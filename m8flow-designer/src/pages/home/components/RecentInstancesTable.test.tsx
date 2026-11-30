@@ -55,7 +55,7 @@ describe('RecentInstancesTable', () => {
     expect(screen.getByText('No recent process instances.')).toBeInTheDocument();
   });
 
-  it('makes each row a focusable button that opens the instance on click or Enter', () => {
+  it('makes each row a focusable button that opens the instance on click, Enter or Space', () => {
     const row = {
       id: 721,
       tenant_id: 't1',
@@ -82,8 +82,12 @@ describe('RecentInstancesTable', () => {
     expect(screen.getByText('instance page')).toBeInTheDocument();
     unmount();
 
-    renderAt();
-    fireEvent.keyDown(screen.getByRole('button', { name: /Single Approval test/ }), { key: 'Enter' });
-    expect(screen.getByText('instance page')).toBeInTheDocument();
+    // Keyboard is the only path now that the row has no nested link: Enter and Space both open it.
+    for (const key of ['Enter', ' ']) {
+      const view = renderAt();
+      fireEvent.keyDown(screen.getByRole('button', { name: /Single Approval test/ }), { key });
+      expect(screen.getByText('instance page')).toBeInTheDocument();
+      view.unmount();
+    }
   });
 });
