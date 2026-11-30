@@ -121,6 +121,22 @@ describe('ProcessInstancesPage', () => {
     expect(screen.queryByRole('columnheader', { name: 'Involvement' })).not.toBeInTheDocument();
   });
 
+  it('keeps Involvement in the All-tenants view for a row only assigned to the user', async () => {
+    stubFetch({
+      results: [
+        mockInstance({ id: 1, tenant_id: 't1', tenant_name: 'Tenant One', started_by_me: false, assigned_to_me: true }),
+      ],
+      pagination: { count: 1, total: 1, pages: 1 },
+    });
+
+    renderWithOutlet({ scopedTenantId: null, selectedTenantId: null, isSuperAdmin: true });
+
+    await screen.findByText('Tenant One');
+    expect(screen.getByRole('columnheader', { name: 'Involvement' })).toBeInTheDocument();
+    expect(screen.getByText('Assigned to me')).toBeInTheDocument();
+    expect(screen.queryByText('Started by me')).not.toBeInTheDocument();
+  });
+
   it('fetches and renders instances for a concrete tenant', async () => {
     const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 1, pages: 1 } });
 
