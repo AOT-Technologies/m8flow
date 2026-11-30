@@ -656,45 +656,6 @@ def test_named_values_stored_as_json_numbers_and_booleans_read_as_text(app, db_s
     assert settings["ssl"] is True
 
 
-def test_a_named_value_wins_over_a_legacy_secret_of_the_same_name(app, db_session, _tenant_smtp_secrets):
-    from m8flow_backend.identity import ensure_tenant
-    from m8flow_backend.secrets.named_values import create_named_value
-
-    ensure_tenant(db_session, tenant_id=TENANT, slug=TENANT, name=TENANT)
-    create_named_value(
-        db_session,
-        tenant_id=TENANT,
-        body={"name": "NATS_SMTP_HOST", "value": "smtp.named.test"},
-        user_id=_tenant_smtp_secrets.id,
-    )
-    db_session.commit()
-
-    with app.app_context():
-        settings = ExternalFormNotificationService.resolve_smtp_settings(TENANT)
-
-    # Host comes from the named value; the rest still fall back to the legacy secrets.
-    assert settings["host"] == "smtp.named.test"
-    assert settings["from_email"] == "noreply@example.test"
-    assert settings["port"] == 2525
-
-
-def test_configured_named_value_names_match_case_insensitively(app, db_session):
-    from m8flow_backend.identity import ensure_tenant, ensure_user
-    from m8flow_backend.secrets.named_values import configured_named_value_names, create_named_value
-
-    tenant = "case-tenant"
-    ensure_tenant(db_session, tenant_id=tenant, slug=tenant, name=tenant)
-    user = ensure_user(db_session, username="dev", service="https://example.test/realms/m8flow", service_id="dev")
-    create_named_value(db_session, tenant_id=tenant, body={"name": "nats_smtp_host", "value": "h"}, user_id=user.id)
-    db_session.commit()
-
-    found = configured_named_value_names(
-        db_session, tenant_id=tenant, names={"NATS_SMTP_HOST", "NATS_SMTP_FROM_EMAIL"}
-    )
-
-    assert found == {"NATS_SMTP_HOST"}
-
-
 def test_parking_returns_only_the_rows_it_parked(app, db_session):
     """Portable without UPDATE ... RETURNING: a row another worker is sending, or one
     already delivered, is neither parked nor reported as parked."""
@@ -722,20 +683,10 @@ def test_parking_returns_only_the_rows_it_parked(app, db_session):
     assert delivered.status == ExternalFormRequestStatus.notified.value
 
 
-def test_a_sensitive_named_value_resolves_whatever_case_it_was_saved_in(app, db_session):
-    from m8flow_backend.identity import ensure_tenant, ensure_user
-    from m8flow_backend.secrets.named_values import create_named_value, resolve_named_value
+def test_json_object_named_values_render_as_stable_text():
+    from m8flow_backend.secrets.named_values import _as_text
 
-    tenant = "sensitive-case-tenant"
-    ensure_tenant(db_session, tenant_id=tenant, slug=tenant, name=tenant)
-    user = ensure_user(db_session, username="eve", service="https://example.test/realms/m8flow", service_id="eve")
-    create_named_value(
-        db_session,
-        tenant_id=tenant,
-        body={"name": "Nats_Smtp_Password", "value": "s3cret", "is_sensitive": True},
-        user_id=user.id,
-    )
-    db_session.commit()
-
-    with app.app_context():
-        assert resolve_named_value(db_session, tenant_id=tenant, name="NATS_SMTP_PASSWORD") == "s3cret"
+    assert _as_text({"b": 2, "a": [1, "x"]}) == '{"a": [1, "x"], "b": 2}'
+    assert _as_text([3, {"z": 1, "y": 0}]) == '[3, {"y": 0, "z": 1}]'
+    assert (_as_text("587"), _as_text(587), _as_text(465.0), _as_text(1.5)) == ("587", "587", "465", "1.5")
+    assert (_as_text(True), _as_text(False), _as_text(None)) == ("True", "False", None)

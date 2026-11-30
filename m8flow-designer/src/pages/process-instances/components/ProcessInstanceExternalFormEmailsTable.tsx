@@ -19,6 +19,11 @@ import { Card } from '@/components/ui/card';
 
 type Tone = 'success' | 'error' | 'warning' | 'muted' | 'info';
 
+// While an email is waiting or being sent, re-read the list this often so a resend's
+// outcome (sent or failed) shows without reopening the tab. Stops once none are in flight.
+export const IN_FLIGHT_POLL_MS = 10_000;
+const IN_FLIGHT_STATUSES = new Set(['pending', 'sending']);
+
 type StatusStyle = { labelKey: ParseKeys; tone: Tone };
 
 const STATUS: Record<ExternalFormEmailStatus, StatusStyle> = {
@@ -94,6 +99,13 @@ export function ProcessInstanceExternalFormEmailsTable({
       cancelled = true;
     };
   }, [instanceId, tenantId, reloadKey, t]);
+
+  const inFlight = rows.some((row) => IN_FLIGHT_STATUSES.has(row.effective_status));
+  useEffect(() => {
+    if (!inFlight) return undefined;
+    const timer = window.setTimeout(() => setReloadKey((key) => key + 1), IN_FLIGHT_POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [inFlight, rows]);
 
   async function confirmResend() {
     const target = pendingResend;
@@ -217,7 +229,8 @@ export function ProcessInstanceExternalFormEmailsTable({
         </Alert>
       ) : null}
 
-      {loading ? (
+      {/* Loading text on the first load only; background refreshes keep the table. */}
+      {loading && rows.length === 0 ? (
         <p className="py-8 text-sm text-muted-foreground" aria-busy="true">
           {t('processInstances.emails.loading')}
         </p>

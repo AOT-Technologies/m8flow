@@ -234,20 +234,29 @@ class ExternalFormService:
     ) -> dict[str, Any]:
         """to_admin_dict() plus what the admin UI derives its status and actions from.
 
-        effective_status reports a delivered link past its expiry as expired: rows only
-        flip to "expired" when the recipient opens them, so the stored status lags.
-        stuck_sending flags a claim older than the send lease (a worker died mid-send)."""
+        effective_status reports a delivered link past its expiry as expired, and an open
+        link whose task already closed (e.g. by a boundary event) as cancelled: rows only
+        change when the recipient or a resend touches them, so the stored status lags.
+        Such a closed row is not resendable -- reissue() would refuse it with a 409, and
+        still re-checks at execution time to cover races. stuck_sending flags a claim older
+        than the send lease (a worker died mid-send)."""
         view = row.to_admin_dict()
+        task_closed = row.status in OPEN_STATUSES and work_item is not None and work_item.completed
         expired = (
             row.status in _DELIVERED_STATUSES
             and row.expires_at_in_seconds is not None
             and row.expires_at_in_seconds < now
         )
-        view["effective_status"] = ExternalFormRequestStatus.expired.value if expired else row.status
+        if task_closed:
+            view["effective_status"] = ExternalFormRequestStatus.cancelled.value
+        elif expired:
+            view["effective_status"] = ExternalFormRequestStatus.expired.value
+        else:
+            view["effective_status"] = row.status
         view["stuck_sending"] = (
             row.status == ExternalFormRequestStatus.sending.value and not cls._send_in_flight(row, now)
         )
-        view["resendable"] = cls.resend_blocked_reason(row, now) is None
+        view["resendable"] = not task_closed and cls.resend_blocked_reason(row, now) is None
         view["task_name"] = work_item.task_name if work_item is not None else None
         view["task_title"] = work_item.task_title if work_item is not None else None
         return view

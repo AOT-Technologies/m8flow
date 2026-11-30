@@ -320,7 +320,7 @@ def test_admin_view_resend_and_stuck_rules(status, notified_offset, resendable, 
         notified_at_in_seconds=None if notified_offset is None else now + notified_offset,
         expires_at_in_seconds=now + 60,
     )
-    work_item = SimpleNamespace(task_name="Approve", task_title="Approve request")
+    work_item = SimpleNamespace(task_name="Approve", task_title="Approve request", completed=False)
 
     view = ExternalFormService.admin_view(row, now, work_item)
 
@@ -398,3 +398,56 @@ def test_status_filter_pages_over_the_effective_status(client, db_session):
         seen |= {row["id"] for row in body["results"]}
 
     assert seen == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "expected_status", "resendable"),
+    [
+        ("notified", "cancelled", False),
+        ("failed", "cancelled", False),
+        ("pending", "cancelled", False),
+        # Closed by its own submission: the work item is completed too, but this row is done.
+        ("submitted", "submitted", False),
+    ],
+)
+def test_a_link_whose_task_already_closed_is_not_offered_for_resend(status, expected_status, resendable):
+    """A boundary event can close the task while the stored row still says notified; the
+    list must not offer a Resend that reissue() would refuse with 409."""
+    from types import SimpleNamespace
+
+    from m8flow_backend.services.external_form_service import ExternalFormService
+
+    now = 1_800_000_000
+    row = ExternalFormRequestModel(
+        id=1,
+        process_instance_id=7,
+        task_guid="g",
+        email="r@example.test",
+        status=status,
+        attempts=1,
+        notified_at_in_seconds=now - 100,
+        expires_at_in_seconds=now + 600,
+    )
+    closed = SimpleNamespace(task_name="approve", task_title="Approve", completed=True)
+    open_item = SimpleNamespace(task_name="approve", task_title="Approve", completed=False)
+
+    view = ExternalFormService.admin_view(row, now, closed)
+
+    assert (view["effective_status"], view["resendable"]) == (expected_status, resendable)
+    if status == "notified":
+        still_open = ExternalFormService.admin_view(row, now, open_item)
+        assert (still_open["effective_status"], still_open["resendable"]) == ("notified", True)
+
+
+def test_status_filter_failed_leaves_out_lapsed_failed_links(client, db_session):
+    now = int(time.time())
+    lapsed = _request_row(db_session, reference_id="ref-failed-lapsed", status="failed", notified_at=now - 10)
+    lapsed.expires_at_in_seconds = now - 1
+    live = _request_row(db_session, reference_id="ref-failed-live", status="failed", notified_at=now - 10)
+    live.expires_at_in_seconds = now + 3600
+    db_session.commit()
+    _, headers = _login_user(client, db_session, username="admin12", groups=["t1:tenant-admin"])
+
+    body = client.get("/v1.0/m8flow/external-form-notifications?status=failed", headers=headers).get_json()
+
+    assert {row["id"] for row in body["results"]} == {live.id}

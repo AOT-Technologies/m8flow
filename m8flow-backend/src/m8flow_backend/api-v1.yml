@@ -9206,8 +9206,11 @@ components:
           description: >
             status as the admin should read it: "expired" for a delivered (notified or
             failed) link whose expires_at_in_seconds is earlier than now (the link still works
-            during its expiry second, as the public link check does), which the stored status
-            only reflects once the recipient opens the link. Otherwise equal to status.
+            during its expiry second, as the public link check does), and "cancelled" for an
+            open link whose task has already closed (e.g. by a boundary event). The stored
+            status only catches up once the recipient opens the link or a resend is tried.
+            Otherwise equal to status. The status filter matches stored status for the
+            closed-task case.
         stuck_sending:
           type: boolean
           description: True when the row has been "sending" for longer than the send lease.

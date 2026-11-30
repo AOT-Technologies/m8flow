@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import type { ExternalFormEmail } from '@/lib/externalFormNotificationsApi';
 
-import { ProcessInstanceExternalFormEmailsTable } from './ProcessInstanceExternalFormEmailsTable';
+import { IN_FLIGHT_POLL_MS, ProcessInstanceExternalFormEmailsTable } from './ProcessInstanceExternalFormEmailsTable';
 
 const fetchExternalFormEmails = vi.fn();
 const resendExternalFormEmail = vi.fn();
@@ -151,5 +151,29 @@ describe('ProcessInstanceExternalFormEmailsTable', () => {
     render(<ProcessInstanceExternalFormEmailsTable instanceId={7} canResend={false} />);
 
     expect(await screen.findByText('Showing the newest 1 of 250 emails.')).toBeInTheDocument();
+  });
+
+  it('re-reads while an email is waiting to send, then stops once it has an outcome', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchExternalFormEmails
+        .mockResolvedValueOnce(list([row({ status: 'pending', effective_status: 'pending' })]))
+        .mockResolvedValue(list([row({ status: 'notified', effective_status: 'notified' })]));
+
+      render(<ProcessInstanceExternalFormEmailsTable instanceId={7} canResend={false} />);
+      expect(await screen.findByText('Waiting to send')).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(IN_FLIGHT_POLL_MS);
+      await waitFor(() => expect(screen.queryByText('Waiting to send')).not.toBeInTheDocument());
+      // "Sent" is the column heading and now the row's status pill too.
+      expect(screen.getAllByText('Sent')).toHaveLength(2);
+      // The table stayed on screen during the background refresh.
+      expect(screen.queryByText('Loading external form emails…')).not.toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(IN_FLIGHT_POLL_MS * 3);
+      expect(fetchExternalFormEmails).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
