@@ -17,7 +17,7 @@ def check_backend_health() -> int:
         )
     except ValueError as exc:
         print(f"Healthcheck configuration error: {exc}", file=sys.stderr)
-        return 2
+        return 1
 
     try:
         port = int(os.environ.get("M8FLOW_BACKEND_PORT", "6840"))
@@ -29,7 +29,7 @@ def check_backend_health() -> int:
             "integer between 1 and 65535.",
             file=sys.stderr,
         )
-        return 2
+        return 1
 
     health_path = f"{version_prefix}/healthy"
     connection = client.HTTPConnection("127.0.0.1", port, timeout=5)

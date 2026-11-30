@@ -8,6 +8,9 @@ handlers may be shared while endpoint behavior remains compatible.
 from __future__ import annotations
 
 from collections.abc import Iterable
+import logging
+
+LOGGER = logging.getLogger(__name__)
 
 API_VERSION_SPEC_FILES: dict[str, str] = {
     "/v1.0": "api-v1.yml",
@@ -106,13 +109,43 @@ def register_flask_version_aliases(app) -> None:
             alias = replace_api_version_prefix(rule.rule, target_prefix)
             if alias is None:
                 continue
+            alias_methods = set(rule.methods or ())
+            matching_rules = [
+                existing
+                for existing in app.url_map.iter_rules()
+                if existing.rule == alias
+                and existing.subdomain == rule.subdomain
+                and existing.host == rule.host
+            ]
+            covered_methods: set[str] = set()
+            for existing in matching_rules:
+                overlapping_methods = alias_methods.intersection(existing.methods or ())
+                if not overlapping_methods:
+                    continue
+                covered_methods.update(overlapping_methods)
+                if (
+                    existing.endpoint != rule.endpoint
+                    or app.view_functions.get(existing.endpoint) is not view_func
+                    or existing.defaults != rule.defaults
+                ):
+                    LOGGER.warning(
+                        "Keeping pre-registered API version route %s for methods %s; "
+                        "not adding the corresponding alias from %s.",
+                        alias,
+                        ", ".join(sorted(overlapping_methods)),
+                        rule.rule,
+                    )
+
+            remaining_methods = alias_methods - covered_methods
+            if not remaining_methods:
+                continue
             app.add_url_rule(
                 alias,
                 endpoint=rule.endpoint,
                 view_func=view_func,
                 defaults=rule.defaults,
                 subdomain=rule.subdomain,
-                methods=rule.methods,
+                methods=remaining_methods,
                 strict_slashes=rule.strict_slashes,
                 provide_automatic_options=rule.provide_automatic_options,
                 host=rule.host,

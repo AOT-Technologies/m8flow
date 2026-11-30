@@ -175,6 +175,13 @@ extend that window). Critical login-flow failures stop Keycloak immediately
 after its bounded retries. Cold startup time depends on CPU and database
 performance; inspect the entrypoint logs before extending these Compose settings.
 
+The backend healthcheck probes the configured version's `/healthy` endpoint.
+Exit code `0` means healthy; any non-zero exit code means unhealthy to Docker or
+other container orchestrators. Configuration errors (such as an unsupported
+`M8FLOW_API_VERSION` or invalid backend port) also return non-zero and print a
+specific diagnostic to stderr; the code does not assign separate operational
+meanings to different failure categories.
+
 Normal rebuilds reuse the backend's Python dependency layer and Keycloak's Maven
 cache. Avoid `--no-cache` for routine source changes. For theme-only edits, rebuild
 just the authentication service with

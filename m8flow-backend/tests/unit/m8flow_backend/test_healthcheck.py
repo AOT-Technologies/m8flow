@@ -15,7 +15,7 @@ def test_healthcheck_reports_invalid_api_version_clearly_without_request(
         ),
     )
 
-    assert healthcheck.check_backend_health() == 2
+    assert healthcheck.check_backend_health() == 1
     output = capsys.readouterr()
     assert "Healthcheck configuration error" in output.err
     assert "Unsupported M8FLOW_API_VERSION 'v2.0'" in output.err
@@ -96,5 +96,5 @@ def test_healthcheck_rejects_invalid_port_without_connecting(monkeypatch, capsys
         ),
     )
 
-    assert healthcheck.check_backend_health() == 2
+    assert healthcheck.check_backend_health() == 1
     assert "M8FLOW_BACKEND_PORT must be an integer" in capsys.readouterr().err

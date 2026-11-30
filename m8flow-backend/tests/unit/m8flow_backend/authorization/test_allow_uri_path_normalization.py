@@ -267,6 +267,33 @@ def test_lifecycle_route_regex_does_not_match_other_instance_routes(path):
     assert authorization._LIFECYCLE_ROUTE.fullmatch(path) is None
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v3.0/process-instances/42/suspend",
+        "/v3.0/tasks/42/complete",
+        "/v2.0foo/process-instances/42/suspend",
+    ],
+)
+def test_unsupported_version_prefix_does_not_normalize_to_a_granted_resource(
+    path, regular_user, monkeypatch
+):
+    seen = []
+    canonical_resource = "/process-instances/42"
+
+    def resource_permitted(_session, _user, _action, _resource_type, resource_id, **_kwargs):
+        seen.append(resource_id)
+        # Model a grant that would allow a canonical lifecycle resource if the
+        # unsupported prefix were incorrectly stripped.
+        return resource_id == canonical_resource
+
+    monkeypatch.setattr(authorization, "_resource_permitted", resource_permitted)
+
+    assert authorization._normalize_authorization_path(path) == path
+    assert authorization.allow_uri(regular_user, "POST", path, session=object()) is False
+    assert seen == [path]
+
+
 @pytest.mark.parametrize("version_prefix", API_VERSION_PREFIXES)
 @pytest.mark.parametrize(
     ("suffix", "expected_instance"),

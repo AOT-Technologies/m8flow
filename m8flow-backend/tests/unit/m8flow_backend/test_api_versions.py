@@ -101,9 +101,11 @@ def test_flask_route_alias_uses_the_same_view_for_each_supported_version():
         return jsonify({"healthy": True})
 
     register_flask_version_aliases(app)
+    register_flask_version_aliases(app)
 
     rules = {rule.rule: rule for rule in app.url_map.iter_rules()}
     assert all(f"{prefix}/status" in rules for prefix in API_VERSION_PREFIXES)
+    assert sum(rule.rule == "/v2.0/status" for rule in app.url_map.iter_rules()) == 1
     assert rules["/v1.0/status"].endpoint == rules["/v2.0/status"].endpoint
     assert app.view_functions[rules["/v1.0/status"].endpoint] is status
 
@@ -112,6 +114,25 @@ def test_flask_route_alias_uses_the_same_view_for_each_supported_version():
         response = client.get(f"{version_prefix}/status")
         assert response.status_code == 200
         assert response.get_json() == {"healthy": True}
+
+
+def test_flask_route_alias_preserves_an_existing_version_specific_route():
+    app = Flask(__name__)
+
+    @app.get("/v1.0/status")
+    def status_v1():
+        return jsonify({"version": "v1"})
+
+    @app.get("/v2.0/status")
+    def status_v2():
+        return jsonify({"version": "v2"})
+
+    register_flask_version_aliases(app)
+
+    client = app.test_client()
+    assert client.get("/v1.0/status").get_json() == {"version": "v1"}
+    assert client.get("/v2.0/status").get_json() == {"version": "v2"}
+    assert sum(rule.rule == "/v2.0/status" for rule in app.url_map.iter_rules()) == 1
 
 
 def test_app_mounts_flask_and_connexion_routes_for_v2(client):
@@ -163,7 +184,16 @@ def test_supported_api_versions_receive_the_same_tenant_context_exemptions():
     )
 
     for version_prefix in API_VERSION_PREFIXES:
-        for suffix in ("/status", "/login", "/m8flow/session", "/m8flow/openapi.json"):
+        for suffix in (
+            "/status",
+            "/login",
+            "/m8flow/session",
+            "/m8flow/openapi.json",
+            "/m8flow/ui/",
+            "/m8flow/ui/swagger-ui-bundle.js",
+            "/m8flow/ui/swagger-ui-standalone-preset.js",
+            "/m8flow/ui/oauth2-redirect.html",
+        ):
             assert path_matches_any_prefix(
                 f"{version_prefix}{suffix}", TENANT_CONTEXT_EXEMPT_PATH_PREFIXES
             )
@@ -173,6 +203,42 @@ def test_supported_api_versions_receive_the_same_tenant_context_exemptions():
         assert path_matches_any_prefix(
             f"{version_prefix}/tasks", TENANT_CONTEXT_EXEMPT_PATH_PREFIXES
         ) is False
+
+
+def test_served_swagger_ui_and_asset_paths_are_tenant_context_exempt(client):
+    from urllib.parse import urljoin, urlparse
+
+    from m8flow_backend.auth.bind import (
+        TENANT_CONTEXT_EXEMPT_PATH_PREFIXES,
+        path_matches_any_prefix,
+    )
+
+    for version_prefix in API_VERSION_PREFIXES:
+        response = client.get(f"{version_prefix}/m8flow/ui/")
+        assert response.status_code == 200, f"{version_prefix}/m8flow/ui/"
+        assert "swagger-ui" in response.text.lower()
+
+        # Resolve local asset URLs from Connexion's actual HTML, so this test
+        # stays aligned with its Swagger UI packaging/path layout.
+        asset_references = re.findall(
+            r"(?:src|href)=[\"']([^\"']+)[\"']", response.text, flags=re.IGNORECASE
+        )
+        asset_paths = {
+            urlparse(urljoin(f"http://testserver{version_prefix}/m8flow/ui/", reference)).path
+            for reference in asset_references
+            if not urlparse(reference).netloc
+        }
+        local_docs_assets = {
+            path
+            for path in asset_paths
+            if path.startswith(f"{version_prefix}/m8flow/")
+            or path.startswith(f"{version_prefix}/static/")
+        }
+        assert local_docs_assets, f"No local Swagger UI assets found in {version_prefix} page"
+        for path in local_docs_assets:
+            assert path_matches_any_prefix(path, TENANT_CONTEXT_EXEMPT_PATH_PREFIXES)
+            asset_response = client.get(path)
+            assert asset_response.status_code == 200, path
 
 
 @pytest.mark.parametrize("version_prefix", API_VERSION_PREFIXES)

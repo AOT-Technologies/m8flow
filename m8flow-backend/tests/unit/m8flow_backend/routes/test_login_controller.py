@@ -79,6 +79,20 @@ def test_v2_login_preserves_configured_wsgi_prefix_in_callback_and_nonce_cookie(
     assert "Path=/api/v2.0/login_return" in nonce_cookie
 
 
+def test_login_callback_prefers_request_script_root_to_configured_prefix(monkeypatch):
+    from flask import Flask
+
+    from m8flow_backend.routes.login_controller import _login_return_path
+
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api")
+    app = Flask(__name__)
+    with app.test_request_context(
+        "/v2.0/login",
+        environ_overrides={"SCRIPT_NAME": "/proxy"},
+    ):
+        assert _login_return_path() == "/proxy/v2.0/login_return"
+
+
 def test_login_return_requires_state(client):
     response = client.get("/v1.0/login_return", query_string={"code": "abc"})
     assert response.status_code == 400
