@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any
 
 import httpx
@@ -28,6 +29,11 @@ from src.utils.context import get_tenant_id
 logger = logging.getLogger(__name__)
 
 SELECTED_TENANT_COOKIE_NAME = "m8flow_selected_tenant"
+
+# A backend API path: "/"-separated segments of unreserved or percent-encoded characters
+# (":" for group:model ids). No query, fragment, "//", or "."/".." segments (plain or
+# %2e-encoded), so a tool argument can never leave the API path it was meant for.
+_SAFE_PATH = re.compile(r"(?:/(?!(?:\.|%2[eE]){1,2}(?:/|$))[A-Za-z0-9._~:%-]+)+/?")
 
 
 class M8flowAPIClient:
@@ -72,6 +78,12 @@ class M8flowAPIClient:
             logger.info("🟡 CIRCUIT HALF-OPEN: Testing if M8Flow API recovered (exploration phase)")
         elif new_state.name == "closed":
             logger.info("🟢 CIRCUIT CLOSED: M8Flow API learned to be reliable again")
+
+    def _build_url(self, path: str) -> str:
+        """Join ``path`` to the configured backend URL, refusing anything but a plain API path."""
+        if not _SAFE_PATH.fullmatch(path):
+            raise ValueError(f"Refusing unsafe m8flow API path: {path!r}")
+        return f"{self.base_url}{path}"
 
     def _build_headers(self, token: str, extra_headers: dict[str, str] | None = None) -> dict[str, str]:
         headers = {
@@ -239,7 +251,7 @@ class M8flowAPIClient:
         headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Internal GET implementation (called by public get() method)"""
-        url = f"{self.base_url}{path}"
+        url = self._build_url(path)
         request_headers = self._build_headers(token, headers)
         client = get_http_client()  # Use shared client with connection pooling
 
@@ -293,7 +305,7 @@ class M8flowAPIClient:
         A dict ``data`` is sent as JSON; a str ``data`` is sent as a raw body
         (set the Content-Type via ``headers``, e.g. ``application/xml``).
         """
-        url = f"{self.base_url}{path}"
+        url = self._build_url(path)
         request_headers = self._build_headers(token, headers)
         client = get_http_client()  # Use shared client with connection pooling
 
@@ -371,7 +383,7 @@ class M8flowAPIClient:
             A str ``data`` (e.g. BPMN XML) is sent as a raw application/octet-stream body;
             a dict is sent as JSON.
         """
-        url = f"{self.base_url}{path}"
+        url = self._build_url(path)
         client = get_http_client()  # Use shared client with connection pooling
 
         try:
@@ -448,7 +460,7 @@ class M8flowAPIClient:
         headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Internal DELETE implementation (called by public delete() method)"""
-        url = f"{self.base_url}{path}"
+        url = self._build_url(path)
         request_headers = self._build_headers(token, headers)
         client = get_http_client()  # Use shared client with connection pooling
 
