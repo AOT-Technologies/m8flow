@@ -29,6 +29,7 @@ from __future__ import annotations
 import ast
 import base64
 import logging
+import os
 import secrets
 from urllib.parse import unquote
 
@@ -60,8 +61,20 @@ _OAUTH_NONCE_COOKIE = "m8flow_oauth_nonce"
 # or a form left idle completes into a callback whose nonce cookie is gone.
 _OAUTH_NONCE_MAX_AGE = 3600
 def _login_return_path() -> str:
-    """Keep the OAuth callback on the same API version as the login request."""
-    return f"{api_version_prefix_for_path(request.path)}/login_return"
+    """Keep the callback on the same API version and mounted path as login.
+
+    ``request.script_root`` is the active WSGI/ASGI mount path when provided by
+    the server. The configured prefix is a fallback for deployments where the
+    ingress preserves that prefix but the application server does not populate
+    ``SCRIPT_NAME``/``root_path``.
+    """
+    path_prefix = (request.script_root or "").strip().rstrip("/")
+    if not path_prefix:
+        path_prefix = (os.environ.get("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX") or "").strip().rstrip("/")
+    if path_prefix and not path_prefix.startswith("/"):
+        path_prefix = f"/{path_prefix}"
+    version_prefix = api_version_prefix_for_path(request.path)
+    return f"{path_prefix}{version_prefix}/login_return"
 
 
 def _nonce_cookie_name(nonce: str) -> str:
