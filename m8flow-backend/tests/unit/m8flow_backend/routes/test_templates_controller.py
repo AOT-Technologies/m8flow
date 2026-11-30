@@ -748,6 +748,9 @@ def test_deleted_public_template_is_hidden_from_other_tenants(client, db_session
         client, owner_token, name="Deleted Public", published=True, visibility="PUBLIC"
     ).get_json()["id"]
     assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=owner).status_code == 200
+    live_id = _create_template(
+        client, owner_token, name="Live Public", published=True, visibility="PUBLIC"
+    ).get_json()["id"]
 
     _other, other_token = _login_user(
         client, db_session, username="editor-del2", groups=["t2:editor"], tenant_id="t2"
@@ -758,6 +761,11 @@ def test_deleted_public_template_is_hidden_from_other_tenants(client, db_session
     assert client.get(f"/v1.0/m8flow/templates/{template_id}?include_deleted=true", headers=other).status_code == 404
     listed = client.get("/v1.0/m8flow/templates?deleted_only=true", headers=other).get_json()
     assert template_id not in [t["id"] for t in listed["results"]]
+    listed_ids = [
+        t["id"] for t in client.get("/v1.0/m8flow/templates?include_deleted=true", headers=other).get_json()["results"]
+    ]
+    assert template_id not in listed_ids
+    assert live_id in listed_ids
 
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
     assert client.get(file_url, headers=owner).status_code == 200
