@@ -103,9 +103,10 @@ every value in the following table:
 | `M8FLOW_NATS_TOKEN_SALT` | A placeholder | Secret for API-key hashes and trigger signatures. Shared by the backend and the consumer. |
 | `M8FLOW_NATS_TRIGGER_MAX_AGE_SECONDS` | `300` | Oldest signed trigger the consumer accepts |
 | `M8FLOW_NATS_DEDUP_TTL` | `86400` | How long, in seconds, the consumer remembers an event ID to drop duplicates |
-| `M8FLOW_NATS_MONITORING_ENABLED` | `false` | Turns on the API behind the super-admin **NATS** page |
+| `M8FLOW_NATS_MONITORING_ENABLED` | Follows `M8FLOW_NATS_ENABLED` | Turns on the API behind the super-admin **NATS** page. `sample.env` sets it to `false`. |
 | `M8FLOW_NATS_MESSAGE_INSPECTION_ENABLED` | `false` | Lets the **NATS** page read raw message payloads. Payloads carry tenant business data. |
 | `M8FLOW_NATS_AUDIT_RETENTION_DAYS` | `90` | How long event-audit rows are kept. `0` keeps them forever. |
+| `M8FLOW_NATS_BROKER_METRICS_INTERVAL_SECONDS` | `20` | How often the consumer polls the broker for the Grafana NATS dashboards |
 
 ### External form email settings
 
