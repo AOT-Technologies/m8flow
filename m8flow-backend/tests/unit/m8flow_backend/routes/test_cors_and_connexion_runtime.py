@@ -133,3 +133,29 @@ def test_served_host_paths_respond(client):
     ui_slash = client.get("/v1.0/m8flow/ui/")
     assert ui_slash.status_code == 200
     assert "html" in (ui_slash.headers.get("content-type") or "").lower()
+
+
+def test_public_external_form_paths_allow_any_origin_without_credentials(client):
+    """The external form page lives on a modeler-set host (e.g. formsflow), so its
+    browser calls come from origins no static allowlist can know. The reference ID
+    is the bearer secret; these paths never use cookies."""
+    form_origin = "https://forms.example.com"
+    for path, method in (
+        ("/v1.0/m8flow/external-forms/some-ref", "GET"),
+        ("/v1.0/m8flow/external-forms/some-ref/submit", "POST"),
+    ):
+        response = _preflight(
+            client, path, origin=form_origin, request_method=method, request_headers="Content-Type, X-Custom"
+        )
+        assert response.status_code == 200, path
+        assert response.headers["access-control-allow-origin"] == "*"
+        assert "access-control-allow-credentials" not in response.headers
+
+    actual = client.get("/v1.0/m8flow/external-forms/unknown-ref", headers={"Origin": form_origin})
+    assert actual.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in actual.headers
+
+
+def test_unknown_origin_still_rejected_off_external_form_paths(client):
+    response = _preflight(client, "/v1.0/m8flow/external-form-notifications", origin="https://forms.example.com")
+    assert response.status_code == 400

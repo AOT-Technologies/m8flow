@@ -56,6 +56,29 @@ _DEFAULT_CORS_ORIGINS = (
 
 LOGGER = logging.getLogger(__name__)
 
+# Public secure-link endpoints. The form page is hosted wherever the modeler's
+# externalFormUrl points (e.g. formsflow), so its origin can't be allowlisted up
+# front. The reference ID in the path is the bearer secret and no cookie is read,
+# so any origin may call them, but never with credentials.
+_PUBLIC_ANY_ORIGIN_PREFIX = f"{_API_BASE_PATH}/external-forms/"
+
+
+class _CORSMiddleware:
+    """Allowlisted, credentialed CORS everywhere except the public external-form
+    paths, which get any-origin CORS without credentials."""
+
+    def __init__(self, app, **options) -> None:
+        self._default = CORSMiddleware(app, **options)
+        self._public = CORSMiddleware(
+            app, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+        )
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith(_PUBLIC_ANY_ORIGIN_PREFIX):
+            await self._public(scope, receive, send)
+        else:
+            await self._default(scope, receive, send)
+
 
 def _cors_origins() -> list[str]:
     raw = (
@@ -240,7 +263,7 @@ def create_app() -> FlaskApp:
     # before routing and Connexion/Flask error responses still carry Access-Control-*.
     # Explicit origins + credentials; never wildcard-with-credentials.
     connexion_app.add_middleware(
-        CORSMiddleware,
+        _CORSMiddleware,
         position=MiddlewarePosition.BEFORE_EXCEPTION,
         allow_origins=_cors_origins(),
         allow_credentials=True,
