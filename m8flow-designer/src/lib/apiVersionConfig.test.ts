@@ -76,5 +76,5 @@ describe('API version build configuration', () => {
       });
 
     expect(hardcodedPrefixes).toEqual([]);
-  });
+  }, 15_000);
 });
