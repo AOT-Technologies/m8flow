@@ -35,8 +35,6 @@
       "id": "ID",
       "process": "Proces",
       "started": "Spuštěno"
-    },
-    "openInstance": "Otevřít instanci",
-    "openInstanceWithId": "Otevřít instanci {{id}}"
+    }
   }
 }
