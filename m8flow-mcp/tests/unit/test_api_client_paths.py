@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from src.api_client import M8flowAPIClient
+from src.utils.catalog import file_path, model_path
+from src.utils.url import quote_path_segment, to_modified_id
 
 BASE_URL = "https://api.test"
 AT = chr(64)  # "@" built at runtime so the userinfo case below is not a literal URL
@@ -23,9 +25,28 @@ def client():
         "/v1.0/m8flow/process-instances/42/terminate",
         "/v1.0/tasks/7/claim",
         "/v1.0/m8flow/templates/",
+        # Encoded "?", "#", "@", "+" stay path data, not query/fragment/userinfo markers.
+        "/v1.0/m8flow/process-models/group:model/files/a%3Fb%23c%40d%2Be.bpmn",
     ],
 )
 def test_build_url_accepts_backend_paths(client, path):
+    assert client._build_url(path) == BASE_URL + path
+
+
+# Ids and file names with every RFC 3986 sub-delim, as the real path builders encode them.
+ODD = "x!$&'()*+,;= y@"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        model_path(f"group/{ODD}"),
+        file_path(f"group/{ODD}", f"{ODD}.bpmn"),
+        f"/v1.0/m8flow/process-groups/{to_modified_id(f'parent/{ODD}')}",
+        f"/v1.0/m8flow/templates/{quote_path_segment(ODD)}",
+    ],
+)
+def test_build_url_accepts_paths_from_real_builders(client, path):
     assert client._build_url(path) == BASE_URL + path
 
 
@@ -43,6 +64,9 @@ def test_build_url_accepts_backend_paths(client, path):
         "/v1.0/m8flow/process-groups/../../admin",
         "/v1.0/m8flow/process-groups/%2e%2E/admin",
         "/v1.0/m8flow/process-groups/.",
+        "/v1.0/m8flow/process-groups/%2e",
+        "/v1.0/m8flow/process-groups/%2E/",
+        "/v1.0/m8flow/process-groups/.%2E/admin",
         "/v1.0/m8flow/templates/1?include_contents=true",
         "/v1.0/m8flow/templates/1#frag",
         "/v1.0/m8flow/templates/a b",
