@@ -19,7 +19,7 @@ def client():
     "path",
     [
         "/v1.0/m8flow/process-models/group:model",
-        "/v1.0/m8flow/process-models/group:model/files/a%2Fb.bpmn",
+        "/v1.0/m8flow/process-models/group:model/files/form%20schema.bpmn",
         "/v1.0/m8flow/process-instances/42/terminate",
         "/v1.0/tasks/7/claim",
         "/v1.0/m8flow/templates/",
@@ -37,6 +37,9 @@ def test_build_url_accepts_backend_paths(client, path):
         AT + "evil.example/x",
         "//evil.example/x",
         "/v1.0/m8flow/process-models/group:model/files/..",
+        "/v1.0/m8flow/process-models/group:model/files/..%2Fpublish",
+        "/v1.0/m8flow/process-models/group:model/files/a%2Fb.bpmn",
+        "/v1.0/m8flow/process-models/group:model/files/a%5Cb.bpmn",
         "/v1.0/m8flow/process-groups/../../admin",
         "/v1.0/m8flow/process-groups/%2e%2E/admin",
         "/v1.0/m8flow/process-groups/.",

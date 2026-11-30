@@ -31,9 +31,10 @@ logger = logging.getLogger(__name__)
 SELECTED_TENANT_COOKIE_NAME = "m8flow_selected_tenant"
 
 # A backend API path: "/"-separated segments of unreserved or percent-encoded characters
-# (":" for group:model ids). No query, fragment, "//", or "."/".." segments (plain or
-# %2e-encoded), so a tool argument can never leave the API path it was meant for.
+# (":" for group:model ids). No query, fragment, encoded path separators, "//", or
+# "."/".." segments (plain or %2e-encoded), so arguments cannot change the route.
 _SAFE_PATH = re.compile(r"(?:/(?!(?:\.|%2[eE]){1,2}(?:/|$))[A-Za-z0-9._~:%-]+)+/?")
+_ENCODED_PATH_SEPARATOR = re.compile(r"%(?:2[fF]|5[cC])")
 
 
 class M8flowAPIClient:
@@ -81,7 +82,7 @@ class M8flowAPIClient:
 
     def _build_url(self, path: str) -> str:
         """Join ``path`` to the configured backend URL, refusing anything but a plain API path."""
-        if not _SAFE_PATH.fullmatch(path):
+        if not _SAFE_PATH.fullmatch(path) or _ENCODED_PATH_SEPARATOR.search(path):
             raise ValueError(f"Refusing unsafe m8flow API path: {path!r}")
         return f"{self.base_url}{path}"
 
