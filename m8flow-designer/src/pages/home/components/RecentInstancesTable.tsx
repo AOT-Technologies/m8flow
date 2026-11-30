@@ -19,7 +19,7 @@ export type RecentInstancesTableProps = {
 
 /**
  * Home "Recent process instances" table — Tenant / ID / Process / Started /
- * Status + a link to that instance's detail page. "View all" links to the
+ * Status; each row opens that instance's detail page. "View all" links to the
  * unfiltered Process Instances list (Process Instances + task-state map,
  * ticket 04 capstone — both were inert until that map's own
  * `/process-instances`(+`/:id`) routes existed).
@@ -108,19 +108,11 @@ export function RecentInstancesTable({
       key: 'actions',
       header: null,
       width: '40px',
-      className: 'flex justify-end',
-      render: (row) => (
-        <Link
-          to={`/process-instances/${row.id}`}
-          title={t('home.recentInstances.openInstance')}
-          aria-label={t('home.recentInstances.openInstanceWithId', { id: row.id })}
-          // The row itself navigates too; keep the click from firing it twice.
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-          className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ExternalLink className="size-[15px]" aria-hidden />
-        </Link>
+      className: 'flex justify-end pr-1.5',
+      render: () => (
+        // Visual cue only: the whole row is the button, so a nested link would
+        // be an interactive descendant of another control.
+        <ExternalLink className="size-[15px] text-muted-foreground" aria-hidden />
       ),
     },
   ];

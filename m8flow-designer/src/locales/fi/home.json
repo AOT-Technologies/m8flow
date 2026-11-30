@@ -35,8 +35,6 @@
       "id": "ID",
       "process": "Prosessi",
       "started": "Aloitettu"
-    },
-    "openInstance": "Avaa instanssi",
-    "openInstanceWithId": "Avaa instanssi {{id}}"
+    }
   }
 }

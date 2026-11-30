@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
@@ -42,10 +42,8 @@ describe('RecentInstancesTable', () => {
     expect(screen.getByText('Complete')).toBeInTheDocument();
     expect(screen.getByText('Error')).toBeInTheDocument();
     expect(screen.getByText('2h ago')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open instance 721' })).toHaveAttribute(
-      'href',
-      '/process-instances/721',
-    );
+    // The row is the only control: no link nested inside the row button.
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
   it('shows empty copy when there are no rows', () => {
@@ -79,6 +77,7 @@ describe('RecentInstancesTable', () => {
     const { unmount } = renderAt();
     const rowButton = screen.getByRole('button', { name: /Single Approval test/ });
     expect(rowButton).toHaveAttribute('tabindex', '0');
+    expect(within(rowButton).queryByRole('link')).toBeNull();
     fireEvent.click(rowButton);
     expect(screen.getByText('instance page')).toBeInTheDocument();
     unmount();
