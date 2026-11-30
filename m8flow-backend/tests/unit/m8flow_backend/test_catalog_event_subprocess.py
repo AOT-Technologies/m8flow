@@ -1,7 +1,7 @@
-"""Event subprocess support in the catalog save guard (M8F-667, M8F-665).
+"""Event subprocess support in the catalog save guard.
 
 The catalog accepts event subprocesses whose start events are non-interrupting
-timers (M8F-667) or error or escalation events (M8F-665), and rejects the rest.
+timers or error, escalation or signal events, and rejects the rest.
 """
 
 from __future__ import annotations
@@ -44,6 +44,18 @@ NON_INTERRUPTING_TIMER = f'<bpmn:startEvent id="EspStart" isInterrupting="false"
             + '<bpmn:startEvent id="EspStart2" isInterrupting="false"><bpmn:errorEventDefinition /></bpmn:startEvent>',
             id="timer-and-error",
         ),
+        *[
+            pytest.param(
+                f'<bpmn:startEvent id="EspStart"{flag}>'
+                '<bpmn:signalEventDefinition signalRef="Notice" /></bpmn:startEvent>',
+                id=f"signal-{label}",
+            )
+            for label, flag in [
+                ("default-interrupting", ""),
+                ("interrupting", ' isInterrupting="true"'),
+                ("non-interrupting", ' isInterrupting="false"'),
+            ]
+        ],
     ],
 )
 def test_supported_event_subprocess_is_accepted(start_event):
@@ -55,7 +67,13 @@ def test_supported_event_subprocess_is_accepted(start_event):
     [
         pytest.param(f'<bpmn:startEvent id="EspStart">{TIMER}</bpmn:startEvent>', id="interrupting-timer"),
         pytest.param(
-            '<bpmn:startEvent id="EspStart"><bpmn:signalEventDefinition /></bpmn:startEvent>', id="signal"
+            '<bpmn:startEvent id="EspStart"><bpmn:conditionalEventDefinition /></bpmn:startEvent>',
+            id="conditional",
+        ),
+        pytest.param('<bpmn:startEvent id="EspStart" />', id="no-definition"),
+        pytest.param(
+            '<bpmn:startEvent id="EspStart"><bpmn:signalEventDefinition />'
+            '<bpmn:errorEventDefinition /></bpmn:startEvent>', id="multiple-definitions",
         ),
         pytest.param("", id="no-start-event"),
     ],
