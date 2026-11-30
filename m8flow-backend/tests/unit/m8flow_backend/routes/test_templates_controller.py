@@ -313,6 +313,66 @@ def test_list_create_publish_file_fork_restore_and_provenance(client, db_session
     assert editor.username == "editor"
 
 
+def test_deleted_public_templates_are_visible_only_in_their_tenant_or_to_super_admin(
+    client, db_session, app, tmp_path
+):
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    _admin, admin_token = _login_user(
+        client, db_session, username="template-admin", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    template_ids = []
+    for name in ("Deleted Public", "Live Public"):
+        created = _create_template(client, admin_token, name=name)
+        assert created.status_code == 201, created.text
+        template_id = created.json["id"]
+        public = client.put(
+            f"/v1.0/m8flow/templates/{template_id}",
+            json={"visibility": "PUBLIC", "is_published": True},
+            headers=_headers(admin_token),
+        )
+        assert public.status_code == 200, public.text
+        template_ids.append(template_id)
+    deleted_id, live_id = template_ids
+    deleted = client.delete(f"/v1.0/m8flow/templates/{deleted_id}", headers=_headers(admin_token))
+    assert deleted.status_code == 200, deleted.text
+
+    for tenant_id in ("t2", "t1"):
+        _editor, token = _login_user(
+            client, db_session, username=f"template-editor-{tenant_id}",
+            groups=[f"{tenant_id}:editor"], tenant_id=tenant_id,
+        )
+        headers = _headers(token)
+        for uri in ("/v1.0/onboarding", "/v1.0/tasks"):
+            assert client.get(uri, headers=headers).status_code == 200
+        expected_deleted = {deleted_id} if tenant_id == "t1" else set()
+        for query, expected in (
+            ("include_deleted=true", expected_deleted | {live_id}),
+            ("deleted_only=true", expected_deleted),
+            ("", {live_id}),
+        ):
+            listed = client.get(f"/v1.0/m8flow/templates?{query}", headers=headers)
+            assert listed.status_code == 200, listed.text
+            assert {row["id"] for row in listed.json["results"]} == expected
+            assert listed.json["pagination"]["count"] == len(expected)
+            assert listed.json["pagination"]["total"] == len(expected)
+        detail = client.get(
+            f"/v1.0/m8flow/templates/{deleted_id}?include_deleted=true", headers=headers,
+        )
+        assert detail.status_code == (200 if tenant_id == "t1" else 404), detail.text
+
+    _root, root_token = _login_user(
+        client, db_session, username="template-root", groups=["super-admin"], tenant_id="t2",
+    )
+    listed = client.get("/v1.0/m8flow/templates?include_deleted=true", headers=_headers(root_token))
+    assert listed.status_code == 200, listed.text
+    assert {row["id"] for row in listed.json["results"]} == {deleted_id, live_id}
+    assert listed.json["pagination"]["total"] == 2
+    detail = client.get(
+        f"/v1.0/m8flow/templates/{deleted_id}?include_deleted=true", headers=_headers(root_token),
+    )
+    assert detail.status_code == 200, detail.text
+
+
 def test_super_admin_cannot_write_templates(client, db_session):
     _user, token = _login_user(
         client, db_session, username="root", groups=["super-admin"], tenant_id="t1"
