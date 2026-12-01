@@ -234,24 +234,33 @@ def test_other_paths_under_the_external_form_prefix_keep_credentialed_cors(clien
             assert not _is_public_cors(response), path
 
 
-def test_public_cors_follows_the_route_that_answers_for_encoded_paths(client):
-    """CORS and routing both read the decoded path, so an encoded variant gets
-    any-origin CORS exactly when the public submit handler is what answers it."""
+def test_only_the_canonical_public_path_gets_any_origin_cors(client):
+    """Percent-encoded separators or dot-segments, doubled slashes and trailing slashes
+    never get any-origin CORS, even where the router would decode them to a public route."""
     for prefix in API_VERSION_PREFIXES:
         base = f"{prefix}/m8flow/external-forms"
+        canonical = f"{base}/{_REFERENCE_ID}/submit"
+        assert _is_public_cors(_preflight(client, canonical, origin=_FORM_ORIGIN, request_method="POST"))
+        assert _is_public_cors(client.post(canonical, json={"data": {}}, headers={"Origin": _FORM_ORIGIN}))
+
         for path in (
-            f"{base}/{_REFERENCE_ID}/submit",
             f"{base}/{_REFERENCE_ID}%2Fsubmit",
             f"{base}/{_REFERENCE_ID}%2fsubmit",
-            f"{base}/%2e%2e/{_REFERENCE_ID}/submit",
-            f"{base}/{_REFERENCE_ID}/%2e%2e/123/submit",
+            f"{base}/{_REFERENCE_ID}%5Csubmit",
             f"{base}/{_REFERENCE_ID}%252Fsubmit",
+            f"{base}/%2e%2e/{_REFERENCE_ID}/submit",
+            f"{base}/%2E%2E/{_REFERENCE_ID}/submit",
+            f"{base}/{_REFERENCE_ID}/%2e%2e/123/submit",
+            f"{base}/{_REFERENCE_ID[:-1]}%41/submit",
+            f"/{base}/{_REFERENCE_ID}/submit",
+            f"{base}/{_REFERENCE_ID}/submit/",
+            f"{base}//{_REFERENCE_ID}/submit",
         ):
-            response = client.post(path, json={"data": {}}, headers={"Origin": _FORM_ORIGIN})
-            reached_public_handler = (response.get_json(silent=True) or {}).get("error_code") == "invalid_reference_id"
-            assert _is_public_cors(response) == reached_public_handler, path
-            if path == f"{base}/{_REFERENCE_ID}/submit":
-                assert reached_public_handler, path
+            preflight = _preflight(client, path, origin=_FORM_ORIGIN, request_method="POST")
+            assert preflight.status_code == 400, path
+            assert not _is_public_cors(preflight), path
+            actual = client.post(path, json={"data": {}}, headers={"Origin": _FORM_ORIGIN})
+            assert not _is_public_cors(actual), path
 
 
 def test_unknown_origin_still_rejected_off_external_form_paths(client):

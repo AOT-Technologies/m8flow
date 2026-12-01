@@ -152,5 +152,6 @@ __all__ = [
     "ACTIONABLE_STATUSES",
     "OPEN_STATUSES",
     "LAST_ERROR_MAX_LENGTH",
+    "REFERENCE_ID_PATTERN",
     "truncate_last_error",
 ]

@@ -66,8 +66,9 @@ LOGGER = logging.getLogger(__name__)
 # Only that exact shape matches, with the reference ID in its generated format
 # (REFERENCE_ID_PATTERN), so the signed-in /m8flow/external-forms/<work_item_id>/submit
 # route and any route added under this prefix later keep the credentialed policy.
-# scope["path"] is the once-decoded path the router also matches on, so the CORS
-# decision and the route that answers always agree, whatever the URL encoding.
+# Only the canonical spelling qualifies: a public path never needs percent-encoding
+# (plain prefixes, URL-safe reference IDs), so any "%" in the raw request path means an
+# encoded slash, backslash or dot-segment and gets the credentialed policy instead.
 # Private network access is allowed too: Chrome preflights a public form page's call
 # to a backend on a private address (local or intranet) with
 # Access-Control-Request-Private-Network and blocks it unless the server opts in.
@@ -76,6 +77,14 @@ _PUBLIC_ANY_ORIGIN_PATH = re.compile(
         "|".join(re.escape(prefix) for prefix in API_VERSION_PREFIXES), REFERENCE_ID_PATTERN
     )
 )
+
+
+def _is_public_any_origin_request(scope) -> bool:
+    return (
+        scope["type"] == "http"
+        and b"%" not in (scope.get("raw_path") or b"")
+        and _PUBLIC_ANY_ORIGIN_PATH.fullmatch(scope["path"]) is not None
+    )
 
 
 class _CORSMiddleware:
@@ -93,7 +102,7 @@ class _CORSMiddleware:
         )
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http" and _PUBLIC_ANY_ORIGIN_PATH.fullmatch(scope["path"]):
+        if _is_public_any_origin_request(scope):
             await self._public(scope, receive, send)
         else:
             await self._default(scope, receive, send)
