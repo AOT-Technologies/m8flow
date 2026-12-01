@@ -42,25 +42,22 @@ head`, and creates a login role without `SUPERUSER` or `BYPASSRLS`. The host
 connects as that role, so core's queries run under the same row-level security
 as production. The database and role are dropped when the worker finishes.
 
-### Test a local core wheel for collaboration publishing
+### Test collaboration publishing
 
 Collaboration publishing requires a core version that accepts caller-owned
 `process_xml_digest` values. The host uses a distinct digest for each model
 generation, release, and BPMN filename so identical BPMN cannot merge separate
-deployments. Core `1.1.0b2` rejects these digests for collaborations. Keep the
-registry dependency and lockfile unchanged until the fixed core is published,
-then update both to that exact published version.
+deployments. The pinned registry release, core `1.1.0b3`, supports these
+deployment identities; core `1.1.0b2` rejected them for collaborations.
 
-To verify the fix before publication, build the core wheel and add it to the
-Python import path for a test invocation. On PowerShell, from
-`m8flow-backend` with the backend virtual environment already synced:
+From `m8flow-backend`, install the locked registry dependencies and run the
+regressions with no local wheel override:
 
-```powershell
-$env:PYTHONPATH = "C:\path\to\m8flow_core-1.1.0-py3-none-any.whl"
-.\.venv\Scripts\python.exe -m pytest tests/unit/m8flow_backend/routes/test_templates_controller.py -k collaboration_template
-.\.venv\Scripts\python.exe -m pytest tests/unit/m8flow_backend/workflow/test_workflow_operations.py -k versioned_collaboration
-.\.venv\Scripts\python.exe -m pytest tests/integration/test_collaboration.py tests/integration/test_schema_matches_core.py
-Remove-Item Env:PYTHONPATH
+```sh
+uv sync --frozen --group dev
+uv run --frozen pytest tests/unit/m8flow_backend/routes/test_templates_controller.py -k collaboration_template
+uv run --frozen pytest tests/unit/m8flow_backend/workflow/test_workflow_operations.py -k versioned_collaboration
+uv run --frozen pytest tests/integration/test_collaboration.py tests/integration/test_schema_matches_core.py
 ```
 
 Do not commit a local wheel dependency or vendor core source. This fix does
