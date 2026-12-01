@@ -2965,6 +2965,47 @@ def diagram_only_bpmn_xml(xml: str) -> str | None:
     return etree.tostring(root, encoding="unicode")
 
 
+_BPMN_MODEL_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
+# Containers whose steps run in their own sub-workflow (event sub-processes are
+# `subProcess triggeredByEvent="true"`; multi-instance is a child element).
+_EMBEDDED_CONTAINER_TAGS = frozenset({"subProcess", "transaction", "adHocSubProcess"})
+
+
+def _diagram_task_scopes(xml: str | None) -> set[str]:
+    """Task-id prefixes core gives steps drawn in `xml` that run in their own
+    sub-workflow: each embedded container's id, and each compensation handler's
+    helper process. Empty if `xml` doesn't parse (those steps then show as not
+    reached)."""
+    if not xml:
+        return set()
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True)
+    try:
+        root = etree.fromstring(xml.encode("utf-8"), parser)
+    except etree.LxmlError:
+        return set()
+    scopes = {
+        element.get("id")
+        for tag in _EMBEDDED_CONTAINER_TAGS
+        for element in root.iter(f"{{{_BPMN_MODEL_NS}}}{tag}")
+        if element.get("id")
+    }
+    # ponytail: core's compensation_parser names the helper
+    # `__m8f_compensation_<handler id>`, adding `_<n>` only on an id clash;
+    # those rare clashes stay unmatched (not reached) on the diagram.
+    scopes.update(
+        f"__m8f_compensation_{element.get('id')}"
+        for element in root.iter(etree.Element)
+        if element.get("isForCompensation") == "true" and element.get("id")
+    )
+    return scopes
+
+
+def _unqualified_identifier(identifier: str, scopes: set[str]) -> str:
+    """`<scope>::<element id>` -> `<element id>` when `<scope>` is in `scopes`."""
+    head, separator, rest = identifier.partition("::")
+    return rest if separator and head in scopes else identifier
+
+
 def get_instance_detail_for_designer(
     session: Session,
     *,
@@ -3147,11 +3188,22 @@ def get_instance_detail_for_designer(
             "bpmn_process_identifier": bpmn_process_identifier,
             "process_model_identifier": child_model_id,
         }
-        prefix = f"{bpmn_process_identifier}::"
+        # The called process's own rows, plus the rows of its own embedded
+        # containers (qualified by the container, not by the called process).
+        child_scopes = _diagram_task_scopes(bpmn_xml) | {bpmn_process_identifier}
         tasks = [
-            {**task, "bpmn_identifier": task["bpmn_identifier"][len(prefix):]}
+            {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], child_scopes)}
             for task in tasks
-            if task["bpmn_identifier"].startswith(prefix)
+            if task["bpmn_identifier"].partition("::")[0] in child_scopes
+        ]
+    else:
+        # Steps inside an embedded / transaction / event / multi-instance
+        # sub-process or a compensation handler: core names them
+        # `<scope>::<element id>`; the diagram knows them by element id.
+        scopes = _diagram_task_scopes(bpmn_xml)
+        tasks = [
+            {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], scopes)}
+            for task in tasks
         ]
 
     error_message = None

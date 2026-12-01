@@ -1790,6 +1790,11 @@ def test_retry_transaction_preserves_checkpoint_after_http_error(client, db_sess
     assert set(tasks()) == {"Cancel order", "Ship order"}
     assert finish("Cancel order").status_code == 200
     assert set(tasks()) == {"Refund charge"}
+    # Steps inside the transaction and its compensation handler carry their
+    # diagram element ids, so the instance diagram can mark them.
+    shown = {(t["bpmn_identifier"], t["state"]) for t in client.get(detail_uri, headers=headers).get_json()["tasks"]}
+    assert ("cancel_request", "COMPLETED") in shown
+    assert ("undo_charge", "READY") in shown
     failed = finish("Refund charge")
     assert failed.status_code == 500
     assert failed.get_json()["error_code"] == "compensation_failed"
