@@ -37,7 +37,7 @@ from m8flow_backend.startup.routes import (
     register_root_route,
     register_template_file_fallback_routes,
 )
-from m8flow_backend.api_versions import API_VERSION_SPEC_FILES, register_flask_version_aliases
+from m8flow_backend.api_versions import API_VERSION_PREFIXES, API_VERSION_SPEC_FILES, register_flask_version_aliases
 
 # Each URL version has its own OpenAPI contract. Operation IDs can still point
 # to shared handlers while behavior and schemas remain compatible.
@@ -59,8 +59,9 @@ LOGGER = logging.getLogger(__name__)
 # Public secure-link endpoints. The form page is hosted wherever the modeler's
 # externalFormUrl points (e.g. formsflow), so its origin can't be allowlisted up
 # front. The reference ID in the path is the bearer secret and no cookie is read,
-# so any origin may call them, but never with credentials.
-_PUBLIC_ANY_ORIGIN_PREFIX = f"{_API_BASE_PATH}/external-forms/"
+# so any origin may call them, but never with credentials. One prefix per supported
+# API version, since each version mounts its own /v{version}/m8flow/external-forms/.
+_PUBLIC_ANY_ORIGIN_PREFIXES = tuple(f"{prefix}/m8flow/external-forms/" for prefix in API_VERSION_PREFIXES)
 
 
 class _CORSMiddleware:
@@ -74,7 +75,7 @@ class _CORSMiddleware:
         )
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http" and scope["path"].startswith(_PUBLIC_ANY_ORIGIN_PREFIX):
+        if scope["type"] == "http" and scope["path"].startswith(_PUBLIC_ANY_ORIGIN_PREFIXES):
             await self._public(scope, receive, send)
         else:
             await self._default(scope, receive, send)

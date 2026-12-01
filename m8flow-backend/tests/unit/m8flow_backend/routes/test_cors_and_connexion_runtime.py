@@ -143,6 +143,8 @@ def test_public_external_form_paths_allow_any_origin_without_credentials(client)
     for path, method in (
         ("/v1.0/m8flow/external-forms/some-ref", "GET"),
         ("/v1.0/m8flow/external-forms/some-ref/submit", "POST"),
+        ("/v2.0/m8flow/external-forms/some-ref", "GET"),
+        ("/v2.0/m8flow/external-forms/some-ref/submit", "POST"),
     ):
         response = _preflight(
             client, path, origin=form_origin, request_method=method, request_headers="Content-Type, X-Custom"
