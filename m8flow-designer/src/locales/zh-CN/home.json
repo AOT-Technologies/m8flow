@@ -35,8 +35,6 @@
       "id": "ID",
       "process": "流程",
       "started": "开始时间"
-    },
-    "openInstance": "打开实例",
-    "openInstanceWithId": "打开实例 {{id}}"
+    }
   }
 }

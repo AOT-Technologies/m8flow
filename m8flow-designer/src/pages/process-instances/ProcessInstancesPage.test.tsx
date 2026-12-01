@@ -84,7 +84,7 @@ describe('ProcessInstancesPage', () => {
   it('lists across tenants for an All-Tenants super-admin, with a tenant column', async () => {
     const fetchMock = stubFetch({
       results: [
-        mockInstance({ id: 1, tenant_id: 't1', tenant_name: 'Tenant One' }),
+        mockInstance({ id: 1, tenant_id: 't1', tenant_name: 'Tenant One', started_by_me: true }),
         mockInstance({ id: 2, tenant_id: 't2', tenant_name: 'Tenant Two' }),
       ],
       pagination: { count: 2, total: 2, pages: 1 },
@@ -97,8 +97,44 @@ describe('ProcessInstancesPage', () => {
     });
     expect(screen.getByText('Tenant Two')).toBeInTheDocument();
     expect(screen.queryByText('Choose a tenant')).not.toBeInTheDocument();
+    // Truncatable cells expose their full value on hover.
+    expect(screen.getByText('Tenant One')).toHaveAttribute('title', 'Tenant One');
+    expect(screen.getAllByText('Invoice Approval')[0]).toHaveAttribute('title', 'Invoice Approval');
+    // A row on this page has an involvement tag, so All-tenants keeps the column and its indicator.
+    expect(screen.getByRole('columnheader', { name: 'Involvement' })).toBeInTheDocument();
+    expect(screen.getByText('Started by me')).toBeInTheDocument();
+    // The flex-item page must be allowed to shrink so only the table scrolls, not the page.
+    expect(screen.getByRole('main')).toHaveClass('min-w-0');
     // All Tenants means "no tenant filter" -- the param must be omitted.
     expect(lastListUrl(fetchMock)).not.toContain('tenantId=');
+  });
+
+  it('drops the empty Involvement column in the All-tenants view', async () => {
+    stubFetch({
+      results: [mockInstance({ id: 1, tenant_id: 't1', tenant_name: 'Tenant One' })],
+      pagination: { count: 1, total: 1, pages: 1 },
+    });
+
+    renderWithOutlet({ scopedTenantId: null, selectedTenantId: null, isSuperAdmin: true });
+
+    await screen.findByText('Tenant One');
+    expect(screen.queryByRole('columnheader', { name: 'Involvement' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Involvement in the All-tenants view for a row only assigned to the user', async () => {
+    stubFetch({
+      results: [
+        mockInstance({ id: 1, tenant_id: 't1', tenant_name: 'Tenant One', started_by_me: false, assigned_to_me: true }),
+      ],
+      pagination: { count: 1, total: 1, pages: 1 },
+    });
+
+    renderWithOutlet({ scopedTenantId: null, selectedTenantId: null, isSuperAdmin: true });
+
+    await screen.findByText('Tenant One');
+    expect(screen.getByRole('columnheader', { name: 'Involvement' })).toBeInTheDocument();
+    expect(screen.getByText('Assigned to me')).toBeInTheDocument();
+    expect(screen.queryByText('Started by me')).not.toBeInTheDocument();
   });
 
   it('fetches and renders instances for a concrete tenant', async () => {
@@ -113,14 +149,29 @@ describe('ProcessInstancesPage', () => {
     expect(url).toContain('/v1.0/m8flow/process-instances');
     expect(url).toContain('tenantId=t1');
     // "Complete" is the instance row's own status Pill — the Status filter
-    // (a SortDropdown, ticket 06) doesn't render its option list into the
+    // (a SortDropdown) doesn't render its option list into the
     // DOM until opened, unlike a native <select>'s always-present <option>s.
     expect(screen.getAllByText('Complete').length).toBeGreaterThan(0);
     expect(screen.getAllByText('1 instance').length).toBeGreaterThan(0);
+    // Single-tenant keeps the Involvement column, even with no involvement on the page.
+    expect(screen.getByRole('columnheader', { name: 'Involvement' })).toBeInTheDocument();
+  });
+
+  it('truncates long status pills inside their column, with the full label on hover', async () => {
+    stubFetch({
+      results: [mockInstance({ status: 'user_input_required' })],
+      pagination: { count: 1, total: 1, pages: 1 },
+    });
+
+    renderWithOutlet({ scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: true });
+
+    const label = await screen.findByText('User Input Required');
+    expect(label).toHaveClass('truncate');
+    expect(label.closest('[data-slot="pill"]')).toHaveAttribute('title', 'User Input Required');
   });
 
   it('hides the Started by filter when the backend returns no owner options', async () => {
-    // Own-instance readers (M8F-627) get no owners: there is no one else to filter by.
+    // Own-instance readers get no owners: there is no one else to filter by.
     stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 1, pages: 1 }, owners: [] });
 
     renderWithOutlet({ scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false });
@@ -173,7 +224,7 @@ describe('ProcessInstancesPage', () => {
     });
     await waitFor(() => expect(screen.getAllByText('Invoice Approval')).toHaveLength(2));
 
-    // The backend narrows own-instance readers to "mine" when no scope is sent (M8F-653).
+    // The backend narrows own-instance readers to "mine" when no scope is sent.
     expect(lastListUrl(fetchMock)).not.toContain('scope=');
     expect(screen.getByText('Assigned to me')).toBeInTheDocument();
     expect(screen.getByText('Started by me')).toBeInTheDocument();
@@ -264,7 +315,7 @@ describe('ProcessInstancesPage', () => {
     await waitFor(() => expect(lastListUrl(fetchMock)).toContain('status=error'));
   });
 
-  it('seeds the search box from a ?search= deep link (capstone ticket)', async () => {
+  it('seeds the search box from a ?search= deep link (navigation implementation)', async () => {
     const fetchMock = stubFetch();
 
     renderWithOutlet(
@@ -276,7 +327,7 @@ describe('ProcessInstancesPage', () => {
     await waitFor(() => expect(lastListUrl(fetchMock)).toContain('search=Invoice+Approval'));
   });
 
-  it('applies status and completed filters from a Home stat-card deep link (M8F-711)', async () => {
+  it('applies status and completed filters from a Home stat-card deep link', async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch();
 

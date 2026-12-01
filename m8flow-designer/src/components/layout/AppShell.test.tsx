@@ -83,6 +83,7 @@ async function renderShell(initialPath = '/', waitForReady = true) {
           { path: 'configuration/named-values', element: <NamedValuesGate title="Configuration variables"><div>named-values-outlet</div></NamedValuesGate> },
           { path: 'configuration/named-values/new', element: <NamedValuesGate title="New variable" access="create"><div>named-values-outlet</div></NamedValuesGate> },
           { path: 'configuration/named-values/:id', element: <NamedValuesGate title="Variable" access="item"><div>named-values-outlet</div></NamedValuesGate> },
+          { path: 'configuration/nats', element: <div>nats-config-outlet</div> },
           {
             path: 'processes/:processModelId',
             element: <div>detail-outlet</div>,
@@ -154,6 +155,26 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Process Instances' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['secrets read only', { '/secrets': { GET: true } }, false],
+    ['configuration variable read only', { '/m8flow/named-values': { GET: true } }, false],
+    ['both', { '/secrets': { GET: true }, '/m8flow/named-values': { GET: true } }, true],
+  ])('opens /configuration/nats only with secrets and configuration variable read (%s)', async (_label, grants, allowed) => {
+    mockCheckPermissions.mockResolvedValue({
+      '/process-models': { GET: true },
+      '/process-instances': { GET: true },
+      '/process-instances/for-me': { GET: true },
+      ...grants,
+    });
+    await renderShell('/configuration/nats');
+    if (allowed) {
+      expect(await screen.findByText('nats-config-outlet')).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText('home-outlet')).toBeInTheDocument();
+      expect(screen.queryByText('nats-config-outlet')).not.toBeInTheDocument();
+    }
+  });
+
   it('hides System for tenant administrators', async () => {
     mockIsSuperAdmin.mockReturnValue(false);
     mockFetchCapabilities.mockResolvedValue({ can_manage_tenant: true });
@@ -179,7 +200,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('Setup')).not.toBeInTheDocument();
   });
 
-  it('shows Task Review when the backend permits the inbox read even without task-work rights (M8F-570)', async () => {
+  it('shows Task Review when the backend permits the inbox read even without task-work rights', async () => {
     mockIsSuperAdmin.mockReturnValue(true);
     mockFetchCapabilities.mockResolvedValue({ can_review_tasks: false });
     mockCheckPermissions.mockResolvedValue({
@@ -217,7 +238,7 @@ describe('AppShell', () => {
     ['/task-review//', 'home-outlet'],
     ['/task-review/42', 'task-outlet'],
     ['/task-review/42/', 'task-outlet'],
-  ])('keeps the Task Review inbox from Editors but opens a task they can submit: %s (M8F-647)', async (path, outlet) => {
+  ])('keeps the Task Review inbox from Editors but opens a task they can submit: %s', async (path, outlet) => {
     mockCheckPermissions.mockResolvedValue({
       '/process-models': { GET: true, POST: false },
       '/process-instances': { GET: true },
@@ -320,7 +341,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('System')).not.toBeInTheDocument();
   });
 
-  it('shows System → NATS only when the backend grants NATS monitoring (M8F-700)', async () => {
+  it('shows System → NATS only when the backend grants NATS monitoring', async () => {
     // Tenant-admin: the backend denies NATS monitoring.
     mockCheckPermissions.mockResolvedValue({
       '/process-models': { GET: true },

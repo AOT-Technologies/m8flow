@@ -25,13 +25,14 @@ import type { DiagramCanvasHandle } from '@/pages/process-model-modeler/componen
 import type { BpmnCanvasServiceTaskOperator } from '@/pages/process-model-modeler/components/BpmnCanvas';
 import { ModelerFileToolbar, type ModelerSavePhase } from '@/pages/process-model-modeler/components/ModelerFileToolbar';
 import { UnsavedChangesDialog } from '@/pages/process-model-modeler/components/ModelerFileDialogs';
+import { isActiveTenantTemplate } from './components/templateGalleryPermissions';
 
 type SavePhase = ModelerSavePhase;
 
 const ERROR_FLASH_MS = 2500;
 
 /** Adapter passed to `Breadcrumbs`' `LinkComponent` for client-side
- * navigation (component-adoption map, ticket 11). */
+ * navigation. */
 function RouterBreadcrumbLink({ href, className, children }: BreadcrumbLinkProps) {
   return (
     <Link to={href} className={className}>
@@ -42,7 +43,7 @@ function RouterBreadcrumbLink({ href, className, children }: BreadcrumbLinkProps
 
 /**
  * One template file in DiagramCanvas — `/templates/:id/modeler/:fileName`
- * (Templates to 100%, ticket 07). Dispatch is the process modeler's
+ * (Templates to 100%). Dispatch is the process modeler's
  * (`bpmn` / `dmn` / `form` / `text`). Saving a published template forks a
  * draft; this page re-anchors on the returned id.
  */
@@ -52,9 +53,8 @@ export default function TemplateFileModelerPage() {
     templateId: string;
     fileName: string;
   }>();
-  const { scopedTenantId } = useActiveTenant();
+  const { activeTenantId, scopedTenantId } = useActiveTenant();
   const { canUpdateTemplateFiles } = useCapabilities();
-  const canEdit = canUpdateTemplateFiles;
   const navigate = useNavigate();
   const canvasRef = useRef<DiagramCanvasHandle>(null);
 
@@ -63,6 +63,7 @@ export default function TemplateFileModelerPage() {
   const file = fileNameParam ?? '';
 
   const [template, setTemplate] = useState<Template | null>(null);
+  const canEdit = canUpdateTemplateFiles && template !== null && isActiveTenantTemplate(template, activeTenantId);
   const [xml, setXml] = useState<string | null>(null);
   const [loading, setLoading] = useState(validId && Boolean(file));
   const [notFound, setNotFound] = useState(!validId || !file);
@@ -302,7 +303,7 @@ export default function TemplateFileModelerPage() {
       {saveError ? <Alert tone="error">{saveError}</Alert> : null}
 
       {/* `isolate`: same stacking containment as ProcessModelModelerPage —
-          see the comment there (M8F-524). */}
+          see the comment there. */}
       <main className="isolate min-h-0 flex-1">
         {notFound ? (
           <p className="p-6 text-sm text-muted-foreground" role="status">

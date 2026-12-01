@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import i18n from '@/i18n';
 import { fetchHomeRecentInstances, type HomeRecentInstance } from '@/lib/api';
@@ -19,16 +19,15 @@ export type RecentInstancesTableProps = {
 
 /**
  * Home "Recent process instances" table — Tenant / ID / Process / Started /
- * Status + a link to that instance's detail page. "View all" links to the
- * unfiltered Process Instances list (Process Instances + task-state map,
- * ticket 04 capstone — both were inert until that map's own
- * `/process-instances`(+`/:id`) routes existed).
+ * Status; each row opens that instance's detail page. "View all" links to the
+ * unfiltered Process Instances list through the `/process-instances` routes.
  */
 export function RecentInstancesTable({
   tenantId = null,
   rows: rowsOverride,
 }: RecentInstancesTableProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<HomeRecentInstance[]>(rowsOverride ?? []);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(rowsOverride === undefined);
@@ -107,16 +106,11 @@ export function RecentInstancesTable({
       key: 'actions',
       header: null,
       width: '40px',
-      className: 'flex justify-end',
-      render: (row) => (
-        <Link
-          to={`/process-instances/${row.id}`}
-          title={t('home.recentInstances.openInstance')}
-          aria-label={t('home.recentInstances.openInstanceWithId', { id: row.id })}
-          className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ExternalLink className="size-[15px]" aria-hidden />
-        </Link>
+      className: 'flex justify-end pr-1.5',
+      render: () => (
+        // Visual cue only: the whole row is the button, so a nested link would
+        // be an interactive descendant of another control.
+        <ExternalLink className="size-[15px] text-muted-foreground" aria-hidden />
       ),
     },
   ];
@@ -151,7 +145,12 @@ export function RecentInstancesTable({
           {t('home.recentInstances.empty')}
         </div>
       ) : (
-        <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} />
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(row) => row.id}
+          onRowClick={(row) => navigate(`/process-instances/${row.id}`)}
+        />
       )}
     </Card>
   );

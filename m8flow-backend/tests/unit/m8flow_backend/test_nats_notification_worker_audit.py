@@ -77,7 +77,7 @@ def test_a_rejected_message_cannot_rewrite_another_tenants_row(worker, db_sessio
 
 @pytest.mark.parametrize("not_sent", ["failed:Connection timed out", "skipped:smtp_unconfigured"])
 def test_an_email_that_was_not_sent_is_audited_as_a_failure(worker, db_session, monkeypatch, not_sent):
-    """M8F-575 issue 4: notify() reports an unsent email as a result string instead of
+    """notify() reports an unsent email as a result string instead of
     raising, so the event was audited as "Sent" and NATS tenant counts hid email failures."""
     results = {11: "sent", 12: not_sent}
     monkeypatch.setattr(worker, "_notify_one", lambda _tenant_id, request_id: results[request_id])
@@ -169,7 +169,7 @@ def test_a_requests_created_event_notifies_each_row_id(worker, db_session, monke
     ids=["legacy-reference-ids", "bool", "string", "scalar"],
 )
 def test_a_legacy_or_malformed_event_is_discarded_for_the_sweep(worker, db_session, monkeypatch, ids):
-    """Messages published before M8F-574 carry reference ids. They, and any event without a
+    """Messages published before signed trigger payloads carry reference ids. They, and any event without a
     list of integer row ids, are dropped unread; the sweep emails the rows after the grace
     period, so nothing is lost on a rolling deploy."""
     calls = []
@@ -197,7 +197,7 @@ def test_a_legacy_or_malformed_event_is_discarded_for_the_sweep(worker, db_sessi
 
 
 def test_a_discarded_legacy_event_leaves_its_row_for_the_sweep(worker, db_session):
-    """M8F-574 review: dropping a pre-upgrade ``reference_ids`` message loses nothing. The
+    """dropping a pre-upgrade ``reference_ids`` message loses nothing. The
     row it named is left as created, so once the grace period passes the sweep claims it
     exactly as it would after a publish that never arrived."""
     from m8flow_backend.config import notification_sweep_grace_seconds
@@ -286,7 +286,7 @@ def test_the_sweep_parks_a_tenant_without_smtp_by_row_id(worker, monkeypatch):
 
 
 def test_without_nats_the_worker_still_runs_the_email_sweep(worker, app, monkeypatch):
-    """M8F-574 Issue V: the sweep reads only the database, so it must deliver external-form
+    """the sweep reads only the database, so it must deliver external-form
     emails when NATS is off instead of the worker idling."""
     swept = []
 
@@ -301,3 +301,42 @@ def test_without_nats_the_worker_still_runs_the_email_sweep(worker, app, monkeyp
     asyncio.run(worker.main())
 
     assert swept == [True]
+
+
+def test_parked_emails_resume_once_the_tenant_adds_nats_configuration_variables(worker, db_session):
+    """M8F-706: NATS email settings are configuration variables. A request parked because they
+    were missing goes back to the queue on the next sweep once they are added, with no
+    plain NATS_SMTP_* secrets involved."""
+    from m8flow_backend.identity import ensure_tenant, ensure_user
+    from m8flow_backend.models.external_form_request import ExternalFormRequestModel
+    from m8flow_backend.secrets import named_values
+
+    ensure_tenant(db_session, tenant_id="t1", slug="acme", name="Acme")
+    user = ensure_user(db_session, username="fay", service="https://example.test/realms/m8flow", service_id="fay")
+    row = ExternalFormRequestModel(
+        m8f_tenant_id="t1",
+        reference_id="ref-parked",
+        process_instance_id=9,
+        task_guid="task-9",
+        recipient_user_id=1,
+        email="recipient@example.test",
+        external_form_url="https://forms.example/f9",
+        status="smtp_unconfigured",
+        attempts=0,
+    )
+    db_session.add(row)
+    db_session.commit()
+
+    worker._revive_reconfigured_tenants()
+    db_session.expire_all()
+    assert db_session.get(ExternalFormRequestModel, row.id).status == "smtp_unconfigured"
+
+    for name, value in (("NATS_SMTP_HOST", "smtp.example.test"), ("NATS_SMTP_FROM_EMAIL", "noreply@example.test")):
+        named_values.create_named_value(
+            db_session, tenant_id="t1", body={"name": name, "value": value, "is_sensitive": True}, user_id=user.id
+        )
+    db_session.commit()
+
+    worker._revive_reconfigured_tenants()
+    db_session.expire_all()
+    assert db_session.get(ExternalFormRequestModel, row.id).status == "pending"

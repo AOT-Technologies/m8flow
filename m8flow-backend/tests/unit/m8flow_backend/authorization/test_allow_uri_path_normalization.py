@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import m8flow_backend.authorization as authorization
+from m8flow_backend.api_versions import API_VERSION_PREFIXES
 
 
 @pytest.fixture
@@ -241,16 +242,9 @@ def test_task_review_submit_shapes_use_canonical_target_and_no_group_fallback(
         ("/process-instances/42/resume", "/process-instances/42"),
         ("/process-instances/42/terminate", "/process-instances/42"),
         ("/process-instances/42/terminate/", "/process-instances/42"),
-        ("/v1.0/process-instances/{id}/suspend", "/process-instances/{id}"),
-        ("/v1.0/process-instances/{id}/resume", "/process-instances/{id}"),
-        ("/v1.0/process-instances/{id}/terminate", "/process-instances/{id}"),
-        ("/v1.0/process-instances/42/suspend", "/process-instances/42"),
-        ("/v1.0/process-instances/42/resume", "/process-instances/42"),
-        ("/v1.0/process-instances/42/terminate", "/process-instances/42"),
-        ("/v1.0/process-instances/42/terminate/", "/process-instances/42"),
     ],
 )
-def test_lifecycle_route_regex_matches_versioned_and_unversioned(path, expected_instance):
+def test_lifecycle_route_regex_matches_canonical_paths(path, expected_instance):
     match = authorization._LIFECYCLE_ROUTE.fullmatch(path)
     assert match is not None
     assert match.group(1) == expected_instance
@@ -260,22 +254,62 @@ def test_lifecycle_route_regex_matches_versioned_and_unversioned(path, expected_
     "path",
     [
         "/process-instances",
-        "/v1.0/process-instances",
         "/process-instances/",
-        "/v1.0/process-instances/",
         "/process-instances/42",
-        "/v1.0/process-instances/42",
         "/process-instances/for-me",
-        "/v1.0/process-instances/for-me",
         "/process-instances/42/events",
-        "/v1.0/process-instances/42/events",
         "/process-instances/42/unknown",
         "/process-instances/42/suspend/extra",
-        "/v1.0/process-instances/42/suspend/extra",
+        "/v3.0/process-instances/42/suspend",
     ],
 )
 def test_lifecycle_route_regex_does_not_match_other_instance_routes(path):
     assert authorization._LIFECYCLE_ROUTE.fullmatch(path) is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v3.0/process-instances/42/suspend",
+        "/v3.0/tasks/42/complete",
+        "/v2.0foo/process-instances/42/suspend",
+    ],
+)
+def test_unsupported_version_prefix_does_not_normalize_to_a_granted_resource(
+    path, regular_user, monkeypatch
+):
+    seen = []
+    canonical_resource = "/process-instances/42"
+
+    def resource_permitted(_session, _user, _action, _resource_type, resource_id, **_kwargs):
+        seen.append(resource_id)
+        # Model a grant that would allow a canonical lifecycle resource if the
+        # unsupported prefix were incorrectly stripped.
+        return resource_id == canonical_resource
+
+    monkeypatch.setattr(authorization, "_resource_permitted", resource_permitted)
+
+    assert authorization._normalize_authorization_path(path) == path
+    assert authorization.allow_uri(regular_user, "POST", path, session=object()) is False
+    assert seen == [path]
+
+
+@pytest.mark.parametrize("version_prefix", API_VERSION_PREFIXES)
+@pytest.mark.parametrize(
+    ("suffix", "expected_instance"),
+    [
+        ("/process-instances/{id}/suspend", "/process-instances/{id}"),
+        ("/process-instances/42/retry", "/process-instances/42"),
+    ],
+)
+def test_supported_versioned_lifecycle_routes_normalize_before_matching(
+    version_prefix, suffix, expected_instance
+):
+    normalized = authorization._normalize_authorization_path(f"{version_prefix}{suffix}")
+    match = authorization._LIFECYCLE_ROUTE.fullmatch(normalized)
+
+    assert match is not None
+    assert match.group(1) == expected_instance
 
 
 @pytest.mark.parametrize(
@@ -288,13 +322,13 @@ def test_lifecycle_route_regex_does_not_match_other_instance_routes(path):
         ("/process-instances/42/resume", "/process-instances/42"),
         ("/process-instances/42/terminate", "/process-instances/42"),
         ("/process-instances/42/terminate/", "/process-instances/42"),
-        ("/v1.0/process-instances/{id}/suspend", "/process-instances/{id}"),
-        ("/v1.0/process-instances/{id}/resume", "/process-instances/{id}"),
-        ("/v1.0/process-instances/{id}/terminate", "/process-instances/{id}"),
-        ("/v1.0/process-instances/42/suspend", "/process-instances/42"),
-        ("/v1.0/process-instances/42/resume", "/process-instances/42"),
-        ("/v1.0/process-instances/42/terminate", "/process-instances/42"),
-        ("/v1.0/process-instances/42/terminate/", "/process-instances/42"),
+        ("/v2.0/process-instances/{id}/suspend", "/process-instances/{id}"),
+        ("/v2.0/process-instances/{id}/resume", "/process-instances/{id}"),
+        ("/v2.0/process-instances/{id}/terminate", "/process-instances/{id}"),
+        ("/v2.0/process-instances/42/suspend", "/process-instances/42"),
+        ("/v2.0/process-instances/42/resume", "/process-instances/42"),
+        ("/v2.0/process-instances/42/terminate", "/process-instances/42"),
+        ("/v2.0/process-instances/42/terminate/", "/process-instances/42"),
     ],
 )
 def test_allow_uri_remaps_lifecycle_post_to_execute_for_versioned_and_unversioned(
@@ -340,7 +374,7 @@ def _user_with_groups(*identifiers):
     "path", ["/process-instances", "/v1.0/process-instances", "/v1.0/process-instances/", "process-instances//"]
 )
 def test_editor_group_fallback_does_not_imply_tenant_wide_instance_read(path, monkeypatch):
-    """M8F-627: editors read only instances they started, so their role-name
+    """editors read only instances they started, so their role-name
     fallback must not stand in for the tenant-wide instance grant."""
     monkeypatch.setattr(authorization, "current_tenant_identifiers", lambda: ())
     editor = _user_with_groups("t1:editor")

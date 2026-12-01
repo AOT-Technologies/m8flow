@@ -35,8 +35,6 @@
       "id": "ID",
       "process": "Proceso",
       "started": "Iniciada"
-    },
-    "openInstance": "Abrir instancia",
-    "openInstanceWithId": "Abrir instancia {{id}}"
+    }
   }
 }
