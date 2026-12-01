@@ -307,7 +307,7 @@ export function ProcessesModelsList({
       render: (model) => <ProcessModelVersionStatus {...model} stacked />,
     },
     // Run metrics are tenant-wide; the backend sends null to callers who may see
-    // only their own instances (M8F-534), so the columns follow the data.
+    // only their own instances, so the columns follow the data.
     ...(showRunMetrics
       ? [
           {

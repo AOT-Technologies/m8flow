@@ -83,7 +83,7 @@ class TemplateAuthorizationService:
         if cls._is_super_admin_request(user=user):
             return True
 
-        # A deleted template stays visible only inside its own tenant, for restore.
+        # Deleted templates are no longer shared outside their owning tenant.
         if template.is_deleted and not cls._is_current_tenant_template(template):
             return False
 
@@ -136,8 +136,16 @@ class TemplateAuthorizationService:
 
         tenant_id = cls._tenant_id()
         if tenant_id is None:
-            # No tenant context; default deny non-public
-            return query.filter(TemplateModel.visibility == TemplateVisibility.public.value)
+            # Without tenant context, only live public templates are visible.
+            return query.filter(
+                TemplateModel.visibility == TemplateVisibility.public.value,
+                TemplateModel.is_deleted.is_(False),
+            )
+
+        query = query.filter(or_(
+            TemplateModel.is_deleted.is_(False),
+            TemplateModel.m8f_tenant_id == tenant_id,
+        ))
 
         # PUBLIC or same-tenant TENANT; PRIVATE only for owner
         conditions = [

@@ -21,8 +21,7 @@ export type ImportTemplateDialogProps = {
 };
 
 /**
- * "Import" (Template modeler map, ticket 04) — `POST
- * /m8flow/templates/import`, a zip previously produced by Export.
+ * Import a zip previously produced by Export using `POST /m8flow/templates/import`.
  * `template_key` is auto-slugged from `name` (same slug as Save as
  * template) until the user edits the key; clearing it resumes auto-fill.
  */
