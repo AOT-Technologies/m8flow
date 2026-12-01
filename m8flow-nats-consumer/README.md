@@ -63,6 +63,18 @@ All optional. The worker also reads `M8FLOW_NATS_URL`, `M8FLOW_NATS_FETCH_BATCH`
 | `M8FLOW_NOTIFICATION_SWEEP_INTERVAL_SECONDS` | `60` | How often the sweep re-checks pending requests |
 | `M8FLOW_NATS_AUDIT_RETENTION_DAYS` | `90` | How long finished NATS event-audit rows are kept before the sweep prunes them. `0` disables pruning. |
 
+The worker needs SMTP to send emails. SMTP is not set through environment variables. Each tenant sets it in **Setup → Configuration variables**:
+
+| Name | Required | Description |
+| ---- | -------- | ----------- |
+| `NATS_SMTP_HOST` | Yes | SMTP server host |
+| `NATS_SMTP_FROM_EMAIL` | Yes | Sender address |
+| `NATS_SMTP_PORT` | No | SMTP port. Defaults to `587`. |
+| `NATS_SMTP_USERNAME`, `NATS_SMTP_PASSWORD` | No | SMTP login |
+| `NATS_SMTP_STARTTLS`, `NATS_SMTP_SSL` | No | `true` to turn on STARTTLS or SSL |
+
+These are separate from the `SMTP_*` values that the BPMN email connector reads. While a tenant is missing `NATS_SMTP_HOST` or `NATS_SMTP_FROM_EMAIL`, its emails are held as `smtp_unconfigured`. Once both are set, the sweep sends them.
+
 ### NATS monitoring page
 
 These are backend settings. They control the read-only **System → NATS** page in m8flow-designer, which is super-admin only.
