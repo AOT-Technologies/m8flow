@@ -55,7 +55,7 @@ The optional local Vault server and demo bootstrap are development-only. The bac
 | Service | Build | Purpose | Ports | Configuration |
 |---------|-------|---------|-------|----------------|
 | **m8flow-backend** | m8flow.backend.Dockerfile | Flask/uvicorn API (SpiffWorkflow + m8flow extensions). Runs migrations on startup. | `${M8FLOW_BACKEND_PORT:-6840}` -> `${M8FLOW_BACKEND_PORT:-6840}` | DB: `m8flow-db`. Keycloak: `keycloak-proxy:6842`. Redis/Celery, MinIO URLs set for Docker. BPMN/templates dirs: volumes `process_models_cache`, `templates_cache` at `/app/data/process_models`, `/app/data/templates`. Entrypoint chowns those dirs then runs app as user `app` (UID 1000). Default build target: `dev`; prod override uses target `prod`. |
-| **m8flow-designer** | m8flow.designer.Dockerfile | Nginx serving the built Vite/React designer app, the primary UI. | `${M8FLOW_FRONTEND_PORT:-6853}` -> 8080 | `VITE_BACKEND_BASE_URL` is baked in at build time (the Keycloak login redirect origin). At runtime `BACKEND_BASE_URL` is the in-network target for the same-origin `/v1.0` proxy. Listens on 8080. |
+| **m8flow-designer** | m8flow.designer.Dockerfile | Nginx serving the built Vite/React designer app, the primary UI. | `${M8FLOW_FRONTEND_PORT:-6853}` -> 8080 | `VITE_BACKEND_BASE_URL` and `VITE_API_VERSION` are baked in at build time. Set `M8FLOW_API_VERSION=2.0` to build a V2-configured UI; it defaults to `1.0` for existing deployments. At runtime `BACKEND_BASE_URL` is the in-network target for the same-origin versioned API proxy. Listens on 8080. |
 
 ### Timer starts and scheduler ownership
 
@@ -174,6 +174,13 @@ checks at 10-second intervals before reporting unhealthy (probe duration can
 extend that window). Critical login-flow failures stop Keycloak immediately
 after its bounded retries. Cold startup time depends on CPU and database
 performance; inspect the entrypoint logs before extending these Compose settings.
+
+The backend healthcheck probes the configured version's `/healthy` endpoint.
+Exit code `0` means healthy; any non-zero exit code means unhealthy to Docker or
+other container orchestrators. Configuration errors (such as an unsupported
+`M8FLOW_API_VERSION` or invalid backend port) also return non-zero and print a
+specific diagnostic to stderr; the code does not assign separate operational
+meanings to different failure categories.
 
 Normal rebuilds reuse the backend's Python dependency layer and Keycloak's Maven
 cache. Avoid `--no-cache` for routine source changes. For theme-only edits, rebuild

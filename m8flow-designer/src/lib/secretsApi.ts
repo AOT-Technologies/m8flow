@@ -68,11 +68,11 @@ function tenantQuery(tenantId: string | null | undefined): string {
 }
 
 export function secretsListPath(filters: SecretListFilters = {}): string {
-  return `/v1.0/secrets${secretsQuery(filters)}`;
+  return `/secrets${secretsQuery(filters)}`;
 }
 
 export function secretItemPath(key: string, tenantId?: string | null): string {
-  return `/v1.0/secrets/${encodeURIComponent(key)}${tenantQuery(tenantId)}`;
+  return `/secrets/${encodeURIComponent(key)}${tenantQuery(tenantId)}`;
 }
 
 export function secretsErrorMessage(error: unknown, fallback: string): string {
@@ -120,7 +120,7 @@ export async function createSecret(
   value: string,
   tenantId?: string | null,
 ): Promise<Secret> {
-  const response = await apiFetch(`/v1.0/secrets${tenantQuery(tenantId)}`, {
+  const response = await apiFetch(`/secrets${tenantQuery(tenantId)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ key, value }),
@@ -128,7 +128,7 @@ export async function createSecret(
   const secret = omitValue(await response.json());
   if (!secret) {
     throw new ApiError(
-      `/v1.0/secrets${tenantQuery(tenantId)}`,
+      `/secrets${tenantQuery(tenantId)}`,
       201,
       'POST',
       i18n.t('configuration.errors.metadataUnreadable'),
@@ -187,7 +187,7 @@ export type NatsEmailSecretKey = (typeof NATS_EMAIL_SECRET_KEYS)[number];
 async function fetchWaitingCount(query: string): Promise<number> {
   try {
     const waiting = await apiGet<{ pagination?: { total?: unknown } } | null>(
-      `/v1.0/m8flow/external-form-notifications${query ? `${query}&` : '?'}status=smtp_unconfigured&per_page=1`,
+      `/m8flow/external-form-notifications${query ? `${query}&` : '?'}status=smtp_unconfigured&per_page=1`,
     );
     const total = waiting?.pagination?.total;
     return typeof total === 'number' ? total : 0;
@@ -199,7 +199,7 @@ async function fetchWaitingCount(query: string): Promise<number> {
 export async function fetchNatsEmailStatus(tenantId?: string | null): Promise<NatsEmailStatus> {
   const query = tenantQuery(tenantId);
   const status = await apiGet<Record<string, unknown> | null>(
-    `/v1.0/m8flow/external-form-notifications/smtp-status${query}`,
+    `/m8flow/external-form-notifications/smtp-status${query}`,
   );
   const configured = status?.configured === true;
   const unreadableKeys = stringList(status?.unreadable_keys);
