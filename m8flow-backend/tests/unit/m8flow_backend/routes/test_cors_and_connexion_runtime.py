@@ -178,6 +178,20 @@ def test_public_external_form_paths_allow_private_network_preflight(client):
     assert "access-control-allow-private-network" not in response.headers
 
 
+def test_signed_in_work_item_submit_keeps_credentialed_cors(client):
+    """/m8flow/external-forms/<work_item_id>/submit shares the public prefix but needs a
+    signed-in user, so it keeps the allowlisted, credentialed policy."""
+    for prefix in ("/v1.0", "/v2.0"):
+        path = f"{prefix}/m8flow/external-forms/123/submit"
+        allowed = _preflight(client, path, origin="http://localhost:6853", request_method="POST")
+        assert allowed.status_code == 200, path
+        assert allowed.headers["access-control-allow-origin"] == "http://localhost:6853"
+        assert allowed.headers["access-control-allow-credentials"] == "true"
+
+        foreign = _preflight(client, path, origin="https://forms.example.com", request_method="POST")
+        assert foreign.status_code == 400, path
+
+
 def test_unknown_origin_still_rejected_off_external_form_paths(client):
     response = _preflight(client, "/v1.0/m8flow/external-form-notifications", origin="https://forms.example.com")
     assert response.status_code == 400

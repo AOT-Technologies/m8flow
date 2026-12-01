@@ -14,6 +14,14 @@ after you upgrade.
 
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
+### Fixed
+
+* External form pages hosted on another site, such as formsflow, can load and submit their task again. The public external form endpoints (`/v{version}/m8flow/external-forms/{reference_id}` and its `/submit`) now answer browser CORS checks from any origin, including Chrome's private network check when the backend is on a local or intranet address, so the form's origin no longer has to be listed in `M8FLOW_BACKEND_CORS_ALLOW_ORIGINS`.
+
+### Security
+
+* The public external form endpoints accept requests from any origin but never with credentials; the reference ID in the link is their only authorization. Every other route, including the signed-in `/m8flow/external-forms/{work_item_id}/submit`, keeps the allowlisted, credentialed CORS policy.
+
 ## [2.0.0] - 2026-11-11
 
 ### Added
