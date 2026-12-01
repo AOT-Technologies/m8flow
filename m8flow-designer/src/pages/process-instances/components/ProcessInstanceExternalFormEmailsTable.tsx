@@ -57,7 +57,7 @@ export type ProcessInstanceExternalFormEmailsTableProps = {
 /**
  * External Form Emails tab: one row per recipient of each external-form task in this
  * instance, with delivery status and a Resend action. Backed by
- * GET/POST /v1.0/m8flow/external-form-notifications (secrets permission).
+ * GET/POST /m8flow/external-form-notifications (secrets permission).
  */
 export function ProcessInstanceExternalFormEmailsTable({
   instanceId,

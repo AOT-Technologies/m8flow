@@ -44,7 +44,8 @@ export type ExternalFormEmailList = {
 
 export type ResendResult = { ok: boolean; id: number; status: ExternalFormEmailStatus; message: string };
 
-const BASE = '/v1.0/m8flow/external-form-notifications';
+// Bare path: apiFetch adds the build's API version prefix.
+const BASE = '/m8flow/external-form-notifications';
 
 /** Super-admins name the tenant explicitly; everyone else is scoped by the tenant cookie. */
 function withTenant(params: URLSearchParams, tenantId: string | null | undefined): string {
