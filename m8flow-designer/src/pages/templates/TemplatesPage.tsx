@@ -31,7 +31,7 @@ const PER_PAGE = 12;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Templates gallery — wired to GET /v1.0/m8flow/templates. Same tenant-gating
+ * Templates gallery — wired to GET /m8flow/templates. Same tenant-gating
  * posture as ProcessesPage: super-admin must pick a concrete tenant, no
  * merged all-tenant catalog view, even though the backend itself would
  * technically allow one for an unscoped super-admin request — kept
@@ -39,7 +39,7 @@ const SEARCH_DEBOUNCE_MS = 300;
  * rather than relying on that backend leniency.
  */
 export default function TemplatesPage() {
-  const { scopedTenantId, isSuperAdmin, needsTenantForWrite } = useActiveTenant();
+  const { activeTenantId, scopedTenantId, isSuperAdmin, needsTenantForWrite } = useActiveTenant();
   const {
     canAccessTenantManagement,
     canImportTemplates,
@@ -57,6 +57,7 @@ export default function TemplatesPage() {
     isSuperAdmin,
     canManageTenant: Boolean(canAccessTenantManagement) && !isSuperAdmin,
     currentUsername: getCurrentUser()?.username ?? null,
+    activeTenantId,
   };
 
   const [searchInput, setSearchInput] = useState('');

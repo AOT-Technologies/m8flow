@@ -45,6 +45,54 @@ def test_login_redirects_to_keycloak_with_state_and_nonce_cookie(client):
     assert "Max-Age=3600" in nonce_cookie
 
 
+def test_v2_login_keeps_callback_and_nonce_cookie_on_v2_path(client):
+    response = client.get("/v2.0/login", query_string={"redirect_url": "http://localhost:6853/"})
+    assert response.status_code == 302
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert urlparse(query["redirect_uri"][0]).path == "/v2.0/login_return"
+    state = _decode_state(query["state"][0])
+    nonce_cookie = next(
+        header
+        for header in response.headers.getlist("Set-Cookie")
+        if header.startswith(f"m8flow_oauth_nonce_{state['nonce']}=")
+    )
+    assert "Path=/v2.0/login_return" in nonce_cookie
+
+
+def test_v2_login_preserves_configured_wsgi_prefix_in_callback_and_nonce_cookie(
+    client, monkeypatch
+):
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api/")
+
+    response = client.get("/v2.0/login", query_string={"redirect_url": "http://localhost:6853/"})
+    assert response.status_code == 302
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert urlparse(query["redirect_uri"][0]).path == "/api/v2.0/login_return"
+    state = _decode_state(query["state"][0])
+    nonce_cookie = next(
+        header
+        for header in response.headers.getlist("Set-Cookie")
+        if header.startswith(f"m8flow_oauth_nonce_{state['nonce']}=")
+    )
+    assert "Path=/api/v2.0/login_return" in nonce_cookie
+
+
+def test_login_callback_prefers_request_script_root_to_configured_prefix(monkeypatch):
+    from flask import Flask
+
+    from m8flow_backend.routes.login_controller import _login_return_path
+
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api")
+    app = Flask(__name__)
+    with app.test_request_context(
+        "/v2.0/login",
+        environ_overrides={"SCRIPT_NAME": "/proxy"},
+    ):
+        assert _login_return_path() == "/proxy/v2.0/login_return"
+
+
 def test_login_return_requires_state(client):
     response = client.get("/v1.0/login_return", query_string={"code": "abc"})
     assert response.status_code == 400

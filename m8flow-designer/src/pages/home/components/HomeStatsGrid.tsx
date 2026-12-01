@@ -61,8 +61,8 @@ function formatAvgMinutes(value: number | null | undefined, unit: string): React
 }
 
 /**
- * Home page 2×3 KPI grid wired to GET /v1.0/m8flow/home-stats.
- * Null fields (permission-gated per) render as an em dash.
+ * Home page 2×3 KPI grid wired to GET /m8flow/home-stats.
+ * Permission-gated null fields render as an em dash.
  */
 export function HomeStatsGrid({
   tenantId = null,

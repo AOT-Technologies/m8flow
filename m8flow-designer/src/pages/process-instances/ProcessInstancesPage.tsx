@@ -20,8 +20,8 @@ const PER_PAGE_DEFAULT = 25;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Process Instances list — wired to GET /v1.0/m8flow/process-instances
- *. Same tenant-gating posture as
+ * Process Instances list — wired to GET /m8flow/process-instances.
+ * Same tenant-gating posture as
  * Processes/Templates: super-admin must pick a concrete tenant, no merged
  * all-tenant catalog view.
  *
