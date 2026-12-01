@@ -61,6 +61,9 @@ LOGGER = logging.getLogger(__name__)
 # front. The reference ID in the path is the bearer secret and no cookie is read,
 # so any origin may call them, but never with credentials. One prefix per supported
 # API version, since each version mounts its own /v{version}/m8flow/external-forms/.
+# Private network access is allowed too: Chrome preflights a public form page's call
+# to a backend on a private address (local or intranet) with
+# Access-Control-Request-Private-Network and blocks it unless the server opts in.
 _PUBLIC_ANY_ORIGIN_PREFIXES = tuple(f"{prefix}/m8flow/external-forms/" for prefix in API_VERSION_PREFIXES)
 
 
@@ -71,7 +74,11 @@ class _CORSMiddleware:
     def __init__(self, app, **options) -> None:
         self._default = CORSMiddleware(app, **options)
         self._public = CORSMiddleware(
-            app, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+            app,
+            allow_origins=["*"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["*"],
+            allow_private_network=True,
         )
 
     async def __call__(self, scope, receive, send) -> None:

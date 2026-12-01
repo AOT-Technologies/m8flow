@@ -158,6 +158,26 @@ def test_public_external_form_paths_allow_any_origin_without_credentials(client)
     assert "access-control-allow-credentials" not in actual.headers
 
 
+def test_public_external_form_paths_allow_private_network_preflight(client):
+    """A public form page calling a backend on a private address gets a Chrome
+    private-network preflight; only the public external-form paths opt in."""
+    headers = {
+        "Origin": "https://forms.example.com",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+        "Access-Control-Request-Private-Network": "true",
+    }
+    for prefix in ("/v1.0", "/v2.0"):
+        response = client.options(f"{prefix}/m8flow/external-forms/some-ref/submit", headers=headers)
+        assert response.status_code == 200, prefix
+        assert response.headers["access-control-allow-private-network"] == "true"
+
+    headers["Origin"] = "http://localhost:6853"
+    response = client.options("/v1.0/m8flow/external-form-notifications", headers=headers)
+    assert response.status_code == 400
+    assert "access-control-allow-private-network" not in response.headers
+
+
 def test_unknown_origin_still_rejected_off_external_form_paths(client):
     response = _preflight(client, "/v1.0/m8flow/external-form-notifications", origin="https://forms.example.com")
     assert response.status_code == 400
