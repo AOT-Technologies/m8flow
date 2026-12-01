@@ -1,17 +1,4 @@
-/**
- * Custom BPMN palette: the old bpmn-js set **minus data store**.
- *
- * Replaces bpmn-js's PaletteProvider via the same `paletteProvider` DI key
- * (see `Modeler.ts` `_m8flowModules`). Keep-scope entries match stock
- * PaletteProvider: tools (hand, lasso, space, connect), events (start,
- * intermediate, end), gateway, task, data object, expanded subprocess,
- * participant, group. `create.data-store` is omitted — data-store persist
- * is dropped; the replace-menu back-door is stripped in
- * `droppedConstructCreate.ts` so pad and palette agree.
- *
- * Drag/click-to-place uses the same create.start()/elementFactory contract
- * as stock bpmn-js. Visual chrome lives in diagram-chrome.css.
- */
+/** BPMN palette with persistent Data Store references. */
 export const KEEP_SCOPE_PALETTE_ACTIONS = [
   'hand-tool',
   'lasso-tool',
@@ -23,12 +10,13 @@ export const KEEP_SCOPE_PALETTE_ACTIONS = [
   'create.exclusive-gateway',
   'create.task',
   'create.data-object',
+  'create.data-store',
   'create.subprocess-expanded',
   'create.participant-expanded',
   'create.group',
 ] as const;
 
-export const DROPPED_PALETTE_ACTIONS = ['create.data-store'] as const;
+export const DROPPED_PALETTE_ACTIONS = [] as const;
 
 export function CustomPaletteProvider(
   this: any,
@@ -168,6 +156,9 @@ CustomPaletteProvider.prototype.getPaletteEntries = function getPaletteEntries(t
       'data-object',
       'bpmn-icon-data-object',
       translate('Create data object reference'),
+    ),
+    'create.data-store': createAction(
+      'bpmn:DataStoreReference', 'data-store', 'bpmn-icon-data-store', translate('Create data store reference'),
     ),
     'create.subprocess-expanded': {
       group: 'activity',

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from m8flow_core import api
+
 from m8flow_core.errors import (
     AuthorizationError,
     BpmnCoreError,
@@ -55,6 +57,10 @@ class ApiError(Exception):
 
 
 def map_bpmn_error(exc: BpmnCoreError) -> ApiError:
+    if isinstance(exc, getattr(api, "DataStoreConflictError", ())):
+        return ApiError("data_store_conflict", str(exc), 409)
+    if isinstance(exc, getattr(api, "DataStoreExecutionError", ())):
+        return ApiError("data_store_error", str(exc), 500)
     if isinstance(exc, AuthorizationError):
         return ApiError("permission_denied", str(exc), 403)
     if isinstance(exc, NotFoundError):

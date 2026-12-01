@@ -7,8 +7,8 @@ import {
 } from '../lib/features/droppedConstructPanel';
 
 describe('classifyDroppedConstruct', () => {
-  it('classifies data store and event subprocess', () => {
-    expect(classifyDroppedConstruct({ type: 'bpmn:DataStoreReference' })).toBe('dataStore');
+  it('accepts data stores and classifies unsupported event subprocesses', () => {
+    expect(classifyDroppedConstruct({ type: 'bpmn:DataStoreReference' })).toBeNull();
     expect(
       classifyDroppedConstruct({
         type: 'bpmn:SubProcess',
@@ -104,7 +104,7 @@ describe('classifyDroppedConstruct', () => {
 });
 
 describe('stripDroppedPanelGroups', () => {
-  it('strips data-store and correlation groups but keeps call-activity and multi-instance groups', () => {
+  it('strips correlation groups and preserves supported construct groups', () => {
     const groups = [
       { id: 'general' },
       { id: 'called_element' },
@@ -116,6 +116,7 @@ describe('stripDroppedPanelGroups', () => {
     expect(stripDroppedPanelGroups(groups, { type: 'bpmn:UserTask', businessObject: {} }).map((g) => g.id)).toEqual([
       'general',
       'called_element',
+      'custom-datastore-properties',
       'multiInstance',
       'messages',
     ]);

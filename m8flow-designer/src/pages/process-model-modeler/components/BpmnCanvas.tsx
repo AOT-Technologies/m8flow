@@ -47,25 +47,6 @@ const SCRIPT_EDITOR_TITLE_KEYS: Record<string, ParseKeys> = {
   'spiffworkflow:PostScript': 'modeler.canvas.editPostScript',
 };
 
-// Walks a moddle element's own $parent chain up to bpmn:Definitions — same
-// logic bpmn-js-spiffworkflow's own helpers.js getRoot() uses (mirrored, not
-// imported). Used by the Data Store Reference wiring below (host Spiff answer).
-function findDefinitionsRoot(businessObject: any): any {
-  if (businessObject.$type === 'bpmn:Definitions') return businessObject;
-  if (businessObject.$parent) return findDefinitionsRoot(businessObject.$parent);
-  return null;
-}
-
-function findDeclaredDataStores(modeler: any): Array<{ id: string; name: string; clz: string; type: string }> {
-  const canvas = modeler.get('canvas');
-  const rootElement = canvas.getRootElement();
-  const definitions = findDefinitionsRoot(rootElement.businessObject);
-  const rootElements: any[] = definitions?.rootElements ?? [];
-  return rootElements
-    .filter((el) => el.$type === 'bpmn:DataStore')
-    .map((ds) => ({ id: ds.id, name: ds.name || ds.id, clz: ds.name || ds.id, type: 'DataStore' }));
-}
-
 /** Minimal shape BpmnCanvas needs from a process model's file list — kept
  * this narrow (not api.ts's ProcessModelDetailFile) so this file stays
  * decoupled from the host page's API types. */
@@ -553,12 +534,6 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
           });
       },
     );
-
-    // Data Store Reference's "Select DataSource" dropdown — self-contained
-    // (see findDeclaredDataStores above), no props/backend call needed.
-    instance.on('spiff.data_stores.requested', (event: any) => {
-      event.eventBus.fire('spiff.data_stores.returned', { options: findDeclaredDataStores(instance) });
-    });
 
     setModeler(instance);
 
