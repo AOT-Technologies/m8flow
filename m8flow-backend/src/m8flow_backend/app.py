@@ -62,14 +62,15 @@ LOGGER = logging.getLogger(__name__)
 # front. The reference ID in the path is the bearer secret and no cookie is read,
 # so any origin may call them, but never with credentials. Every supported API
 # version mounts its own /v{version}/m8flow/external-forms/{reference_id}[/submit].
-# An all-digit segment is the signed-in work-item route
-# (/m8flow/external-forms/<work_item_id>/submit), which keeps the credentialed policy;
-# reference IDs are token_urlsafe values and never all digits.
+# Only that exact shape matches, with the reference ID in the format
+# ExternalFormService.generate_reference_id() produces (token_urlsafe(32): 43 URL-safe
+# characters), so the signed-in /m8flow/external-forms/<work_item_id>/submit route and
+# any route added under this prefix later keep the credentialed policy.
 # Private network access is allowed too: Chrome preflights a public form page's call
 # to a backend on a private address (local or intranet) with
 # Access-Control-Request-Private-Network and blocks it unless the server opts in.
 _PUBLIC_ANY_ORIGIN_PATH = re.compile(
-    "(?:{})/m8flow/external-forms/(?!\\d+(?:/|$))[^/]+(?:/submit)?".format(
+    "(?:{})/m8flow/external-forms/[A-Za-z0-9_-]{{43}}(?:/submit)?".format(
         "|".join(re.escape(prefix) for prefix in API_VERSION_PREFIXES)
     )
 )
