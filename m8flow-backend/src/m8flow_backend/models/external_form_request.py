@@ -9,6 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from m8flow_backend.models.host_base import HostBase
 
+# Every reference ID is secrets.token_urlsafe(32): 43 URL-safe characters
+# (ExternalFormService.generate_reference_id). The public external-form CORS match
+# in app.py relies on this format.
+REFERENCE_ID_PATTERN = "[A-Za-z0-9_-]{43}"
+
 
 class ExternalFormRequestStatus(str, enum.Enum):
     pending = "pending"

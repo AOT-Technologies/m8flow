@@ -39,6 +39,7 @@ from m8flow_backend.startup.routes import (
     register_template_file_fallback_routes,
 )
 from m8flow_backend.api_versions import API_VERSION_PREFIXES, API_VERSION_SPEC_FILES, register_flask_version_aliases
+from m8flow_backend.models.external_form_request import REFERENCE_ID_PATTERN
 
 # Each URL version has its own OpenAPI contract. Operation IDs can still point
 # to shared handlers while behavior and schemas remain compatible.
@@ -62,16 +63,17 @@ LOGGER = logging.getLogger(__name__)
 # front. The reference ID in the path is the bearer secret and no cookie is read,
 # so any origin may call them, but never with credentials. Every supported API
 # version mounts its own /v{version}/m8flow/external-forms/{reference_id}[/submit].
-# Only that exact shape matches, with the reference ID in the format
-# ExternalFormService.generate_reference_id() produces (token_urlsafe(32): 43 URL-safe
-# characters), so the signed-in /m8flow/external-forms/<work_item_id>/submit route and
-# any route added under this prefix later keep the credentialed policy.
+# Only that exact shape matches, with the reference ID in its generated format
+# (REFERENCE_ID_PATTERN), so the signed-in /m8flow/external-forms/<work_item_id>/submit
+# route and any route added under this prefix later keep the credentialed policy.
+# scope["path"] is the once-decoded path the router also matches on, so the CORS
+# decision and the route that answers always agree, whatever the URL encoding.
 # Private network access is allowed too: Chrome preflights a public form page's call
 # to a backend on a private address (local or intranet) with
 # Access-Control-Request-Private-Network and blocks it unless the server opts in.
 _PUBLIC_ANY_ORIGIN_PATH = re.compile(
-    "(?:{})/m8flow/external-forms/[A-Za-z0-9_-]{{43}}(?:/submit)?".format(
-        "|".join(re.escape(prefix) for prefix in API_VERSION_PREFIXES)
+    "(?:{})/m8flow/external-forms/{}(?:/submit)?".format(
+        "|".join(re.escape(prefix) for prefix in API_VERSION_PREFIXES), REFERENCE_ID_PATTERN
     )
 )
 

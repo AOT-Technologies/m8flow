@@ -234,6 +234,26 @@ def test_other_paths_under_the_external_form_prefix_keep_credentialed_cors(clien
             assert not _is_public_cors(response), path
 
 
+def test_public_cors_follows_the_route_that_answers_for_encoded_paths(client):
+    """CORS and routing both read the decoded path, so an encoded variant gets
+    any-origin CORS exactly when the public submit handler is what answers it."""
+    for prefix in API_VERSION_PREFIXES:
+        base = f"{prefix}/m8flow/external-forms"
+        for path in (
+            f"{base}/{_REFERENCE_ID}/submit",
+            f"{base}/{_REFERENCE_ID}%2Fsubmit",
+            f"{base}/{_REFERENCE_ID}%2fsubmit",
+            f"{base}/%2e%2e/{_REFERENCE_ID}/submit",
+            f"{base}/{_REFERENCE_ID}/%2e%2e/123/submit",
+            f"{base}/{_REFERENCE_ID}%252Fsubmit",
+        ):
+            response = client.post(path, json={"data": {}}, headers={"Origin": _FORM_ORIGIN})
+            reached_public_handler = (response.get_json(silent=True) or {}).get("error_code") == "invalid_reference_id"
+            assert _is_public_cors(response) == reached_public_handler, path
+            if path == f"{base}/{_REFERENCE_ID}/submit":
+                assert reached_public_handler, path
+
+
 def test_unknown_origin_still_rejected_off_external_form_paths(client):
     response = _preflight(client, "/v1.0/m8flow/external-form-notifications", origin=_FORM_ORIGIN)
     assert response.status_code == 400
