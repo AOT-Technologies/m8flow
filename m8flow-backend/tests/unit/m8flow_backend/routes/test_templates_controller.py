@@ -367,11 +367,15 @@ def test_collaboration_template_publishes_independent_models_and_form_only_relea
         "/v1.0/m8flow/templates/import",
         data=archive,
         content_type="application/zip",
-        headers=_headers(token, **{"X-Template-Key": "collaboration", "X-Template-Name": "Collaboration"}),
+        headers=_headers(token, **{
+            "X-Template-Key": "collaboration", "X-Template-Name": "Collaboration",
+            "X-Template-Visibility": "TENANT",
+        }),
     )
     assert imported.status_code == 201, imported.json
     template_id = imported.json["id"]
     assert imported.json["isPublished"] is False
+    assert imported.json["visibility"] == "TENANT"
     published_template = client.put(
         f"/v1.0/m8flow/templates/{template_id}", json={"is_published": True}, headers=_headers(token)
     )
