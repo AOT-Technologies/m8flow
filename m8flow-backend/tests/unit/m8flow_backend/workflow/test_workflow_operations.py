@@ -1214,6 +1214,71 @@ def test_instance_detail_reports_steps_inside_an_embedded_subprocess_by_element_
     assert not any(identifier.startswith("sub::") for identifier in states)
 
 
+EVENT_SUBPROCESS_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:error id="err" errorCode="boom" />
+  <bpmn:process id="Process_event_sub" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:endEvent id="fail"><bpmn:errorEventDefinition errorRef="err" /></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="fail" />
+    <bpmn:subProcess id="on_error" triggeredByEvent="true">
+      <bpmn:startEvent id="on_error_start"><bpmn:errorEventDefinition errorRef="err" /></bpmn:startEvent>
+      <bpmn:userTask id="on_error_user" />
+      <bpmn:endEvent id="on_error_end" />
+      <bpmn:sequenceFlow id="e1" sourceRef="on_error_start" targetRef="on_error_user" />
+      <bpmn:sequenceFlow id="e2" sourceRef="on_error_user" targetRef="on_error_end" />
+    </bpmn:subProcess>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+MULTI_INSTANCE_SUBPROCESS_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_mi_sub" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:subProcess id="mi_sub">
+      <bpmn:multiInstanceLoopCharacteristics><bpmn:loopCardinality>2</bpmn:loopCardinality></bpmn:multiInstanceLoopCharacteristics>
+      <bpmn:startEvent id="mi_start" />
+      <bpmn:userTask id="mi_user" />
+      <bpmn:endEvent id="mi_end" />
+      <bpmn:sequenceFlow id="m1" sourceRef="mi_start" targetRef="mi_user" />
+      <bpmn:sequenceFlow id="m2" sourceRef="mi_user" targetRef="mi_end" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="end" />
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="mi_sub" />
+    <bpmn:sequenceFlow id="f2" sourceRef="mi_sub" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+
+@pytest.mark.parametrize(
+    ("xml", "container", "inner_rows"),
+    [
+        (EVENT_SUBPROCESS_BPMN, "on_error", {("on_error_start", "COMPLETED"): 1, ("on_error_user", "READY"): 1}),
+        (MULTI_INSTANCE_SUBPROCESS_BPMN, "mi_sub", {("mi_start", "COMPLETED"): 2, ("mi_user", "READY"): 2}),
+    ],
+    ids=["event-subprocess", "multi-instance-subprocess"],
+)
+def test_instance_detail_reports_steps_inside_event_and_multi_instance_subprocesses(
+    db_session, tmp_path, monkeypatch, xml, container, inner_rows
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(db_session, path="examples/container", xml=xml, tenant_id=tenant.id, user_id=user.id)
+    instance = workflow.start(
+        db_session, tenant_id=tenant.id, user_id=user.id, process_model_identifier="examples/container"
+    )
+
+    detail = workflow.get_instance_detail_for_designer(db_session, tenant_id=tenant.id, process_instance_id=instance.id)
+
+    rows = [(t["bpmn_identifier"], t["state"]) for t in detail["tasks"]]
+    assert {row: rows.count(row) for row in inner_rows} == inner_rows
+    assert not any(identifier.startswith(f"{container}::") for identifier, _ in rows)
+
+
 CALL_CHILD_WITH_SUBPROCESS_BPMN = """\
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">

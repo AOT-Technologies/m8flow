@@ -3043,6 +3043,12 @@ def get_instance_detail_for_designer(
     detail is that child's: its BPMN XML and its tasks under their own element
     ids, plus `called_process`. Only a process this instance called is served
     (404 otherwise), so this can't read other models' BPMN.
+
+    Containers: steps inside an embedded / transaction / event /
+    multi-instance sub-process are stored as `<container id>::<element id>`,
+    and a compensation handler's as `__m8f_compensation_<handler id>::...`.
+    Both are returned under their element ids when that scope is drawn in the
+    served diagram (see `_diagram_task_scopes`).
     """
     from m8flow_core.errors import CallActivityResolutionError
     from m8flow_core.services.call_activities import CallActivityContext
