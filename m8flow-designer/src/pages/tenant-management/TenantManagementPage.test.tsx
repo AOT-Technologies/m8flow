@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
@@ -88,6 +89,10 @@ vi.mock('@/lib/invitationManagementApi', async () => {
   };
 });
 
+function LocationProbe() {
+  return <output data-testid="list-query">{useLocation().search}</output>;
+}
+
 function renderWithOutlet(
   context: Partial<SessionFixtureContext> = {},
   path = '/tenant-management',
@@ -110,6 +115,7 @@ function renderWithOutlet(
   mockUseTenantRegistry.mockReturnValue(tenantRegistryFromContext(full));
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <LocationProbe />
       <Routes>
         <Route element={<Outlet context={full} />}>
           <Route path="/tenants" element={<div data-testid="tenants-registry">tenants-list</div>} />
@@ -309,6 +315,37 @@ describe('TenantManagementPage', () => {
         );
       },
       { timeout: 1000 },
+    );
+  });
+
+  it('resets the URL page and member offset when a search changes on page 3', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?page=3');
+    await screen.findByText('Ed Itor');
+    expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ offset: 20 }),
+    );
+
+    fireEvent.change(screen.getByTestId('tenant-member-search-input'), { target: { value: 'ed' } });
+
+    await waitFor(() => expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ search: 'ed', offset: 0 }),
+    ));
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?search=ed');
+    expect(screen.getByTestId('list-query')).not.toHaveTextContent('page=');
+  });
+
+  it('preserves the users search and page when visiting the Groups tab and returning', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?tab=users&page=4&search=ed');
+    await screen.findByText('Ed Itor');
+
+    await userEvent.click(screen.getByRole('tab', { name: /^Groups/ }));
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?tab=groups&page=4&search=ed');
+    await userEvent.click(screen.getByRole('tab', { name: /^Users/ }));
+
+    expect(await screen.findByTestId('tenant-member-search-input')).toHaveValue('ed');
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?page=4&search=ed');
+    expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ search: 'ed', offset: 30 }),
     );
   });
 

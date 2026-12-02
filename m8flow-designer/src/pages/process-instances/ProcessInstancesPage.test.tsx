@@ -75,6 +75,19 @@ function lastListUrl(fetchMock: ReturnType<typeof vi.fn>) {
 }
 
 describe('ProcessInstancesPage', () => {
+  it('uses default scope and sort for unsupported URL values', async () => {
+    const fetchMock = stubFetch();
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+      '/process-instances?scope=invalid&sort=invalid',
+    );
+
+    await waitFor(() => expect(listCalls(fetchMock)).toHaveLength(1));
+    const params = new URL(lastListUrl(fetchMock), window.location.origin).searchParams;
+    expect(params.has('scope')).toBe(false);
+    expect(params.get('sort')).toBe('newest');
+  });
+
   afterEach(() => {
     // Unmount before restoring: a late fetch would otherwise re-render the page against reset session-hook mocks.
     cleanup();

@@ -73,4 +73,16 @@ describe('useListParams', () => {
     );
     expect(scrollTo).toHaveBeenCalledWith(0, 840);
   });
+
+  it.each(['/other?page=2', '/list?page=3'])('does not restore another view scroll at %s', (url) => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    sessionStorage.setItem('m8flow_list_state:y:/list?page=2', '840');
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+
+    mount(url, { ready: true });
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
 });

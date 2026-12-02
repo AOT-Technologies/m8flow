@@ -63,7 +63,11 @@ export default function TemplatesPage() {
 
   const { params, update, clear, isFiltered } = useListParams();
   const search = params.get('search') ?? '';
-  const visibility = (params.get('visibility') ?? 'ALL') as VisibilityFilter;
+  const visibilityParam = params.get('visibility');
+  const visibility: VisibilityFilter =
+    visibilityParam === 'PRIVATE' || visibilityParam === 'TENANT' || visibilityParam === 'PUBLIC'
+      ? visibilityParam
+      : 'ALL';
   const order = params.get('order') === 'asc' ? 'asc' : 'desc';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const galleryMode: TemplateGalleryMode = params.get('view') === 'deleted' ? 'deleted' : 'active';

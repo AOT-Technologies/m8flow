@@ -42,8 +42,12 @@ export default function ProcessInstancesPage() {
   const completedToday = params.get('completed') === 'today';
   const search = params.get('search') ?? '';
   const startedBy = params.get('startedBy') ?? '';
-  const scope = (params.get('scope') ?? '') as ProcessInstanceScope | '';
-  const sort = (params.get('sort') ?? 'newest') as ProcessInstanceSort;
+  const scopeParam = params.get('scope');
+  const scope: ProcessInstanceScope | '' =
+    scopeParam === 'mine' || scopeParam === 'started' || scopeParam === 'assigned' ? scopeParam : '';
+  const sortParam = params.get('sort');
+  const sort: ProcessInstanceSort =
+    sortParam === 'oldest' || sortParam === 'recent_start' || sortParam === 'status' ? sortParam : 'newest';
   const perPage = Number(params.get('perPage')) || PER_PAGE_DEFAULT;
   const page = Math.max(1, Number(params.get('page')) || 1);
   // "Completed today" only narrows completed instances; any other status would always be empty.
