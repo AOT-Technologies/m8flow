@@ -46,7 +46,7 @@ export type CapabilityFlags = {
   /** `permissions-check` GET on `/process-instances/for-me`: at least one's own instances. */
   canReadProcessInstances: boolean;
   /** `permissions-check` GET on `/process-instances`: every user's instances and run
-   * metrics. False for submitters, who see only instances they started (M8F-534). */
+   * metrics. False for submitters, who see only instances they started. */
   canReadAllProcessInstances: boolean;
   /** `permissions-check` GET on `/process-model-files/{id}`: BPMN/form files, script
    * unit tests, the instance diagram and the model identifier. */
@@ -80,7 +80,7 @@ export type CapabilityFlags = {
   canReadNatsApiKeys: boolean;
   /** `permissions-check` POST on `/m8flow/nats-tokens`: create and revoke. */
   canManageNatsApiKeys: boolean;
-  /** Operation-specific UI hints from POST /v1.0/permissions-check. */
+  /** Operation-specific UI hints from POST /permissions-check. */
   canCreateProcessModels: boolean;
   canDeleteProcessModels: boolean;
   canCreateProcessGroups: boolean;

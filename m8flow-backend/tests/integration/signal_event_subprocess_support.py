@@ -107,9 +107,17 @@ class SignalRuntime:
             assert task.state == "CANCELLED"
 
 
-def start_handler(interrupting: str | None, *, nested: bool = False, legacy: bool = False) -> SignalRuntime:
+def start_handler(
+    interrupting: str | None, *, nested: bool = False, legacy: bool = False, named_start: bool = False,
+) -> SignalRuntime:
     tenant_id = new_tenant_id("signal-handler")
     xml = signal_model(interrupting, nested=nested)
+    if named_start:
+        xml = xml.replace('<startEvent id="handler_start"', '<startEvent id="handler_start" name="Notice"')
+        xml = xml.replace(
+            '<signalEventDefinition signalRef="notice" /></startEvent>',
+            '<signalEventDefinition /></startEvent>',
+        )
     with tenant_session(tenant_id) as session:
         editor = provision_member(session, tenant_id=tenant_id, role="editor")
         user_id = editor.id

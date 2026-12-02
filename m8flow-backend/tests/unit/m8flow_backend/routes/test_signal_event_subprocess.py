@@ -48,6 +48,14 @@ def test_signal_handlers_save_and_deploy_through_the_catalog(client, interruptin
     )
 
 
+@pytest.mark.parametrize("interrupting", [None, "true", "false"], ids=["default", "interrupting", "non-interrupting"])
+@pytest.mark.parametrize("legacy", [False, True], ids=["versioned", "legacy"])
+def test_signal_handler_uses_start_name_without_reference(client, interrupting, legacy):
+    runtime = start_handler(interrupting, legacy=legacy, named_start=True)
+    headers = _login(client, runtime)
+    exercise_handler_lifecycle(runtime, inbox=lambda: _inbox(client, headers))
+
+
 @pytest.mark.parametrize("interrupting", ["true", "false"], ids=["interrupting", "non-interrupting"])
 def test_handler_task_http_claim_complete_and_tenant_isolation(client, interrupting):
     runtime = start_handler(interrupting)

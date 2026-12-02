@@ -9,12 +9,14 @@ from __future__ import annotations
 import pytest
 
 from m8flow_backend import catalog
+from m8flow_backend.catalog import versioned
 from m8flow_backend.errors import ApiError
 
 
 def _bpmn(start_event: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Defs" targetNamespace="x">
+  <bpmn:signal id="Notice" name="Notice" />
   <bpmn:process id="P" isExecutable="true">
     <bpmn:startEvent id="Start" />
     <bpmn:subProcess id="Reminder" triggeredByEvent="true">
@@ -83,3 +85,39 @@ def test_other_event_subprocesses_are_rejected(start_event):
         catalog._reject_unsupported_constructs(_bpmn(start_event))
     assert excinfo.value.status_code == 400
     assert "non-interrupting timer" in excinfo.value.message
+
+
+@pytest.mark.parametrize("flag", ["", ' isInterrupting="true"', ' isInterrupting="false"'])
+@pytest.mark.parametrize("name", ["", ' name=""', ' name="   "'])
+@pytest.mark.parametrize("validate", [catalog._reject_unsupported_constructs, versioned.validate_bpmn])
+def test_signal_start_without_reference_or_name_is_rejected(flag, name, validate):
+    xml = _bpmn(
+        f'<bpmn:startEvent id="EspStart"{flag}{name}>'
+        '<bpmn:signalEventDefinition /></bpmn:startEvent>'
+    )
+    with pytest.raises(ApiError) as excinfo:
+        validate(xml)
+    assert excinfo.value.status_code == 400
+    assert excinfo.value.error_code == "unsupported_bpmn"
+
+
+@pytest.mark.parametrize("flag", ["", ' isInterrupting="true"', ' isInterrupting="false"'])
+def test_named_signal_start_without_reference_is_accepted(flag):
+    xml = _bpmn(
+        f'<bpmn:startEvent id="EspStart" name="Notice"{flag}>'
+        '<bpmn:signalEventDefinition /></bpmn:startEvent>'
+    )
+    catalog._reject_unsupported_constructs(xml)
+    versioned.validate_bpmn(xml)
+
+
+@pytest.mark.parametrize("reference", ["", "   "])
+def test_empty_signal_reference_does_not_use_start_name(reference):
+    xml = _bpmn(
+        '<bpmn:startEvent id="EspStart" name="Notice">'
+        f'<bpmn:signalEventDefinition signalRef="{reference}" /></bpmn:startEvent>'
+    )
+    with pytest.raises(ApiError) as excinfo:
+        catalog._reject_unsupported_constructs(xml)
+    assert excinfo.value.status_code == 400
+    assert excinfo.value.error_code == "unsupported_bpmn"

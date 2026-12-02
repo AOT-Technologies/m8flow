@@ -38,6 +38,10 @@ The engine runs the following elements:
 
 ### Signal event subprocesses
 
+A signal start must reference a BPMN signal through `signalRef`, or have a
+nonblank start-event `name` when no reference is present. Core uses that name
+to match thrown signals. Starts with neither are rejected when saving a model.
+
 A signal start inside an event subprocess interrupts its enclosing scope by
 default (`isInterrupting="true"`). Active work in that scope is cancelled and
 the handler runs in its place; work outside that scope continues. With
@@ -123,7 +127,7 @@ still running, including their user tasks. Iterations that didn't finish aren't
 in the output collection.
 
 The loop counters and completion conditions on parallel loops need an
-m8flow-core release that includes M8F-640. On an older core, such as `1.0.0b3`,
+m8flow-core release that includes multi-instance runtime support. On an older core, such as `1.0.0b3`,
 saving a model with a completion condition on a parallel loop fails with
 `unsupported_bpmn`, and a sequential condition that uses a counter fails when
 it's evaluated.

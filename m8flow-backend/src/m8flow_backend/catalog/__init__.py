@@ -515,7 +515,7 @@ def list_model_rows(*, tenant_id: str | None, group: str | None = None) -> list[
 
     Reads each model's process_model.json and each group's process_group.json
     once, and parses BPMN only for published models: only those can start, so
-    only their process ids are listed (M8F-703).
+    only their process ids are listed.
     """
     rows: list[dict[str, Any]] = []
     for tenant in _tenant_ids_for_fanout(tenant_id):
@@ -1228,7 +1228,7 @@ def model_dmn_xml(
     Core takes one DMN document per definition and Spiff registers only its
     first decision, so this is the file whose decision a business rule task of
     `bpmn_xml` calls. Taking the first file by name regardless broke Start with
-    "No DMN Diagram available" as soon as a model had a second DMN (M8F-657).
+    "No DMN Diagram available" as soon as a model had a second DMN.
     With no decision called, the first file by name, as before. `pending` maps
     file name -> XML for a DMN not yet written to disk.
     """
@@ -1322,7 +1322,7 @@ def list_model_files(*, tenant_id: str, process_model_identifier: str) -> list[d
         }
         if path.suffix.lower() == ".dmn":
             # What a business rule task's calledDecisionId must name; the designer's
-            # decision dropdown offers it instead of the file name (M8F-657).
+            # decision dropdown offers it instead of the file name.
             try:
                 row["decision_id"] = _dmn_decision_id(path.read_text(encoding="utf-8", errors="replace"))
             except OSError:
@@ -1501,7 +1501,7 @@ def _xml_boolean_is_true(value: str | None) -> bool:
 def _core_runs_parallel_completion_conditions() -> bool:
     """Whether the installed core can stop a parallel multi-instance loop early.
 
-    m8flow-core added this, with the loop counters, in the M8F-640 release.
+    m8flow-core added this together with iteration-local data and loop counters.
     ponytail: drop once the pin includes multi_instance_runtime.
     """
     return importlib.util.find_spec("m8flow_core.services.multi_instance_runtime") is not None
@@ -1607,7 +1607,13 @@ def _event_subprocess_start_supported(start) -> bool:
     ]
     if len(definitions) != 1:
         return False
-    if definitions[0] in {"errorEventDefinition", "escalationEventDefinition", "signalEventDefinition"}:
+    if definitions[0] == "signalEventDefinition":
+        signal = next(child for child in start if _xml_local_name(child.tag) == "signalEventDefinition")
+        # Without a reference, core uses the start-event name as the signal name.
+        return bool((signal.get("signalRef") or "").strip()) or (
+            signal.get("signalRef") is None and bool((start.get("name") or "").strip())
+        )
+    if definitions[0] in {"errorEventDefinition", "escalationEventDefinition"}:
         return True
     return definitions[0] == "timerEventDefinition" and not _xml_boolean_is_true(
         start.get("isInterrupting", "true")
@@ -1685,7 +1691,7 @@ def _model_file_path(tenant_id: str, path: str) -> Path:
     caller didn't pass an explicit file_name. Prefers process_model.json's
     primary_file_name (the real on-disk name for template-created models);
     falls back to {leaf-of-path}.bpmn only when no metadata exists yet, e.g.
-    a genuinely new model created via POST /v1.0/process-models."""
+    a genuinely new model created through the process-model API."""
     meta = _tenant_json(tenant_id, path, "process_model.json", **_MODEL_PATH_ERROR)
     primary = meta.get("primary_file_name")
     if isinstance(primary, str) and primary.strip():

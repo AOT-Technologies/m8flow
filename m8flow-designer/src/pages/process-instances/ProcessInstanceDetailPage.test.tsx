@@ -81,6 +81,12 @@ function stubFetches(detail: Record<string, unknown> | { errorStatus: number }) 
         json: async () => ({ completed_by_me: [], all_completed: [] }),
       });
     }
+    if (path.includes('/external-form-notifications')) {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ results: [], pagination: { count: 0, total: 0, pages: 0, page: 1 } }),
+      });
+    }
     if (path.includes('/events') || path.includes('/milestones')) {
       return Promise.resolve({ ok: true, json: async () => emptyList() });
     }
@@ -176,7 +182,7 @@ describe('ProcessInstanceDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the Diagram tab without model-file read, e.g. for a submitter (M8F-651)', async () => {
+  it('keeps the Diagram tab without model-file read, e.g. for a submitter', async () => {
     vi.stubGlobal('fetch', stubFetches(mockDetail({ bpmn_xml: null })));
 
     renderWithOutlet({ scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false });
@@ -260,6 +266,40 @@ describe('ProcessInstanceDetailPage', () => {
     });
   });
 
+  it('shows the External form emails tab only with secrets read access', async () => {
+    vi.stubGlobal('fetch', stubFetches(mockDetail()));
+    const view = renderWithOutlet({ ...editorCtx, canReadSecrets: false });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Tasks' })).toBeInTheDocument());
+    expect(screen.queryByRole('tab', { name: 'External form emails' })).not.toBeInTheDocument();
+    view.unmount();
+
+    renderWithOutlet({ ...editorCtx, canReadSecrets: true });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'External form emails' })).toBeInTheDocument());
+  });
+
+  it("scopes the emails tab to the instance's own tenant for a super-admin on All tenants", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetches(mockDetail({ tenant_id: 't9' }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithOutlet({
+      scopedTenantId: null,
+      selectedTenantId: null,
+      isSuperAdmin: true,
+      canReadSecrets: true,
+    });
+
+    await user.click(await screen.findByRole('tab', { name: 'External form emails' }));
+
+    await waitFor(() => {
+      const emailCalls = fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes('/external-form-notifications'));
+      expect(emailCalls).toHaveLength(1);
+      expect(emailCalls[0]).toContain('process_instance_id=7');
+      expect(emailCalls[0]).toContain('tenantId=t9');
+    });
+  });
+
   it('shows terminate and suspend for an editor on a waiting instance', async () => {
     vi.stubGlobal('fetch', stubFetches(mockDetail()));
 
@@ -284,7 +324,7 @@ describe('ProcessInstanceDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Suspend' })).not.toBeInTheDocument();
   });
 
-  it('hides lifecycle buttons on an instance the editor only has a task in (M8F-653)', async () => {
+  it('hides lifecycle buttons on an instance the editor only has a task in', async () => {
     vi.stubGlobal('fetch', stubFetches(mockDetail({ started_by_me: false, assigned_to_me: true })));
 
     renderWithOutlet({ ...editorCtx, canReadAllProcessInstances: false });

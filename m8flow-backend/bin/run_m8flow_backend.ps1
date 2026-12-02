@@ -78,7 +78,7 @@ function Resolve-RepoRelativePath {
 function Ensure-LocalUvEnvironment {
   # Let uv create/manage the venv on the repo-pinned Python (.python-version).
   # Pre-creating it with `python -m venv` would bind to whatever python is on PATH
-  # (e.g. 3.14), which lacks a psycopg2 wheel and breaks on Windows. See M8F-432.
+  # (e.g. 3.14), which lacks a psycopg2 wheel and breaks on Windows. Use the supported Python version.
   if (-not (Test-CommandAvailable uv)) {
     Write-Host 'uv not found on PATH; attempting to install it with pip...'
     try { python -m pip install uv } catch { }
@@ -246,6 +246,7 @@ $backendPort = if ($PSBoundParameters.ContainsKey('Port')) {
 } else {
   $defaultBackendPort
 }
+$apiVersion = if ($env:M8FLOW_API_VERSION) { $env:M8FLOW_API_VERSION } else { '1.0' }
 
 Write-LauncherStatus ("Preparing backend startup (port={0}, reload={1}, uv_runner={2})" -f $backendPort, [bool]$Reload, $script:UseUvRunner)
 if ($Reload) {
@@ -275,5 +276,5 @@ if ($Reload) {
   $uvicornArgs += @('--reload-exclude', '.git/**')
 }
 
-Write-LauncherStatus "Starting Uvicorn. The backend is ready once '/v1.0/status' returns 200."
+Write-LauncherStatus "Starting Uvicorn. The backend is ready once '/v$apiVersion/status' returns 200."
 Invoke-BackendPython $uvicornArgs
