@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 
 from connexion import FlaskApp
@@ -37,7 +38,8 @@ from m8flow_backend.startup.routes import (
     register_root_route,
     register_template_file_fallback_routes,
 )
-from m8flow_backend.api_versions import API_VERSION_SPEC_FILES, register_flask_version_aliases
+from m8flow_backend.api_versions import API_VERSION_PREFIXES, API_VERSION_SPEC_FILES, register_flask_version_aliases
+from m8flow_backend.models.external_form_request import REFERENCE_ID_PATTERN
 
 # Each URL version has its own OpenAPI contract. Operation IDs can still point
 # to shared handlers while behavior and schemas remain compatible.
@@ -55,6 +57,57 @@ _DEFAULT_CORS_ORIGINS = (
 )
 
 LOGGER = logging.getLogger(__name__)
+
+# Public secure-link endpoints. The form page is hosted wherever the modeler's
+# externalFormUrl points (e.g. formsflow), so its origin can't be allowlisted up
+# front. The reference ID in the path is the bearer secret and no cookie is read,
+# so any origin may call them, but never with credentials. Every supported API
+# version mounts its own /v{version}/m8flow/external-forms/{reference_id}[/submit].
+# Only that exact shape matches, with the reference ID in its generated format
+# (REFERENCE_ID_PATTERN), so the signed-in /m8flow/external-forms/<work_item_id>/submit
+# route and any route added under this prefix later keep the credentialed policy.
+# Only the canonical spelling qualifies: a public path never needs percent-encoding
+# (plain prefixes, URL-safe reference IDs), so a raw request path containing any "%"
+# gets the credentialed policy instead. That rejects every percent-encoded spelling,
+# including otherwise benign ones such as "%41" for "A", not just encoded slashes,
+# backslashes or dot segments; legitimate callers never send one.
+# Private network access is allowed too: Chrome preflights a public form page's call
+# to a backend on a private address (local or intranet) with
+# Access-Control-Request-Private-Network and blocks it unless the server opts in.
+_PUBLIC_ANY_ORIGIN_PATH = re.compile(
+    "(?:{})/m8flow/external-forms/{}(?:/submit)?".format(
+        "|".join(re.escape(prefix) for prefix in API_VERSION_PREFIXES), REFERENCE_ID_PATTERN
+    )
+)
+
+
+def _is_public_any_origin_request(scope) -> bool:
+    return (
+        scope["type"] == "http"
+        and b"%" not in (scope.get("raw_path") or b"")
+        and _PUBLIC_ANY_ORIGIN_PATH.fullmatch(scope["path"]) is not None
+    )
+
+
+class _CORSMiddleware:
+    """Allowlisted, credentialed CORS everywhere except the public external-form
+    paths, which get any-origin CORS without credentials."""
+
+    def __init__(self, app, **options) -> None:
+        self._default = CORSMiddleware(app, **options)
+        self._public = CORSMiddleware(
+            app,
+            allow_origins=["*"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["*"],
+            allow_private_network=True,
+        )
+
+    async def __call__(self, scope, receive, send) -> None:
+        if _is_public_any_origin_request(scope):
+            await self._public(scope, receive, send)
+        else:
+            await self._default(scope, receive, send)
 
 
 def _cors_origins() -> list[str]:
@@ -240,7 +293,7 @@ def create_app() -> FlaskApp:
     # before routing and Connexion/Flask error responses still carry Access-Control-*.
     # Explicit origins + credentials; never wildcard-with-credentials.
     connexion_app.add_middleware(
-        CORSMiddleware,
+        _CORSMiddleware,
         position=MiddlewarePosition.BEFORE_EXCEPTION,
         allow_origins=_cors_origins(),
         allow_credentials=True,
