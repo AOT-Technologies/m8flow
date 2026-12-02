@@ -67,8 +67,10 @@ LOGGER = logging.getLogger(__name__)
 # (REFERENCE_ID_PATTERN), so the signed-in /m8flow/external-forms/<work_item_id>/submit
 # route and any route added under this prefix later keep the credentialed policy.
 # Only the canonical spelling qualifies: a public path never needs percent-encoding
-# (plain prefixes, URL-safe reference IDs), so any "%" in the raw request path means an
-# encoded slash, backslash or dot-segment and gets the credentialed policy instead.
+# (plain prefixes, URL-safe reference IDs), so a raw request path containing any "%"
+# gets the credentialed policy instead. That rejects every percent-encoded spelling,
+# including otherwise benign ones such as "%41" for "A", not just encoded slashes,
+# backslashes or dot segments; legitimate callers never send one.
 # Private network access is allowed too: Chrome preflights a public form page's call
 # to a backend on a private address (local or intranet) with
 # Access-Control-Request-Private-Network and blocks it unless the server opts in.
