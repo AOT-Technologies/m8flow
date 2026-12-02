@@ -737,6 +737,8 @@ export default function TenantAdminPanel({
           counts come from state already fetched at this level, not from
           the panel component itself), so those two use the plain unmount-
           on-switch conditional like the rest of the app. */}
+      {/* `page` and `search` belong to the Users list (Groups pages itself), so switching tabs keeps
+          them together and returning to Users shows the same page; any search edit drops `page`. */}
       <Tabs value={tab} onValueChange={(value) => update({ tab: value === 'users' ? null : value }, { resetPage: false })}>
         <TabsList className="mb-5 gap-7">
           <TabsTrigger value="users" className="gap-1.5">

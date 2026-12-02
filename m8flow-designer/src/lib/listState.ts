@@ -28,9 +28,8 @@ function write(key: string, value: string): void {
 /** Forget every remembered list view, e.g. when the active tenant changes. */
 export function clearListState(): void {
   try {
-    for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(PREFIX)) sessionStorage.removeItem(key);
-    }
+    const keys = Object.keys(sessionStorage).filter((key) => key.startsWith(PREFIX));
+    for (const key of keys) sessionStorage.removeItem(key);
   } catch {
     // ignore
   }
@@ -44,7 +43,8 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
     if (search) return;
     const saved = read(`q:${pathname}`);
     if (saved) setParams(new URLSearchParams(saved), { replace: true });
-    // Only on arrival: a later empty query is the user clearing the list.
+    // Deliberately empty deps — arrival only. Re-running on `search` would undo Clear (an empty
+    // query is the user resetting the list). No eslint-disable: react-hooks isn't configured here.
   }, []);
 
   useEffect(() => {
@@ -85,7 +85,11 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
   return { params, update, clear, isFiltered };
 }
 
-/** Saves the window scroll offset for this exact list view and restores it once `ready`. */
+/**
+ * Saves the window scroll offset for this exact list view (path + query) and restores it once
+ * `ready`. Every AppShell page scrolls the window (sticky sidebar, growing `<main>`), so the
+ * window is the scroller here; a list living in its own overflow container must not use this.
+ */
 export function useRestoreScroll(ready: boolean): void {
   const { pathname, search } = useLocation();
   const key = `y:${pathname}${search}`;
