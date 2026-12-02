@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
 from src.api_client import M8flowAPIClient
@@ -27,6 +28,8 @@ def client():
         "/v1.0/m8flow/templates/",
         # Encoded "?", "#", "@", "+" stay path data, not query/fragment/userinfo markers.
         "/v1.0/m8flow/process-models/group:model/files/a%3Fb%23c%40d%2Be.bpmn",
+        # A literal "%" in a file name encodes to %25; it decodes to nothing route-changing.
+        "/v1.0/m8flow/process-models/group:model/files/100%25.bpmn",
     ],
 )
 def test_build_url_accepts_backend_paths(client, path):
@@ -67,6 +70,17 @@ def test_build_url_accepts_paths_from_real_builders(client, path):
         "/v1.0/m8flow/process-groups/%2e",
         "/v1.0/m8flow/process-groups/%2E/",
         "/v1.0/m8flow/process-groups/.%2E/admin",
+        # Double- and deeper-encoded dots and separators: a proxy that decodes once before
+        # the backend decodes again would turn these into real traversal or separators.
+        "/v1.0/m8flow/process-groups/%252e%252e/admin",
+        "/v1.0/m8flow/process-groups/%252E%252e/admin",
+        "/v1.0/m8flow/process-groups/%252e",
+        "/v1.0/m8flow/process-groups/%25252e%25252e/admin",
+        "/v1.0/m8flow/process-groups/%25%32%65%25%32%65/admin",
+        "/v1.0/m8flow/process-models/group:model/files/..%252fpublish",
+        "/v1.0/m8flow/process-models/group:model/files/a%252Fb.bpmn",
+        "/v1.0/m8flow/process-models/group:model/files/a%255cb.bpmn",
+        "/v1.0/m8flow/process-models/group:model/files/a%2525252fb.bpmn",
         "/v1.0/m8flow/templates/1?include_contents=true",
         "/v1.0/m8flow/templates/1#frag",
         "/v1.0/m8flow/templates/a b",
@@ -90,3 +104,13 @@ async def test_request_with_unsafe_path_is_not_sent(client, monkeypatch):
     for call in (client.post, client.put):
         with pytest.raises(ValueError):
             await call("/v1.0/m8flow/process-groups/..", "token", data={})
+
+
+def test_httpx_sends_encoded_path_unchanged():
+    """Documents the boundary: httpx neither decodes nor normalises percent-encoded segments.
+
+    So %252e reaches the first hop as-is; the guard above rejects it in case a proxy
+    decodes once before the backend's own decode.
+    """
+    path = "/v1.0/a/%252e%252e/%2e%2e/b%252fc"
+    assert httpx.URL(BASE_URL + path).raw_path == path.encode()

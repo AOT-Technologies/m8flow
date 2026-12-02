@@ -6,6 +6,7 @@ import logging
 import os
 import re
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 from pybreaker import CircuitBreaker, CircuitBreakerError
@@ -31,10 +32,26 @@ logger = logging.getLogger(__name__)
 SELECTED_TENANT_COOKIE_NAME = "m8flow_selected_tenant"
 
 # A backend API path: "/"-separated segments of unreserved or percent-encoded characters
-# (":" for group:model ids). No query, fragment, encoded path separators, "//", or
-# "."/".." segments (plain or %2e-encoded), so arguments cannot change the route.
+# (":" for group:model ids). No query, fragment, "//", or "."/".." segments (plain or
+# %2e-encoded), so arguments cannot change the route.
 _SAFE_PATH = re.compile(r"(?:/(?!(?:\.|%2[eE]){1,2}(?:/|$))[A-Za-z0-9._~:%-]+)+/?")
-_ENCODED_PATH_SEPARATOR = re.compile(r"%(?:2[fF]|5[cC])")
+
+
+def _changes_route_when_decoded(path: str) -> bool:
+    """True if any segment decodes, at any depth, into a separator or a "."/".." segment.
+
+    httpx sends ``%252e`` untouched and the backend decodes once, but a proxy that also
+    decodes would turn double-encoded dots or slashes into real ones. Path builders
+    never encode "." and never pass "/" or "\\" inside a segment, so no valid path
+    trips this.
+    """
+    for segment in path.split("/"):
+        decoded = unquote(segment)
+        while decoded != segment:  # each pass strictly shortens, so this ends
+            segment, decoded = decoded, unquote(decoded)
+        if "/" in decoded or "\\" in decoded or decoded in (".", ".."):
+            return True
+    return False
 
 
 class M8flowAPIClient:
@@ -82,7 +99,7 @@ class M8flowAPIClient:
 
     def _build_url(self, path: str) -> str:
         """Join ``path`` to the configured backend URL, refusing anything but a plain API path."""
-        if not _SAFE_PATH.fullmatch(path) or _ENCODED_PATH_SEPARATOR.search(path):
+        if not _SAFE_PATH.fullmatch(path) or _changes_route_when_decoded(path):
             raise ValueError(f"Refusing unsafe m8flow API path: {path!r}")
         return f"{self.base_url}{path}"
 
