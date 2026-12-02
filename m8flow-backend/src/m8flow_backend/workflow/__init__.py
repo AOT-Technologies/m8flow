@@ -2991,11 +2991,12 @@ def _diagram_task_scopes(xml: str | None) -> set[str]:
     }
     # ponytail: core's compensation_parser names the helper
     # `__m8f_compensation_<handler id>`, adding `_<n>` only on an id clash;
-    # those rare clashes stay unmatched (not reached) on the diagram.
+    # those rare clashes stay unmatched (not reached) on the diagram. Both XML
+    # boolean spellings mark a handler, as in core and the catalog.
     scopes.update(
         f"__m8f_compensation_{element.get('id')}"
         for element in root.iter(etree.Element)
-        if element.get("isForCompensation") == "true" and element.get("id")
+        if element.get("isForCompensation") in {"true", "1"} and element.get("id")
     )
     return scopes
 

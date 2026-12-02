@@ -1321,6 +1321,27 @@ def test_called_process_detail_keeps_steps_inside_its_own_containers(db_session,
     assert {"call", "set", "check"}.isdisjoint(states)
 
 
+@pytest.mark.parametrize(
+    ("value", "is_handler"),
+    [("true", True), ("1", True), ("false", False), ("0", False)],
+)
+def test_compensation_handler_scope_accepts_both_xml_boolean_spellings(value, is_handler):
+    """Core treats isForCompensation "true" and "1" alike, so both must map the
+    handler's helper-process rows back onto the diagram."""
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<bpmn:process id="P"><bpmn:userTask id="undo" isForCompensation="{value}" /></bpmn:process>'
+        "</bpmn:definitions>"
+    )
+
+    scopes = workflow._diagram_task_scopes(xml)
+
+    assert ("__m8f_compensation_undo" in scopes) is is_handler
+    assert workflow._unqualified_identifier("__m8f_compensation_undo::undo", scopes) == (
+        "undo" if is_handler else "__m8f_compensation_undo::undo"
+    )
+
+
 def test_call_activity_selects_latest_revision_when_deduplicating_child_definitions(
     db_session, tmp_path, monkeypatch
 ):
