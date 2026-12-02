@@ -327,6 +327,27 @@ describe('ProcessInstancesPage', () => {
     await waitFor(() => expect(lastListUrl(fetchMock)).toContain('search=Invoice+Approval'));
   });
 
+  it('restores search, sort, page size and page from a shared URL, and Clear resets them', async () => {
+    const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 80, pages: 4 } });
+
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: true },
+      '/process-instances?search=inv&sort=oldest&perPage=50&page=2',
+    );
+
+    await waitFor(() => expect(listCalls(fetchMock).length).toBe(1));
+    const url = lastListUrl(fetchMock);
+    expect(url).toContain('search=inv');
+    expect(url).toContain('sort=oldest');
+    expect(url).toContain('per_page=50');
+    expect(url).toContain('page=2');
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(lastListUrl(fetchMock)).toContain('sort=newest&page=1&per_page=25'));
+    expect(lastListUrl(fetchMock)).not.toContain('search=');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
   it('applies status and completed filters from a Home stat-card deep link', async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch();

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { fetchConnectorsGrouped, type ConnectorGroup } from '@/lib/api';
 import { connectorsErrorMessage } from '@/lib/connectorsApi';
+import { useListParams, useRestoreScroll } from '@/lib/listState';
 import { Alert } from '@/components/library/alert/Alert';
 import { EmptyState } from '@/components/library/empty-state/EmptyState';
 import { Modal } from '@/components/library/modal/Modal';
@@ -30,8 +31,10 @@ function ConnectorsBody() {
   const [groups, setGroups] = useState<ConnectorGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const { params, update } = useListParams();
+  const search = params.get('search') ?? '';
   const [operationsFor, setOperationsFor] = useState<ConnectorGroup | null>(null);
+  useRestoreScroll(!loading);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,9 +107,11 @@ function ConnectorsBody() {
 
       {!loading && groups.length > 0 ? (
         <div className="mb-6 max-w-md">
+          {/* Search is the only filter here, so the field's own clear (×) is the Clear option. */}
           <SearchBar
+            type="search"
             value={search}
-            onChange={setSearch}
+            onChange={(value) => update({ search: value })}
             placeholder={t('connectors.catalog.searchPlaceholder')}
             aria-label={t('connectors.catalog.searchLabel')}
             data-testid="connectors-search"

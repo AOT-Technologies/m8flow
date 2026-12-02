@@ -24,7 +24,6 @@
     "modelCount_many": "{{count}} modelu",
     "modelCount_other": "{{count}} modelů",
     "loadingModels": "Načítání modelů procesů…",
-    "rowsPerPage": "Řádků na stránku: {{size}}",
     "statusUpdateFailed": "Stav se nepodařilo aktualizovat",
     "columns": {
       "tenant": "Tenant",

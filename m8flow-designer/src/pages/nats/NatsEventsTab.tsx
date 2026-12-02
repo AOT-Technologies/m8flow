@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +20,7 @@ import {
   type NatsEventRecord,
   type NatsEventScope,
 } from '@/lib/natsApi';
+import { useListParams, useRestoreScroll } from '@/lib/listState';
 import { cn } from '@/lib/utils';
 
 import {
@@ -53,7 +54,7 @@ const GRID =
 export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
   const { t } = useTranslation();
   const { tenants } = useTenantRegistry();
-  const [params, setParams] = useSearchParams();
+  const { params, update, clear, isFiltered } = useListParams({ keep: ['tab'] });
   const tenantId = params.get('tenant');
   const outcome = params.get('outcome') ?? '';
   const processIdentifier = params.get('process') ?? '';
@@ -66,21 +67,7 @@ export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
   const [events, setEvents] = useState<NatsEventListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-
-  function update(changes: Record<string, string | null>, resetPage = true) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value) next.set(key, value);
-          else next.delete(key);
-        }
-        if (resetPage) next.delete('page');
-        return next;
-      },
-      { replace: true },
-    );
-  }
+  useRestoreScroll(events !== null);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +155,11 @@ export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
           checked={failuresOnly}
           onCheckedChange={(checked) => update({ failures: checked ? 'true' : null })}
         />
+        {isFiltered && (
+          <Button type="button" variant="ghost" size="sm" onClick={clear}>
+            {t('common.clearFilters')}
+          </Button>
+        )}
         <Select value={tenantId ?? ANY} onValueChange={(value) => update({ tenant: value === ANY ? null : value })}>
           <SelectTrigger aria-label={t('nats.events.tenant')} className={FILTER_CONTROL}>
             <SelectValue />
@@ -226,7 +218,7 @@ export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
           <div className="px-5 py-3.5">
             <Pagination
               page={page}
-              onPageChange={(next) => update({ page: String(next) }, false)}
+              onPageChange={(next) => update({ page: String(next) })}
               totalItems={events.pagination.total}
               pageSize={perPage}
               pageSizeOptions={PER_PAGE_OPTIONS}

@@ -13,6 +13,7 @@ import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
 import { SearchBar } from '@/components/library/search-bar/SearchBar';
 import { SortDropdown, type SortDropdownOption } from '@/components/library/sort-dropdown/SortDropdown';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDuration } from '@/pages/process-model-detail/components/ProcessModelOverview';
 import { formatRelativeTime } from '@/lib/relativeTime';
@@ -43,6 +44,8 @@ export type ProcessInstancesListProps = {
   onPerPageChange: (value: number) => void;
   totalCount: number;
   onPageChange: (page: number) => void;
+  /** Resets search/filters/sort/page; omitted when the list is already at its defaults. */
+  onClear?: () => void;
   onOpenInstance?: (instance: ProcessInstanceListItem) => void;
   /** All-Tenants super-admin view: adds a Tenant column so rows from
    * different tenants are distinguishable. */
@@ -109,6 +112,7 @@ export function ProcessInstancesList({
   onPerPageChange,
   totalCount,
   onPageChange,
+  onClear,
   onOpenInstance,
   showTenant = false,
 }: ProcessInstancesListProps) {
@@ -320,6 +324,12 @@ export function ProcessInstancesList({
             >
               {t('home.stats.completedToday')}
             </Chip>
+          )}
+
+          {onClear && (
+            <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+              {t('common.clearFilters')}
+            </Button>
           )}
 
           <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">

@@ -14,6 +14,7 @@ import {
   namedValuesErrorMessage,
   type NamedValue,
 } from '@/lib/namedValuesApi';
+import { useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTimeVerbose } from '@/lib/relativeTime';
 import { ApiError } from '@/lib/api';
 
@@ -71,6 +72,7 @@ function NamedValuesBody() {
   const canEditNamedValues = canReadNamedValueItems && canUpdateNamedValues;
   const [rows, setRows] = useState<NamedValue[]>([]);
   const [loading, setLoading] = useState(true);
+  useRestoreScroll(!loading);
   const [error, setError] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

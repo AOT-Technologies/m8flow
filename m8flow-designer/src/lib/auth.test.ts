@@ -7,6 +7,7 @@ import {
   login,
   loginAsPlatformAdmin,
   shouldShowTenantSelectionGate,
+  tenantFinalizationRedirectUrl,
 } from './auth';
 
 function encodeJwt(payload: Record<string, unknown>): string {
@@ -152,6 +153,17 @@ describe('auth tenant gate', () => {
     expect(loc.href).toContain('tenant_finalization=1');
     expect(loc.href).toContain(`redirect_url=${encodeURIComponent('http://localhost:6853/')}`);
     expect(document.cookie).not.toContain('m8flow_selected_tenant=');
+  });
+
+  it('returns to the same page without its list query after a tenant switch', () => {
+    vi.stubGlobal('location', {
+      href: 'http://localhost:6853/process-instances?status=error&page=3',
+      origin: 'http://localhost:6853',
+      pathname: '/process-instances',
+      search: '?status=error&page=3',
+    });
+
+    expect(tenantFinalizationRedirectUrl()).toBe('http://localhost:6853/process-instances');
   });
 
   it('sends platform-admin login to the tenant registry', () => {

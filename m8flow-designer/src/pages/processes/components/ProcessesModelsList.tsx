@@ -37,6 +37,7 @@ import { SortDropdown } from '@/components/library/sort-dropdown/SortDropdown';
 import type { ProcessInstanceOwnerOption } from '@/lib/processInstancesApi';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useListParams, useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 
@@ -143,9 +144,13 @@ export function ProcessesModelsList({
   onChangeModelStatus,
 }: ProcessesModelsListProps) {
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  // Search / status / sort (and the page's owner filter) live in the URL; group is navigation, kept on Clear.
+  const { params, update, clear, isFiltered } = useListParams({ keep: ['group', 'groupTenantId'] });
+  const search = params.get('search') ?? '';
+  const sortDir: SortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
+  const statusFilter = (params.get('status') ?? 'all') as StatusFilter;
+  const setSearch = (value: string) => update({ search: value });
+  useRestoreScroll(!loading);
   const [statusError, setStatusError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -520,7 +525,7 @@ export function ProcessesModelsList({
               count: statusCounts[option.value as StatusFilter] ?? 0,
             }))}
             value={statusFilter}
-            onChange={(value) => setStatusFilter(value as StatusFilter)}
+            onChange={(value) => update({ status: value === 'all' ? null : value })}
             label={t('common.status')}
             className="min-w-0"
           />
@@ -541,9 +546,15 @@ export function ProcessesModelsList({
               label: t(option.labelKey),
             }))}
             value={sortDir}
-            onChange={(value) => setSortDir(value as SortDir)}
+            onChange={(value) => update({ sort: value === 'asc' ? value : null })}
             className="min-w-0"
           />
+
+          {isFiltered && (
+            <Button type="button" variant="ghost" size="sm" onClick={clear}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
 
           <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">
             {loading ? t('common.loading') : resultCount}
@@ -609,12 +620,7 @@ export function ProcessesModelsList({
           {!loading && !isEmpty ? (
             <div className="flex flex-wrap items-center justify-between gap-3 px-[22px] py-3.5 text-[13px] text-muted-foreground">
               <span>{resultCount}</span>
-              <span className="flex items-center gap-2.5">
-                <span>{t('processes.list.rowsPerPage', { size: 25 })}</span>
-                <span className="font-mono">
-                  1–{filtered.length}
-                </span>
-              </span>
+              <span className="font-mono">1–{filtered.length}</span>
             </div>
           ) : null}
         </Card>

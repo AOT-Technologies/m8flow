@@ -23,7 +23,6 @@
     "modelCount_many": "{{count}} modèles",
     "modelCount_other": "{{count}} modèles",
     "loadingModels": "Chargement des modèles de processus…",
-    "rowsPerPage": "Lignes par page : {{size}}",
     "statusUpdateFailed": "Impossible de mettre à jour le statut",
     "columns": {
       "tenant": "Locataire",

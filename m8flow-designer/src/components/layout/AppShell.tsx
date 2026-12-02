@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { getCurrentUser, logout } from '@/lib/auth';
+import { clearListState } from '@/lib/listState';
 import { useActiveTenant, useCapabilities, useTenantRegistry } from '@/components/session/hooks';
 import { Sidebar } from './Sidebar';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,14 @@ export function AppShell() {
   // task-review/:taskId; '/task-review//' is the inbox.
   const canOpenTaskReview = canSubmitTaskReviews || canReadTaskReview;
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // A tenant switch starts every list from its defaults: drop remembered views and this page's query.
+  const onTenantChange = (tenantId: string | null) => {
+    setSelectedTenant(tenantId);
+    clearListState();
+    navigate(pathname, { replace: true });
+    window.scrollTo(0, 0);
+  };
   // NATS page, event history included, follows the broker-monitoring grant (super-admin only).
   const canUseNats = canReadNatsMonitoring;
   const routePermission = /^\/task-review\/[^/]+\/*$/.test(pathname)
@@ -109,7 +118,7 @@ export function AppShell() {
         showNatsMonitoring={canUseNats}
         showTenantSelector={superAdmin}
         selectedTenantId={selectedTenantId}
-        onTenantChange={setSelectedTenant}
+        onTenantChange={onTenantChange}
         tenants={tenantOptions}
         activeTenantLabel={activeTenantLabel}
         organizations={organizationMemberships}

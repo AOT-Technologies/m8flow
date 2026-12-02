@@ -22,7 +22,6 @@
     "modelCount_one": "{{count}} model",
     "modelCount_other": "{{count}} models",
     "loadingModels": "Loading process models…",
-    "rowsPerPage": "Rows per page: {{size}}",
     "statusUpdateFailed": "Failed to update status",
     "columns": {
       "tenant": "Tenant",

@@ -23,7 +23,6 @@
     "modelCount_many": "{{count}} modelos",
     "modelCount_other": "{{count}} modelos",
     "loadingModels": "A carregar modelos de processo…",
-    "rowsPerPage": "Linhas por página: {{size}}",
     "statusUpdateFailed": "Não foi possível atualizar o estado",
     "columns": {
       "tenant": "Inquilino",
