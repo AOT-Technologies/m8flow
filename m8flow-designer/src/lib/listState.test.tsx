@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { clearListState, useListParams, useRestoreScroll } from './listState';
@@ -44,6 +44,30 @@ describe('useListParams', () => {
     expect(search()).toBe('?status=error&search=x');
     act(() => api.update({ page: '2' }));
     expect(search()).toBe('?status=error&search=x&page=2');
+  });
+
+  it('restores on a path change when the router reuses the same instance, and Clear still sticks', async () => {
+    mount('/items/2?search=two').unmount();
+    let navigate!: ReturnType<typeof useNavigate>;
+    function Nav() {
+      navigate = useNavigate();
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/items/1']}>
+        <Nav />
+        <Routes>
+          <Route path="/items/:id" element={<Probe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(search()).toBe('');
+
+    await act(() => navigate('/items/2'));
+    expect(await screen.findByText('?search=two')).toBeInTheDocument();
+
+    act(() => api.clear());
+    expect(search()).toBe('');
   });
 
   it('clearListState forgets every remembered view', () => {

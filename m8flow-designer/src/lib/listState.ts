@@ -25,7 +25,10 @@ function write(key: string, value: string): void {
   }
 }
 
-/** Forget every remembered list view, e.g. when the active tenant changes. */
+/**
+ * Forget every remembered list view: on tenant switch, tenant finalization and logout. PREFIX is
+ * the only key namespace list state has ever used, so this wipe is complete.
+ */
 export function clearListState(): void {
   try {
     const keys = Object.keys(sessionStorage).filter((key) => key.startsWith(PREFIX));
@@ -39,13 +42,16 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
   const [params, setParams] = useSearchParams();
   const { pathname, search } = useLocation();
 
+  // Restore once per arrival at a path, including a path change on a reused instance. A later
+  // empty query on the same path is the user clearing the list, so it must not restore again.
+  const arrivedAt = useRef<string | null>(null);
   useEffect(() => {
+    if (arrivedAt.current === pathname) return;
+    arrivedAt.current = pathname;
     if (search) return;
     const saved = read(`q:${pathname}`);
     if (saved) setParams(new URLSearchParams(saved), { replace: true });
-    // Deliberately empty deps — arrival only. Re-running on `search` would undo Clear (an empty
-    // query is the user resetting the list). No eslint-disable: react-hooks isn't configured here.
-  }, []);
+  }, [pathname, search, setParams]);
 
   useEffect(() => {
     write(`q:${pathname}`, search);
@@ -93,14 +99,15 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
 export function useRestoreScroll(ready: boolean): void {
   const { pathname, search } = useLocation();
   const key = `y:${pathname}${search}`;
-  const restored = useRef(false);
+  // Once per arrival at a path, like useListParams, so a reused instance restores on a new path.
+  const restoredAt = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!ready || restored.current) return;
-    restored.current = true;
+    if (!ready || restoredAt.current === pathname) return;
+    restoredAt.current = pathname;
     const y = Number(read(key));
     if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
-  }, [ready, key]);
+  }, [ready, key, pathname]);
 
   useEffect(() => {
     // ponytail: writes on every scroll event; throttle if it ever shows up in a profile.

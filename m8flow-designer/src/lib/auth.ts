@@ -391,6 +391,8 @@ export function resumeLoginAfterLogout(): void {
 export function logout(): void {
   const idToken = readCookie('id_token') ?? '';
   const authId = readCookie('authentication_identifier') ?? '';
+  // The next sign-in in this tab may be another user or organization: start every list fresh.
+  clearListState();
   try {
     sessionStorage.setItem(POST_LOGOUT_PROMPT_KEY, '1');
     if (authId) {

@@ -7,6 +7,7 @@ import {
   getSelectedTenantId,
   login,
   loginAsPlatformAdmin,
+  logout,
   shouldShowTenantSelectionGate,
   tenantFinalizationRedirectUrl,
 } from './auth';
@@ -193,6 +194,16 @@ describe('auth tenant gate', () => {
     expect(params.get('redirect_url')).toBe('http://localhost:6853/processes');
     expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
     expect(getSelectedTenantId()).toBe('tenant-acme');
+  });
+
+  it('clears remembered lists on logout so the next sign-in in this tab starts fresh', () => {
+    sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=private');
+    sessionStorage.setItem('m8flow_list_state:y:/processes?search=private', '800');
+    vi.stubGlobal('location', { href: 'http://localhost:6853/processes', origin: 'http://localhost:6853' });
+
+    logout();
+
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
   });
 
   it('sends platform-admin login to the tenant registry', () => {
