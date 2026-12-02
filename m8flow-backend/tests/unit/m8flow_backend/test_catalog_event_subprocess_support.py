@@ -247,3 +247,27 @@ def test_multiple_and_parallel_multiple_reject_the_same_combinations(
 ) -> None:
     with pytest.raises(ApiError, match="Multiple / Parallel Multiple of signals"):
         _reject_unsupported_constructs(event_subprocess(f'isInterrupting="false" {parallel}', definitions))
+
+
+def test_core_capability_check_treats_an_uninspectable_core_as_older(monkeypatch) -> None:
+    """A failing core import must still give a BPMN validation error, not a server error."""
+    import sys
+
+    import m8flow_core.services
+
+    from m8flow_backend import catalog
+
+    # A None entry makes the import raise ImportError once the loaded attribute is gone.
+    monkeypatch.delattr(m8flow_core.services, "message_registry", raising=False)
+    monkeypatch.setitem(sys.modules, "m8flow_core.services.message_registry", None)
+    assert catalog._core_delivers_boundary_and_event_subprocess_messages() is False
+    xml = '''<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+      <bpmn:process id="P">
+        <bpmn:subProcess id="EventSub" triggeredByEvent="true">
+          <bpmn:startEvent id="MessageStart"><bpmn:messageEventDefinition /></bpmn:startEvent>
+        </bpmn:subProcess>
+      </bpmn:process>
+    </bpmn:definitions>'''
+    with pytest.raises(ApiError) as error:
+        _reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"

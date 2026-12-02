@@ -1442,10 +1442,10 @@ def _reject_unsupported_constructs(xml: str) -> Element:
             # of an executable participant, or on the start of a top-level
             # event subprocess. Track each exact node so the scan still
             # rejects the same tag in other contexts.
+            routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
             for process in root.findall(BPMN + "process"):
                 if process.get("id") not in process_ids:
                     continue
-                routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
                 event_subprocess_starts = [
                     start
                     for sub in process.findall(BPMN + "subProcess")
@@ -1516,11 +1516,15 @@ def _core_runs_parallel_completion_conditions() -> bool:
 def _core_delivers_boundary_and_event_subprocess_messages() -> bool:
     """Whether the installed core delivers messages to boundary events and event subprocess starts.
 
-    Older cores parse these catches but never route a message to them.
-    ponytail: drop once the pin includes event subprocess message subscriptions.
+    Older cores, up to and including the pinned 1.1.0b3, parse these catches but never route a
+    message to them. A core that cannot be inspected counts as an older one, so validation still
+    answers with a BPMN error instead of failing.
+    ponytail: drop once the pin is the first core release with ``event_subprocess_subscription_id``.
     """
-    from m8flow_core.services import message_registry
-
+    try:
+        from m8flow_core.services import message_registry
+    except ImportError:
+        return False
     return hasattr(message_registry, "event_subprocess_subscription_id")
 
 
