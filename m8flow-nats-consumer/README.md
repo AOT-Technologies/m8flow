@@ -29,11 +29,11 @@ This directory holds two services. Both run from the `m8flow-backend` image in
 
 ## Environment Variables
 
-All settings live in the NATS section of [sample.env](../sample.env).
+All NATS environment-variable settings live in the NATS section of [sample.env](../sample.env).
 
 ### Trigger consumer
 
-The consumer refuses to start when a required variable is missing.
+When enabled, the consumer refuses to start when a required variable is missing.
 
 | Variable | Required | Example / default | Description |
 | -------- | -------- | ----------------- | ----------- |
