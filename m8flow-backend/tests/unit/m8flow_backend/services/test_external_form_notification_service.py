@@ -345,7 +345,7 @@ def test_a_stale_send_is_parked_when_the_tenant_lost_its_smtp(app, db_session):
 
     with app.app_context():
         g.db_session = db_session
-        assert ExternalFormNotificationService.mark_smtp_unconfigured([row.id], "no SMTP") == 1
+        assert ExternalFormNotificationService.mark_smtp_unconfigured([row.id], "no SMTP") == [row.id]
 
     db_session.expire_all()
     assert (row.status, row.notified_at_in_seconds) == (ExternalFormRequestStatus.smtp_unconfigured.value, None)
@@ -631,3 +631,62 @@ def test_standard_variables_configure_starttls_and_ssl(app, db_session):
 
     assert settings is not None
     assert (settings["starttls"], settings["ssl"], settings["port"]) == (True, False, 587)
+
+
+def test_named_values_stored_as_json_numbers_and_booleans_read_as_text(app, db_session):
+    from m8flow_backend.identity import ensure_tenant, ensure_user
+    from m8flow_backend.secrets.named_values import create_named_value
+
+    tenant = "json-value-tenant"
+    ensure_tenant(db_session, tenant_id=tenant, slug=tenant, name=tenant)
+    user = ensure_user(db_session, username="cara", service="https://example.test/realms/m8flow", service_id="cara")
+    for name, value in (
+        ("NATS_SMTP_HOST", "smtp.named.test"),
+        ("NATS_SMTP_FROM_EMAIL", "noreply@named.test"),
+        ("NATS_SMTP_PORT", 465.0),
+        ("NATS_SMTP_SSL", True),
+    ):
+        create_named_value(db_session, tenant_id=tenant, body={"name": name, "value": value}, user_id=user.id)
+    db_session.commit()
+
+    with app.app_context():
+        settings = ExternalFormNotificationService.resolve_smtp_settings(tenant)
+
+    assert settings["port"] == 465
+    assert settings["ssl"] is True
+
+
+def test_parking_returns_only_the_rows_it_parked(app, db_session):
+    """Portable without UPDATE ... RETURNING: a row another worker is sending, or one
+    already delivered, is neither parked nor reported as parked."""
+    import time
+
+    from m8flow_backend.models.external_form_request import ExternalFormRequestStatus
+
+    owed = _request_row(db_session, status=ExternalFormRequestStatus.pending.value)
+    in_flight = _request_row(
+        db_session, status=ExternalFormRequestStatus.sending.value, notified_at=int(time.time())
+    )
+    delivered = _request_row(db_session, status=ExternalFormRequestStatus.notified.value, notified_at=5)
+
+    with app.app_context():
+        g.db_session = db_session
+        parked = ExternalFormNotificationService.mark_smtp_unconfigured(
+            [owed.id, in_flight.id, delivered.id], "no SMTP"
+        )
+        assert ExternalFormNotificationService.mark_smtp_unconfigured([], "no SMTP") == []
+
+    assert parked == [owed.id]
+    db_session.expire_all()
+    assert owed.status == ExternalFormRequestStatus.smtp_unconfigured.value
+    assert in_flight.status == ExternalFormRequestStatus.sending.value
+    assert delivered.status == ExternalFormRequestStatus.notified.value
+
+
+def test_json_object_named_values_render_as_stable_text():
+    from m8flow_backend.secrets.named_values import _as_text
+
+    assert _as_text({"b": 2, "a": [1, "x"]}) == '{"a": [1, "x"], "b": 2}'
+    assert _as_text([3, {"z": 1, "y": 0}]) == '[3, {"y": 0, "z": 1}]'
+    assert (_as_text("587"), _as_text(587), _as_text(465.0), _as_text(1.5)) == ("587", "587", "465", "1.5")
+    assert (_as_text(True), _as_text(False), _as_text(None)) == ("True", "False", None)

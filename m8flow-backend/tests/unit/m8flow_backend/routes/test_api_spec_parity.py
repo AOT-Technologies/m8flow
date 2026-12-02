@@ -14,7 +14,9 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # SHA-256 of the pre-versioning ``api.yml`` contract after removing
 # documentation-only fields and deployment/version metadata. Keep this fixed
 # so V1 cannot silently drift when V1 and V2 are edited together.
-_LEGACY_V1_CONTRACT_SHA256 = "e2d16f6500c5183c42f38c55ebc0b8f20409c44d0d375a69728447100837d916"
+# Approved V1 changes: additive ExternalFormNotification response fields
+# (effective_status, stuck_sending, resendable, task_name, task_title).
+_LEGACY_V1_CONTRACT_SHA256 = "9e28cb055d7c27d97de8dbdee1b1557282ff44d6c6328b1aa794ea940def47ad"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
