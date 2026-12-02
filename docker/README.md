@@ -227,8 +227,9 @@ NATS Client: `nats://${M8FLOW_NATS_USER:-admin}:${M8FLOW_NATS_PASSWORD:-admin}@l
 NATS Monitoring: `http://localhost:${M8FLOW_NATS_MONITORING_PORT:-6851}`
 
 The third-party NUI dashboard has been removed. Set `M8FLOW_NATS_MONITORING_ENABLED=true` to
-enable the built-in **System → NATS** page in m8flow-designer. It is super-admin only and
-read-only. Set `M8FLOW_NATS_MESSAGE_INSPECTION_ENABLED=true` to additionally allow raw
+enable the built-in **System → NATS** page in m8flow-designer. When the variable is unset it
+follows `M8FLOW_NATS_ENABLED`, but `sample.env` sets it to `false`. The page is super-admin
+only and read-only. Set `M8FLOW_NATS_MESSAGE_INSPECTION_ENABLED=true` to additionally allow raw
 message payloads to be read; it is off by default because payloads carry tenant business
 data and the streams retain them indefinitely.
 
