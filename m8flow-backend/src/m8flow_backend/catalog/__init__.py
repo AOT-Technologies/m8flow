@@ -1417,12 +1417,12 @@ def _reject_unsupported_constructs(xml: str) -> Element:
         )
 
     _validate_multi_instance_features(root)
-    # Regular subProcess elements are allowed. Of the event subprocesses, core
-    # runs non-interrupting timer ones and error or escalation ones.
+    # Regular subprocesses are allowed. Event subprocesses need a trigger that
+    # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
         raise ApiError(
             "unsupported_bpmn",
-            "Only error, escalation and non-interrupting timer event subprocesses are supported",
+            "Only error, escalation, signal and non-interrupting timer event subprocesses are supported",
             400,
         )
 
@@ -1599,8 +1599,7 @@ def _event_subprocesses_supported(root) -> bool:
 
 
 def _event_subprocess_start_supported(start) -> bool:
-    """Exactly one event definition: error or escalation, or a timer on a
-    non-interrupting start."""
+    """Exactly one error, escalation or signal definition, or a non-interrupting timer."""
     definitions = [
         _xml_local_name(child.tag)
         for child in start
@@ -1608,6 +1607,12 @@ def _event_subprocess_start_supported(start) -> bool:
     ]
     if len(definitions) != 1:
         return False
+    if definitions[0] == "signalEventDefinition":
+        signal = next(child for child in start if _xml_local_name(child.tag) == "signalEventDefinition")
+        # Without a reference, core uses the start-event name as the signal name.
+        return bool((signal.get("signalRef") or "").strip()) or (
+            signal.get("signalRef") is None and bool((start.get("name") or "").strip())
+        )
     if definitions[0] in {"errorEventDefinition", "escalationEventDefinition"}:
         return True
     return definitions[0] == "timerEventDefinition" and not _xml_boolean_is_true(

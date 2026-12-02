@@ -28,7 +28,7 @@ def test_catalog_rejects_other_event_subprocess_triggers() -> None:
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation and non-interrupting timer"):
+    with pytest.raises(ApiError, match="error, escalation, signal and non-interrupting timer"):
         _reject_unsupported_constructs(xml)
 
 
@@ -41,5 +41,5 @@ def test_catalog_rejects_event_subprocess_start_without_one_supported_definition
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation and non-interrupting timer"):
+    with pytest.raises(ApiError, match="error, escalation, signal and non-interrupting timer"):
         _reject_unsupported_constructs(xml)
