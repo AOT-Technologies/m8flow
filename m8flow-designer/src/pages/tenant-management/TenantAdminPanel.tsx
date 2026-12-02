@@ -120,7 +120,7 @@ export default function TenantAdminPanel({
 }: TenantAdminPanelProps) {
   const { t } = useTranslation();
   const [tenantName, setTenantName] = useState(initialTenantName);
-  const { params, update, clear, isFiltered } = useListParams({ keep: ['tab'] });
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keep: ['tab'] });
   const tabParam = params.get('tab');
   const tab: TenantAdminTab = tabParam === 'groups' || tabParam === 'invitations' ? tabParam : 'users';
   const searchInput = params.get('search') ?? '';
@@ -825,7 +825,7 @@ export default function TenantAdminPanel({
             <div className="px-[22px] py-3">
               <Pagination
                 page={page + 1}
-                onPageChange={(nextPage) => update({ page: nextPage > 1 ? String(nextPage) : null })}
+                onPageChange={setPage}
                 hasMore={hasMore}
               />
             </div>

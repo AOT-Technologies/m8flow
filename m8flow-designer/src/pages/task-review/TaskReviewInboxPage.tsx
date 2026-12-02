@@ -49,7 +49,7 @@ export default function TaskReviewInboxPage() {
 
   const [tasks, setTasks] = useState<TaskReviewListItem[]>([]);
   const [pagination, setPagination] = useState<TaskReviewPagination | null>(null);
-  const { params, update, clear, isFiltered } = useListParams();
+  const { params, update, setPage, clear, isFiltered } = useListParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
   const sort: TaskReviewSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
   const [loading, setLoading] = useState(true);
@@ -223,7 +223,7 @@ export default function TaskReviewInboxPage() {
 
       {!loading && !error && total > 0 ? (
         <div className="mt-4">
-          <Pagination page={page} onPageChange={(value) => update({ page: value > 1 ? String(value) : null })} totalItems={total} pageSize={PER_PAGE} />
+          <Pagination page={page} onPageChange={setPage} totalItems={total} pageSize={PER_PAGE} />
         </div>
       ) : null}
     </main>

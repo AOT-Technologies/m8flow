@@ -37,7 +37,7 @@ export default function ProcessInstancesPage() {
   // cross-tenant list instead of a "choose a tenant" gate.
   const allTenants = isSuperAdmin && !scopedTenantId;
   const navigate = useNavigate();
-  const { params, update, clear, isFiltered } = useListParams();
+  const { params, update, setPage, clear, isFiltered } = useListParams();
   const status = params.get('status') ?? '';
   const completedToday = params.get('completed') === 'today';
   const search = params.get('search') ?? '';
@@ -148,7 +148,7 @@ export default function ProcessInstancesPage() {
         perPage={perPage}
         onPerPageChange={(value) => update({ perPage: value === PER_PAGE_DEFAULT ? null : String(value) })}
         totalCount={pagination?.total ?? instances.length}
-        onPageChange={(value) => update({ page: value > 1 ? String(value) : null })}
+        onPageChange={setPage}
         onClear={isFiltered ? clear : undefined}
         showTenant={allTenants}
         onOpenInstance={(instance) => navigate(`/process-instances/${instance.id}`)}

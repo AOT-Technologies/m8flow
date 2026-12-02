@@ -72,6 +72,11 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
     );
   }
 
+  /** Page navigation: only the page changes; page 1 is the default, so it leaves the URL. */
+  function setPage(page: number) {
+    update({ page: page > 1 ? String(page) : null }, { resetPage: false });
+  }
+
   function clear() {
     setParams(
       (current) => {
@@ -88,7 +93,7 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
 
   const isFiltered = [...params.keys()].some((key) => !keep.includes(key));
 
-  return { params, update, clear, isFiltered };
+  return { params, update, setPage, clear, isFiltered };
 }
 
 /**

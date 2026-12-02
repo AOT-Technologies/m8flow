@@ -61,7 +61,7 @@ export default function TemplatesPage() {
     activeTenantId,
   };
 
-  const { params, update, clear, isFiltered } = useListParams();
+  const { params, update, setPage, clear, isFiltered } = useListParams();
   const search = params.get('search') ?? '';
   const visibilityParam = params.get('visibility');
   const visibility: VisibilityFilter =
@@ -208,7 +208,7 @@ export default function TemplatesPage() {
         page={page}
         pageSize={PER_PAGE}
         totalCount={pagination?.total ?? templates.length}
-        onPageChange={(value) => update({ page: value > 1 ? String(value) : null })}
+        onPageChange={setPage}
         onClear={isFiltered ? clear : undefined}
         onOpenTemplate={(template) => navigate(`/templates/${template.id}`)}
         onUseTemplate={setUseTemplateTarget}

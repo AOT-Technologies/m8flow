@@ -54,7 +54,7 @@ const GRID =
 export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
   const { t } = useTranslation();
   const { tenants } = useTenantRegistry();
-  const { params, update, clear, isFiltered } = useListParams({ keep: ['tab'] });
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keep: ['tab'] });
   const tenantId = params.get('tenant');
   const outcome = params.get('outcome') ?? '';
   const processIdentifier = params.get('process') ?? '';
@@ -218,7 +218,7 @@ export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
           <div className="px-5 py-3.5">
             <Pagination
               page={page}
-              onPageChange={(next) => update({ page: String(next) })}
+              onPageChange={setPage}
               totalItems={events.pagination.total}
               pageSize={perPage}
               pageSizeOptions={PER_PAGE_OPTIONS}

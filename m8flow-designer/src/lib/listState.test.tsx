@@ -42,8 +42,10 @@ describe('useListParams', () => {
     mount('/list?status=error&page=4');
     act(() => api.update({ search: 'x' }));
     expect(search()).toBe('?status=error&search=x');
-    act(() => api.update({ page: '2' }));
+    act(() => api.setPage(2));
     expect(search()).toBe('?status=error&search=x&page=2');
+    act(() => api.setPage(1));
+    expect(search()).toBe('?status=error&search=x');
   });
 
   it('restores on a path change when the router reuses the same instance, and Clear still sticks', async () => {
