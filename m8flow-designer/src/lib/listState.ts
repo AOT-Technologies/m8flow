@@ -31,8 +31,14 @@ function write(key: string, value: string): void {
  */
 export function clearListState(): void {
   try {
-    const keys = Object.keys(sessionStorage).filter((key) => key.startsWith(PREFIX));
-    for (const key of keys) sessionStorage.removeItem(key);
+    // Accessing the storage object itself can throw when browser storage is blocked.
+    const storage = sessionStorage;
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key?.startsWith(PREFIX)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
   } catch {
     // ignore
   }

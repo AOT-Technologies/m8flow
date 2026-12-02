@@ -39,6 +39,7 @@ const futureExp = Math.floor(Date.now() / 1000) + 3600;
 
 describe('auth tenant gate', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     clearAuthCookies();
     vi.unstubAllGlobals();
     try {
@@ -204,6 +205,25 @@ describe('auth tenant gate', () => {
     logout();
 
     expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
+  });
+
+  it.each(['logout', 'finalize'] as const)('continues %s when access to sessionStorage throws', (flow) => {
+    const loc = {
+      href: 'http://localhost:6853/processes?search=private',
+      origin: 'http://localhost:6853',
+      pathname: '/processes',
+      search: '?search=private',
+    };
+    vi.stubGlobal('location', loc);
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+
+    expect(() => {
+      if (flow === 'logout') logout();
+      else finalizeTenantLogin({ alias: 'other', id: 'tenant-other', name: 'Other' });
+    }).not.toThrow();
+    expect(loc.href).toContain(flow === 'logout' ? '/v1.0/logout?' : 'tenant_finalization=1');
   });
 
   it('sends platform-admin login to the tenant registry', () => {

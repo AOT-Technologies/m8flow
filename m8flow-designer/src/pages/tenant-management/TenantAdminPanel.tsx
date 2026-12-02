@@ -120,13 +120,15 @@ export default function TenantAdminPanel({
 }: TenantAdminPanelProps) {
   const { t } = useTranslation();
   const [tenantName, setTenantName] = useState(initialTenantName);
-  const { params, update, setPage, clear, isFiltered } = useListParams({ keep: ['tab'] });
+  const { params, update, setPage, clear } = useListParams({ keep: ['tab'] });
   const tabParam = params.get('tab');
   const tab: TenantAdminTab = tabParam === 'groups' || tabParam === 'invitations' ? tabParam : 'users';
   const searchInput = params.get('search') ?? '';
   const search = searchInput.trim();
   // The URL page is 1-based like every other list; the members API pages by offset from 0.
   const page = Math.max(1, Number(params.get('page')) || 1) - 1;
+  // Clear resets the Users view (search and paging), while keeping the selected tab.
+  const hasMemberListState = Boolean(searchInput) || page > 0;
   const [members, setMembers] = useState<TenantMember[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -785,7 +787,7 @@ export default function TenantAdminPanel({
                 className="min-w-0 flex-1"
               />
               <div className="flex flex-wrap items-center gap-2">
-                {isFiltered ? (
+                {hasMemberListState ? (
                   <Button type="button" variant="ghost" size="sm" onClick={clear}>
                     {t('common.clearFilters')}
                   </Button>

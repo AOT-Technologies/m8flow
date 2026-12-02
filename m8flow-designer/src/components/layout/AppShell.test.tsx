@@ -638,6 +638,22 @@ describe('AppShell', () => {
     expect(await screen.findByTestId('list-query')).toBeEmptyDOMElement();
   });
 
+  it('switches tenant and clears the URL when access to sessionStorage throws', async () => {
+    mockGetCurrentUser.mockReturnValue({ username: 'super-admin', email: null });
+    mockIsSuperAdmin.mockReturnValue(true);
+    mockFetchTenants.mockResolvedValue([{ id: 't1', name: 'Tenant One' }]);
+    await renderShell('/processes?search=private&page=3');
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+
+    await chooseOption(await screen.findByRole('combobox', { name: /Tenant/ }), 'Tenant One');
+
+    await waitFor(() => expect(screen.getByTestId('list-query')).toBeEmptyDOMElement());
+    expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBe('t1');
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
   it('calls logout from the Profile popout menu', async () => {
     mockGetCurrentUser.mockReturnValue({ username: 'editor', email: null });
 

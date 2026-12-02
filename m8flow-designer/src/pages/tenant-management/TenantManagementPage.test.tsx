@@ -349,6 +349,44 @@ describe('TenantManagementPage', () => {
     );
   });
 
+  it.each(['', '&search=ed', '&page=3'])(
+    'keeps the Groups tab independent from the remembered Users state %s', async (state) => {
+      renderWithOutlet({ canManageTenant: true }, `/tenant-management?tab=groups${state}`);
+      expect(await screen.findByRole('tab', { name: /^Groups/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('tab', { name: /^Users/ }));
+      await screen.findByTestId('tenant-member-search-input');
+      if (state) {
+        await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+        await waitFor(() => expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+          't1', expect.objectContaining({ search: '', offset: 0 }),
+        ));
+      }
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('list-query')).toBeEmptyDOMElement();
+    },
+  );
+
+  it('clears member search and page while preserving an explicit Users tab', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?tab=users&search=ed&page=3');
+    await screen.findByText('Ed Itor');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?tab=users');
+    expect(screen.getByRole('tab', { name: /^Users/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    await waitFor(() => expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ search: '', offset: 0 }),
+    ));
+  });
+
+  it('does not offer member Clear for unrelated query keys', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?unrelated=value');
+    await screen.findByText('Ed Itor');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
   it('pages members with offset', async () => {
     mockFetchTenantMembers
       .mockResolvedValueOnce({

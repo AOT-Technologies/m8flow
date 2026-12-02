@@ -79,6 +79,23 @@ describe('useListParams', () => {
     expect(search()).toBe('');
   });
 
+  it('ignores a SecurityError when access to sessionStorage itself is blocked', () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+    expect(() => clearListState()).not.toThrow();
+  });
+
+  it.each(['?tab=groups&search=x', '?tab=groups&page=3'])(
+    'clears list state while preserving the tab for %s', (query) => {
+      mount(`/list${query}`, { keep: ['tab'] });
+      expect(api.isFiltered).toBe(true);
+      act(() => api.clear());
+      expect(search()).toBe('?tab=groups');
+      expect(api.isFiltered).toBe(false);
+    },
+  );
+
   it('restores the saved scroll offset once the list is ready', () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
