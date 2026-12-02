@@ -111,4 +111,46 @@ describe('useListParams', () => {
     mount(url, { ready: true });
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  it('restores each query view once in a reused component', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    sessionStorage.setItem('m8flow_list_state:y:/list?page=2', '840');
+    sessionStorage.setItem('m8flow_list_state:y:/list?page=3', '240');
+    const view = mount('/list?page=2', { ready: true });
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 840);
+
+    act(() => api.setPage(3));
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 240);
+    view.rerender(<MemoryRouter><Probe ready={false} /></MemoryRouter>);
+    view.rerender(<MemoryRouter><Probe ready /></MemoryRouter>);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the current query to be ready and cancels a queued restore on query change', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const frames = new Map<number, FrameRequestCallback>();
+    let frameId = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.set(++frameId, cb);
+      return frameId;
+    });
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id); });
+    sessionStorage.setItem('m8flow_list_state:y:/list?page=2', '840');
+    sessionStorage.setItem('m8flow_list_state:y:/list?page=3', '240');
+    sessionStorage.setItem('m8flow_list_state:y:/list?page=4', '140');
+    const view = mount('/list?page=2');
+
+    act(() => api.setPage(3));
+    expect(frames.size).toBe(0);
+    view.rerender(<MemoryRouter><Probe ready /></MemoryRouter>);
+    act(() => api.setPage(4));
+    expect(cancel).toHaveBeenCalledWith(1);
+
+    act(() => { for (const cb of frames.values()) cb(0); });
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 140);
+  });
 });

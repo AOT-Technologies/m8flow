@@ -75,6 +75,33 @@ function lastListUrl(fetchMock: ReturnType<typeof vi.fn>) {
 }
 
 describe('ProcessInstancesPage', () => {
+  it.each(['999999', '-25', '0', 'abc', 'Infinity', '25.5', '10'])(
+    'falls back to 25 rows for unsupported perPage=%s', async (perPage) => {
+      const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 200, pages: 8 } });
+      renderWithOutlet(
+        { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+        `/process-instances?perPage=${perPage}`,
+      );
+
+      await screen.findByRole('combobox', { name: 'Rows per page' });
+      expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveTextContent('25');
+      const params = new URL(lastListUrl(fetchMock), window.location.origin).searchParams;
+      expect(params.get('per_page')).toBe('25');
+    },
+  );
+
+  it.each([25, 50, 100])('accepts the supported page size %s from the URL', async (perPage) => {
+    const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 200, pages: 8 } });
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+      `/process-instances?perPage=${perPage}`,
+    );
+
+    expect(await screen.findByRole('combobox', { name: 'Rows per page' })).toHaveTextContent(String(perPage));
+    const params = new URL(lastListUrl(fetchMock), window.location.origin).searchParams;
+    expect(params.get('per_page')).toBe(String(perPage));
+  });
+
   it('uses default scope and sort for unsupported URL values', async () => {
     const fetchMock = stubFetch();
     renderWithOutlet(

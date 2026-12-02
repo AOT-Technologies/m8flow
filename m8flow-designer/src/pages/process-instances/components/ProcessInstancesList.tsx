@@ -81,7 +81,7 @@ const SORT_OPTIONS: { value: ProcessInstanceSort; labelKey: ParseKeys }[] = [
   { value: 'status', labelKey: 'common.status' },
 ];
 
-const PER_PAGE_OPTIONS = [25, 50, 100];
+export const PROCESS_INSTANCE_PAGE_SIZES = [25, 50, 100];
 
 const SCOPE_OPTIONS: { value: ProcessInstanceScope; labelKey: ParseKeys }[] = [
   { value: 'mine', labelKey: 'processInstances.list.scope.mine' },
@@ -374,7 +374,7 @@ export function ProcessInstancesList({
                 onPageChange={onPageChange}
                 totalItems={totalCount}
                 pageSize={perPage}
-                pageSizeOptions={PER_PAGE_OPTIONS}
+                pageSizeOptions={PROCESS_INSTANCE_PAGE_SIZES}
                 onPageSizeChange={onPerPageChange}
               />
             </div>

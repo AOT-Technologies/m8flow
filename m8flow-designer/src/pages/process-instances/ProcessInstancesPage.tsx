@@ -12,7 +12,7 @@ import {
 import i18n from '@/i18n';
 import { useListParams, useRestoreScroll } from '@/lib/listState';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
-import { ProcessInstancesList } from './components/ProcessInstancesList';
+import { PROCESS_INSTANCE_PAGE_SIZES, ProcessInstancesList } from './components/ProcessInstancesList';
 
 const PER_PAGE_DEFAULT = 25;
 /** The search box writes the URL per keystroke; debouncing the fetch avoids a request per key. */
@@ -48,7 +48,8 @@ export default function ProcessInstancesPage() {
   const sortParam = params.get('sort');
   const sort: ProcessInstanceSort =
     sortParam === 'oldest' || sortParam === 'recent_start' || sortParam === 'status' ? sortParam : 'newest';
-  const perPage = Number(params.get('perPage')) || PER_PAGE_DEFAULT;
+  const perPageParam = Number(params.get('perPage'));
+  const perPage = PROCESS_INSTANCE_PAGE_SIZES.includes(perPageParam) ? perPageParam : PER_PAGE_DEFAULT;
   const page = Math.max(1, Number(params.get('page')) || 1);
   // "Completed today" only narrows completed instances; any other status would always be empty.
   const onStatusChange = (value: string) =>

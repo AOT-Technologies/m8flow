@@ -104,15 +104,21 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
 export function useRestoreScroll(ready: boolean): void {
   const { pathname, search } = useLocation();
   const key = `y:${pathname}${search}`;
-  // Once per arrival at a path, like useListParams, so a reused instance restores on a new path.
-  const restoredAt = useRef<string | null>(null);
+  const restoredAtKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!ready || restoredAt.current === pathname) return;
-    restoredAt.current = pathname;
+    if (!ready || restoredAtKey.current === key) return;
     const y = Number(read(key));
-    if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
-  }, [ready, key, pathname]);
+    if (y > 0) {
+      const frame = requestAnimationFrame(() => {
+        restoredAtKey.current = key;
+        window.scrollTo(0, y);
+      });
+      // A query change or a new load must cancel a restore queued for the previous view.
+      return () => cancelAnimationFrame(frame);
+    }
+    restoredAtKey.current = key;
+  }, [ready, key]);
 
   useEffect(() => {
     // ponytail: writes on every scroll event; throttle if it ever shows up in a profile.
