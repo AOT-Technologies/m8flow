@@ -61,7 +61,7 @@ def test_catalog_rejects_other_event_subprocess_triggers(old_core) -> None:
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation, signal and non-interrupting timer"):
+    with pytest.raises(ApiError, match="error, escalation, signal, message and non-interrupting timer"):
         _reject_unsupported_constructs(xml)
 
 
@@ -74,7 +74,23 @@ def test_catalog_rejects_event_subprocess_start_without_one_supported_definition
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation, signal and non-interrupting timer"):
+    with pytest.raises(ApiError, match="error, escalation, signal, message and non-interrupting timer"):
+        _reject_unsupported_constructs(xml)
+
+
+def test_catalog_rejects_message_event_subprocess_when_core_cannot_deliver(monkeypatch) -> None:
+    from m8flow_backend import catalog
+
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: False)
+    xml = '''<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+      <bpmn:process id="P">
+        <bpmn:subProcess id="EventSub" triggeredByEvent="true">
+          <bpmn:startEvent id="MessageStart"><bpmn:messageEventDefinition /></bpmn:startEvent>
+        </bpmn:subProcess>
+      </bpmn:process>
+    </bpmn:definitions>'''
+
+    with pytest.raises(ApiError, match="error, escalation, signal, message and non-interrupting timer"):
         _reject_unsupported_constructs(xml)
 
 

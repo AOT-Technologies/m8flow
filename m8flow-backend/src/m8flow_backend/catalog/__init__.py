@@ -1439,13 +1439,23 @@ def _reject_unsupported_constructs(xml: str) -> Element:
         if participants:
             process_ids = {participant["id"] for participant in participants}
             # Core supports a single message definition on a top-level event
-            # of an executable participant. Track each exact node so the scan
-            # still rejects the same tag in other contexts.
+            # of an executable participant, or on the start of a top-level
+            # event subprocess. Track each exact node so the scan still
+            # rejects the same tag in other contexts.
             for process in root.findall(BPMN + "process"):
                 if process.get("id") not in process_ids:
                     continue
-                for event in process:
-                    if event.tag not in MESSAGE_EVENT_PARENTS:
+                routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
+                event_subprocess_starts = [
+                    start
+                    for sub in process.findall(BPMN + "subProcess")
+                    if routes_new_catches and _xml_boolean_is_true(sub.get("triggeredByEvent"))
+                    for start in sub.findall(BPMN + "startEvent")
+                ]
+                for event in [*process, *event_subprocess_starts]:
+                    if event.tag not in MESSAGE_EVENT_PARENTS or (
+                        event.tag == BPMN + "boundaryEvent" and not routes_new_catches
+                    ):
                         continue
                     definitions = [child for child in event if is_bpmn_event_definition(child.tag)]
                     if len(definitions) == 1 and definitions[0].tag == BPMN + "messageEventDefinition":
@@ -1501,6 +1511,17 @@ def _core_runs_parallel_completion_conditions() -> bool:
     ponytail: drop once the pin includes multi_instance_runtime.
     """
     return importlib.util.find_spec("m8flow_core.services.multi_instance_runtime") is not None
+
+
+def _core_delivers_boundary_and_event_subprocess_messages() -> bool:
+    """Whether the installed core delivers messages to boundary events and event subprocess starts.
+
+    Older cores parse these catches but never route a message to them.
+    ponytail: drop once the pin includes event subprocess message subscriptions.
+    """
+    from m8flow_core.services import message_registry
+
+    return hasattr(message_registry, "event_subprocess_subscription_id")
 
 
 def _validate_multi_instance_features(root) -> None:
@@ -1614,12 +1635,13 @@ def _core_runs_event_subprocess_start_variants() -> bool:
 
 
 def _event_subprocess_support_message() -> str:
+    message = ", message" if _core_delivers_boundary_and_event_subprocess_messages() else ""
     if _core_runs_event_subprocess_start_variants():
         return (
-            "Event subprocess starts must be error, escalation, signal, timer or conditional, "
+            f"Event subprocess starts must be error, escalation, signal{message}, timer or conditional, "
             "or a Multiple / Parallel Multiple of signals with at most one timer and one condition"
         )
-    return "Only error, escalation, signal and non-interrupting timer event subprocesses are supported"
+    return f"Only error, escalation, signal{message} and non-interrupting timer event subprocesses are supported"
 
 
 def _event_subprocess_start_supported(start) -> bool:
@@ -1635,6 +1657,9 @@ def _event_subprocess_start_supported(start) -> bool:
         )
     if len(kinds) == 1 and kinds[0] in {"errorEventDefinition", "escalationEventDefinition"}:
         return True
+    if len(kinds) == 1 and kinds[0] == "messageEventDefinition":
+        # Core validates message correlation or collaboration routing.
+        return _core_delivers_boundary_and_event_subprocess_messages()
     if len(kinds) == 1 and kinds[0] == "timerEventDefinition":
         return variants or not _xml_boolean_is_true(start.get("isInterrupting", "true"))
     if not variants or not kinds:
