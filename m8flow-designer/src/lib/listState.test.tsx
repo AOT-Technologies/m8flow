@@ -2,12 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { clearListState, useListParams, useRestoreScroll } from './listState';
+import { clearListState, tenantSwitchDestination, useListParams, useRestoreScroll } from './listState';
 
 let api: ReturnType<typeof useListParams>;
+const TEST_KEYS = ['tab', 'search', 'page', 'status', 'sort'];
 
 function Probe({ keep, ready = false }: { keep?: string[]; ready?: boolean }) {
-  api = useListParams({ keep });
+  api = useListParams({ keys: TEST_KEYS, keep });
   useRestoreScroll(ready);
   const { search } = useLocation();
   return <output data-testid="search">{search}</output>;
@@ -24,6 +25,52 @@ const search = () => screen.getByTestId('search').textContent;
 
 describe('useListParams', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['/processes', 'search=private'], ['/process-instances', 'search=private&page=3'],
+    ['/task-review', 'page=3'], ['/templates', 'search=private&page=3'], ['/tenants', 'search=private'],
+    ['/tenant-management', 'search=private&page=3'], ['/tenant-management/t1', 'search=private&page=3'],
+    ['/connectors', 'search=private'], ['/system/nats', 'source=consumer&page=3'], ['/processes/', 'search=private'],
+  ])('resets remembered list queries on tenant switch at %s', (path, query) => {
+    expect(tenantSwitchDestination(path, `?${query}`)).toBe(path);
+  });
+
+  it.each(['/process-instances/42', '/processes/group:model', '/task-review/7', '/system/celery'])(
+    'preserves navigation queries on tenant switch at %s', (path) => {
+      expect(tenantSwitchDestination(path, '?to_task_guid=task&tab=details')).toBe(`${path}?to_task_guid=task&tab=details`);
+    },
+  );
+
+  it('does not restore a saved query belonging to another dynamic route', () => {
+    mount('/items/1?search=one').unmount();
+    mount('/items/2');
+    expect(search()).toBe('');
+  });
+
+  it('preserves unowned navigation params during update, Clear and tenant switch without remembering them', () => {
+    mount('/list?mode=inspect&mode=compare&search=private&page=3');
+    expect(sessionStorage.getItem('m8flow_list_state:q:/list')).toBe('?search=private&page=3');
+    act(() => api.update({ search: 'new', mode: 'replace' }));
+    expect(search()).toBe('?mode=inspect&mode=compare&search=new');
+    act(() => api.clear());
+    expect(search()).toBe('?mode=inspect&mode=compare');
+    expect(api.isFiltered).toBe(false);
+    expect(sessionStorage.getItem('m8flow_list_state:q:/list')).toBeNull();
+    expect(tenantSwitchDestination('/processes', '?mode=inspect&search=private')).toBe('/processes?mode=inspect');
+  });
+
+  it('restores only owned keys from historical saved state', () => {
+    sessionStorage.setItem('m8flow_list_state:q:/list', '?mode=inspect&search=private');
+    mount('/list');
+    expect(search()).toBe('?search=private');
+  });
+
+  it('treats an explicit navigation query as authoritative over remembered list state', () => {
+    sessionStorage.setItem('m8flow_list_state:q:/list', '?search=private');
+    mount('/list?mode=inspect');
+    expect(search()).toBe('?mode=inspect');
+    expect(api.isFiltered).toBe(false);
+  });
 
   it('restores the remembered query on a bare-path arrival, and Clear keeps navigation keys', async () => {
     const first = mount('/list?tab=events&search=abc&page=3');

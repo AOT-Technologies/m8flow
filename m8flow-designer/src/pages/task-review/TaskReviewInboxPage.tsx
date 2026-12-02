@@ -11,7 +11,7 @@ import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import {
   fetchTaskReviewList,
@@ -49,7 +49,7 @@ export default function TaskReviewInboxPage() {
 
   const [tasks, setTasks] = useState<TaskReviewListItem[]>([]);
   const [pagination, setPagination] = useState<TaskReviewPagination | null>(null);
-  const { params, update, setPage, clear, isFiltered } = useListParams();
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/task-review'] });
   const page = Math.max(1, Number(params.get('page')) || 1);
   const sort: TaskReviewSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
   const [loading, setLoading] = useState(true);

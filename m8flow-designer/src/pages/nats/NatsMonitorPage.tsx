@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useListParams } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams } from '@/lib/listState';
 import { fetchNatsEventSummary, fetchNatsStreams, type NatsStreamsResponse } from '@/lib/natsApi';
 import { cn } from '@/lib/utils';
 
@@ -46,7 +46,7 @@ export default function NatsMonitorPage() {
   const { canReadNatsMonitoring } = useCapabilities();
   const [searchParams, setSearchParams] = useSearchParams();
   // Remembers the tab + event filters so a bare /system/nats link (sidebar) lands on the last view.
-  useListParams();
+  useListParams({ keys: LIST_QUERY_KEYS['/system/nats'] });
   const tabs: { value: TabValue; label: string }[] = canReadNatsMonitoring
     ? [
         { value: 'streams', label: t('nats.tabs.streams') },

@@ -20,7 +20,7 @@ import {
   type NatsEventRecord,
   type NatsEventScope,
 } from '@/lib/natsApi';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { cn } from '@/lib/utils';
 
 import {
@@ -54,7 +54,7 @@ const GRID =
 export function NatsEventsTab({ refreshKey }: { refreshKey: number }) {
   const { t } = useTranslation();
   const { tenants } = useTenantRegistry();
-  const { params, update, setPage, clear, isFiltered } = useListParams({ keep: ['tab'] });
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/system/nats'], keep: ['tab'] });
   const tenantId = params.get('tenant');
   const outcome = params.get('outcome') ?? '';
   const processIdentifier = params.get('process') ?? '';

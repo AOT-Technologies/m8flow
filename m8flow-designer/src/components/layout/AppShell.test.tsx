@@ -9,13 +9,18 @@ import { chooseOption } from '@/test/chooseOption';
 import { SessionProvider } from '@/components/session/SessionProvider';
 import { AppShell } from './AppShell';
 import { NamedValuesGate } from '@/pages/configuration/NamedValuesGate';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 
 function ListOutlet() {
-  useListParams();
+  useListParams({ keys: LIST_QUERY_KEYS['/processes'] });
   useRestoreScroll(true);
   const { search } = useLocation();
   return <div>processes-outlet<output data-testid="list-query">{search}</output></div>;
+}
+
+function DetailOutlet() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="detail-location">{pathname}{search}</output>;
 }
 
 const mockGetCurrentUser = vi.fn();
@@ -76,6 +81,7 @@ async function renderShell(initialPath = '/', waitForReady = true) {
         children: [
           { index: true, element: <div>home-outlet</div> },
           { path: 'processes', element: <ListOutlet /> },
+          { path: 'process-instances/:instanceId', element: <DetailOutlet /> },
           { path: 'templates', element: <div>restricted-outlet</div> },
           { path: 'task-review', element: <div>restricted-outlet</div> },
           { path: 'task-review/:taskId', element: <div>task-outlet</div> },
@@ -652,6 +658,18 @@ describe('AppShell', () => {
     await waitFor(() => expect(screen.getByTestId('list-query')).toBeEmptyDOMElement());
     expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBe('t1');
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('preserves instance-detail task navigation when switching tenant', async () => {
+    mockGetCurrentUser.mockReturnValue({ username: 'super-admin', email: null });
+    mockIsSuperAdmin.mockReturnValue(true);
+    mockFetchTenants.mockResolvedValue([{ id: 't1', name: 'Tenant One' }]);
+    await renderShell('/process-instances/42?to_task_guid=task');
+
+    await chooseOption(await screen.findByRole('combobox', { name: /Tenant/ }), 'Tenant One');
+
+    expect(await screen.findByTestId('detail-location')).toHaveTextContent('/process-instances/42?to_task_guid=task');
+    expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBe('t1');
   });
 
   it('calls logout from the Profile popout menu', async () => {

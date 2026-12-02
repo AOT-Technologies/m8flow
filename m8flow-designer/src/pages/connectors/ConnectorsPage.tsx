@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { fetchConnectorsGrouped, type ConnectorGroup } from '@/lib/api';
 import { connectorsErrorMessage } from '@/lib/connectorsApi';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { Alert } from '@/components/library/alert/Alert';
 import { EmptyState } from '@/components/library/empty-state/EmptyState';
 import { Modal } from '@/components/library/modal/Modal';
@@ -31,7 +31,7 @@ function ConnectorsBody() {
   const [groups, setGroups] = useState<ConnectorGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { params, update } = useListParams();
+  const { params, update } = useListParams({ keys: LIST_QUERY_KEYS['/connectors'] });
   const search = params.get('search') ?? '';
   const [operationsFor, setOperationsFor] = useState<ConnectorGroup | null>(null);
   useRestoreScroll(!loading);

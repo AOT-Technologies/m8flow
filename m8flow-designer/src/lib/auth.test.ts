@@ -197,6 +197,21 @@ describe('auth tenant gate', () => {
     expect(getSelectedTenantId()).toBe('tenant-acme');
   });
 
+  it('preserves task navigation when finalizing another organization from an instance detail', () => {
+    vi.stubGlobal('location', {
+      href: 'http://localhost:6853/process-instances/42?to_task_guid=task',
+      origin: 'http://localhost:6853',
+      pathname: '/process-instances/42',
+      search: '?to_task_guid=task',
+    });
+
+    finalizeTenantLogin({ alias: 'other', id: 'tenant-other', name: 'Other' });
+
+    const params = new URL(window.location.href).searchParams;
+    expect(params.get('redirect_url')).toBe('http://localhost:6853/process-instances/42?to_task_guid=task');
+    expect(params.get('tenant')).toBe('other');
+  });
+
   it('clears remembered lists on logout so the next sign-in in this tab starts fresh', () => {
     sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=private');
     sessionStorage.setItem('m8flow_list_state:y:/processes?search=private', '800');

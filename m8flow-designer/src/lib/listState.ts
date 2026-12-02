@@ -8,6 +8,29 @@ import { useLocation, useSearchParams } from 'react-router-dom';
  */
 const PREFIX = 'm8flow_list_state:';
 
+// Routes that opt into useListParams. Detail-page queries can carry navigation state.
+export const LIST_QUERY_KEYS = {
+  '/processes': ['search', 'status', 'sort', 'owner', 'group', 'groupTenantId', 'page'],
+  '/process-instances': ['search', 'status', 'completed', 'startedBy', 'scope', 'sort', 'page', 'perPage'],
+  '/task-review': ['page', 'sort'],
+  '/templates': ['search', 'visibility', 'order', 'page', 'view'],
+  '/tenants': ['search', 'field', 'status', 'sort', 'dir'],
+  '/tenant-management': ['tab', 'search', 'page'],
+  '/connectors': ['search'],
+  '/system/nats': ['tab', 'tenant', 'outcome', 'process', 'eventId', 'failures', 'source', 'page', 'perPage'],
+} as const satisfies Record<string, readonly string[]>;
+
+export function tenantSwitchDestination(pathname: string, search: string): string {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  const listPath = /^\/tenant-management\/[^/]+$/.test(path) ? '/tenant-management' : path;
+  const keys = (LIST_QUERY_KEYS as Record<string, readonly string[]>)[listPath];
+  if (!keys) return `${pathname}${search}`;
+  const params = new URLSearchParams(search);
+  for (const key of keys) params.delete(key);
+  const query = params.toString();
+  return `${pathname}${query ? `?${query}` : ''}`;
+}
+
 function read(key: string): string | null {
   try {
     return sessionStorage.getItem(PREFIX + key);
@@ -44,7 +67,8 @@ export function clearListState(): void {
   }
 }
 
-export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
+/** Only declared keys belong to the list; kept keys survive Clear, and other URL state is untouched. */
+export function useListParams({ keys, keep = [] }: { keys: readonly string[]; keep?: readonly string[] }) {
   const [params, setParams] = useSearchParams();
   const { pathname, search } = useLocation();
 
@@ -56,22 +80,33 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
     arrivedAt.current = pathname;
     if (search) return;
     const saved = read(`q:${pathname}`);
-    if (saved) setParams(new URLSearchParams(saved), { replace: true });
-  }, [pathname, search, setParams]);
+    if (saved) {
+      const restored = new URLSearchParams();
+      for (const [key, value] of new URLSearchParams(saved)) {
+        if (keys.includes(key)) restored.append(key, value);
+      }
+      if (restored.size) setParams(restored, { replace: true });
+    }
+  }, [pathname, search, setParams, keys]);
 
   useEffect(() => {
-    write(`q:${pathname}`, search);
-  }, [pathname, search]);
+    const remembered = new URLSearchParams();
+    for (const [key, value] of new URLSearchParams(search)) {
+      if (keys.includes(key)) remembered.append(key, value);
+    }
+    write(`q:${pathname}`, remembered.size ? `?${remembered}` : '');
+  }, [pathname, search, keys]);
 
   function update(changes: Record<string, string | null | undefined>, { resetPage = true } = {}) {
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         for (const [key, value] of Object.entries(changes)) {
+          if (!keys.includes(key)) continue;
           if (value) next.set(key, value);
           else next.delete(key);
         }
-        if (resetPage && !('page' in changes)) next.delete('page');
+        if (resetPage && keys.includes('page') && !('page' in changes)) next.delete('page');
         return next;
       },
       { replace: true },
@@ -86,10 +121,9 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
   function clear() {
     setParams(
       (current) => {
-        const next = new URLSearchParams();
-        for (const key of keep) {
-          const value = current.get(key);
-          if (value) next.set(key, value);
+        const next = new URLSearchParams(current);
+        for (const key of keys) {
+          if (!keep.includes(key)) next.delete(key);
         }
         return next;
       },
@@ -97,7 +131,7 @@ export function useListParams({ keep = [] }: { keep?: string[] } = {}) {
     );
   }
 
-  const isFiltered = [...params.keys()].some((key) => !keep.includes(key));
+  const isFiltered = [...params.keys()].some((key) => keys.includes(key) && !keep.includes(key));
 
   return { params, update, setPage, clear, isFiltered };
 }

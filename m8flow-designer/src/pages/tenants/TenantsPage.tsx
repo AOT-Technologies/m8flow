@@ -25,7 +25,7 @@ import {
   type Tenant,
   type TenantStatus,
 } from '@/lib/tenantsApi';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { cn } from '@/lib/utils';
 
 type SearchField = 'name' | 'slug';
@@ -65,7 +65,7 @@ export default function TenantsPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const { params, update, clear, isFiltered } = useListParams();
+  const { params, update, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/tenants'] });
   const searchQuery = params.get('search') ?? '';
   const searchField: SearchField = params.get('field') === 'slug' ? 'slug' : 'name';
   const statusParam = params.get('status');

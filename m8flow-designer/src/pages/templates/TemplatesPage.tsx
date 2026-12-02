@@ -12,7 +12,7 @@ import {
 } from '@/lib/templatesApi';
 import i18n from '@/i18n';
 import { downloadBlob } from '@/lib/download';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { getCurrentUser } from '@/lib/auth';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
 import { CreateProcessModelFromTemplateDialog } from './components/CreateProcessModelFromTemplateDialog';
@@ -61,7 +61,7 @@ export default function TemplatesPage() {
     activeTenantId,
   };
 
-  const { params, update, setPage, clear, isFiltered } = useListParams();
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/templates'] });
   const search = params.get('search') ?? '';
   const visibilityParam = params.get('visibility');
   const visibility: VisibilityFilter =

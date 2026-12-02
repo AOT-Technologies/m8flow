@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { getCurrentUser, logout } from '@/lib/auth';
-import { clearListState } from '@/lib/listState';
+import { clearListState, tenantSwitchDestination } from '@/lib/listState';
 import { useActiveTenant, useCapabilities, useTenantRegistry } from '@/components/session/hooks';
 import { Sidebar } from './Sidebar';
 import { Button } from '@/components/ui/button';
@@ -44,13 +44,13 @@ export function AppShell() {
   // One segment plus optional trailing slashes, as the router matches
   // task-review/:taskId; '/task-review//' is the inbox.
   const canOpenTaskReview = canSubmitTaskReviews || canReadTaskReview;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  // A tenant switch starts every list from its defaults: drop remembered views and this page's query.
+  // Start remembered lists from defaults while preserving detail-page navigation state.
   const onTenantChange = (tenantId: string | null) => {
     setSelectedTenant(tenantId);
     clearListState();
-    navigate(pathname, { replace: true });
+    navigate(tenantSwitchDestination(pathname, search), { replace: true });
     window.scrollTo(0, 0);
   };
   // NATS page, event history included, follows the broker-monitoring grant (super-admin only).

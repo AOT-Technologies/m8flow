@@ -37,7 +37,7 @@ import { SortDropdown } from '@/components/library/sort-dropdown/SortDropdown';
 import type { ProcessInstanceOwnerOption } from '@/lib/processInstancesApi';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 
@@ -145,7 +145,7 @@ export function ProcessesModelsList({
 }: ProcessesModelsListProps) {
   const { t } = useTranslation();
   // Search / status / sort (and the page's owner filter) live in the URL; group is navigation, kept on Clear.
-  const { params, update, clear, isFiltered } = useListParams({ keep: ['group', 'groupTenantId'] });
+  const { params, update, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/processes'], keep: ['group', 'groupTenantId'] });
   const search = params.get('search') ?? '';
   const sortDir: SortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
   const statusParam = params.get('status');

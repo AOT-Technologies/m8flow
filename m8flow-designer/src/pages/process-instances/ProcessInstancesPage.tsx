@@ -10,7 +10,7 @@ import {
   type ProcessInstanceSort,
 } from '@/lib/processInstancesApi';
 import i18n from '@/i18n';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
 import { PROCESS_INSTANCE_PAGE_SIZES, ProcessInstancesList } from './components/ProcessInstancesList';
 
@@ -37,7 +37,7 @@ export default function ProcessInstancesPage() {
   // cross-tenant list instead of a "choose a tenant" gate.
   const allTenants = isSuperAdmin && !scopedTenantId;
   const navigate = useNavigate();
-  const { params, update, setPage, clear, isFiltered } = useListParams();
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/process-instances'] });
   const status = params.get('status') ?? '';
   const completedToday = params.get('completed') === 'today';
   const search = params.get('search') ?? '';

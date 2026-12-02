@@ -1,5 +1,5 @@
 import { API_VERSION_PREFIX } from './apiVersion';
-import { clearListState } from './listState';
+import { clearListState, tenantSwitchDestination } from './listState';
 
 /**
  * Login for m8flow-designer piggybacks on the same backend-mediated Keycloak
@@ -285,8 +285,8 @@ export function tenantFinalizationRedirectUrl(): string {
   if (TENANT_FINALIZATION_REDIRECT_EXEMPT_PATHS.has(pathname)) {
     return `${window.location.origin}/`;
   }
-  // Same page, default list view: list filters belong to the previous tenant.
-  return `${window.location.origin}${pathname}`;
+  // List filters belong to the previous tenant; detail-page navigation queries stay intact.
+  return `${window.location.origin}${tenantSwitchDestination(pathname, window.location.search || '')}`;
 }
 
 const POST_LOGOUT_PROMPT_KEY = 'm8flow_post_logout_prompt';

@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useListParams, useRestoreScroll } from '@/lib/listState';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import {
   addTenantGroupMember,
   addTenantMember,
@@ -120,7 +120,7 @@ export default function TenantAdminPanel({
 }: TenantAdminPanelProps) {
   const { t } = useTranslation();
   const [tenantName, setTenantName] = useState(initialTenantName);
-  const { params, update, setPage, clear } = useListParams({ keep: ['tab'] });
+  const { params, update, setPage, clear } = useListParams({ keys: LIST_QUERY_KEYS['/tenant-management'], keep: ['tab'] });
   const tabParam = params.get('tab');
   const tab: TenantAdminTab = tabParam === 'groups' || tabParam === 'invitations' ? tabParam : 'users';
   const searchInput = params.get('search') ?? '';
