@@ -116,9 +116,9 @@ def test_editor_suspends_resumes_and_terminates_an_instance():
 
     with tenant_session(tenant_id) as session:
         workflow.resume_instance(session, **ids)
-    # Core reports a resumed instance as `running` until the engine next
-    # advances it, even though it is waiting on the same human task.
-    assert _status(tenant_id, instance_id) == "running"
+    # Older cores report a resumed instance as `running` until the engine next
+    # advances it; newer ones report what it waits on again, the human task.
+    assert _status(tenant_id, instance_id) in {"running", "user_input_required"}
     assert _pending_work_item_id(tenant_id, editor_id) == work_item_id
 
     with tenant_session(tenant_id) as session:
