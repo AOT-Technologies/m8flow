@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  finalizeTenantLogin,
   getActiveTenantDisplayLabel,
   getOrganizationMemberships,
   getSelectedTenantId,
@@ -164,6 +165,34 @@ describe('auth tenant gate', () => {
     });
 
     expect(tenantFinalizationRedirectUrl()).toBe('http://localhost:6853/process-instances');
+  });
+
+  it('clears remembered lists before finalizing another organization for a shared-realm editor', () => {
+    setCookie('authentication_identifier', 'm8flow');
+    setCookie('m8flow_selected_tenant', 'tenant-acme');
+    setCookie('access_token', encodeJwt({
+      exp: futureExp,
+      preferred_username: 'editor',
+      organization: { acme: { id: 'tenant-acme' }, other: { id: 'tenant-other' } },
+    }));
+    sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=private&page=3');
+    sessionStorage.setItem('m8flow_list_state:y:/processes?search=private&page=3', '800');
+    const loc = {
+      href: 'http://localhost:6853/processes?search=private&page=3',
+      origin: 'http://localhost:6853',
+      pathname: '/processes',
+      search: '?search=private&page=3',
+    };
+    vi.stubGlobal('location', loc);
+
+    finalizeTenantLogin({ alias: 'other', id: 'tenant-other', name: 'Other' });
+
+    const params = new URL(loc.href).searchParams;
+    expect(params.get('tenant')).toBe('other');
+    expect(params.get('tenant_finalization')).toBe('1');
+    expect(params.get('redirect_url')).toBe('http://localhost:6853/processes');
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
+    expect(getSelectedTenantId()).toBe('tenant-acme');
   });
 
   it('sends platform-admin login to the tenant registry', () => {

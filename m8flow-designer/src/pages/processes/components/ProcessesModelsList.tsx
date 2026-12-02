@@ -148,7 +148,11 @@ export function ProcessesModelsList({
   const { params, update, clear, isFiltered } = useListParams({ keep: ['group', 'groupTenantId'] });
   const search = params.get('search') ?? '';
   const sortDir: SortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
-  const statusFilter = (params.get('status') ?? 'all') as StatusFilter;
+  const statusParam = params.get('status');
+  const statusFilter: StatusFilter =
+    statusParam === 'published' || statusParam === 'draft' || statusParam === 'paused'
+      ? statusParam
+      : 'all';
   const setSearch = (value: string) => update({ search: value });
   useRestoreScroll(!loading);
   const [statusError, setStatusError] = useState<string | null>(null);

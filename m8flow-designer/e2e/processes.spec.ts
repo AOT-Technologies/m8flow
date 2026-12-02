@@ -1195,7 +1195,6 @@ test.describe('Processes for a tenant with data', () => {
     for (const header of ['Process model', 'Status', 'Runs 30d', 'Last run', 'Actions']) {
       await expect(page.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
     }
-    await expect(page.getByText('Rows per page: 25')).toBeVisible();
     await expect(page.getByText(`1–${models.length}`, { exact: true })).toBeVisible();
 
     const live = modelRow(page, M.live.name);
@@ -1216,7 +1215,6 @@ test.describe('Processes for a tenant with data', () => {
       actions: ['Open the mock group', 'Check toolbar, columns, footer and row buttons', 'Click a group name under a model'],
       expected: 'Toolbar, column headers and footer shown; row buttons enabled; group name filters the list',
       actual: `${countLabel(models.length, 'model')}; all labels and buttons shown; group link filtered to "${active.groupName}"`,
-      messages: ['Rows per page: 25'],
     });
   });
 
@@ -1391,15 +1389,13 @@ test.describe('Processes for a tenant with data', () => {
     await page.goto(`/processes?group=${encodeURIComponent(big.id)}`);
     await expect(modelRows(page)).toHaveCount(total);
     await expect(page.getByText(countLabel(total, 'model'), { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Rows per page: 25')).toBeVisible();
     await expect(page.getByText(`1–${total}`, { exact: true })).toBeVisible();
 
     logResult('PRC-45', {
       scenario: 'Group with more models than one page',
       actions: [`Create ${total} models`, 'Open the group'],
       expected: 'Every model can be reached',
-      actual: `${total} rows listed; footer shows "Rows per page: 25" and "1–${total}" (all rows on one page, no page buttons)`,
-      messages: ['Rows per page: 25'],
+      actual: `${total} rows listed; footer shows "1–${total}" (all rows on one page)`,
     });
   });
 

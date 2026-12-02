@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, Navigate, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GLOBAL_TENANT_STORAGE_KEY } from '@/lib/selectedTenant';
 import { NetworkError } from '@/lib/networkErrors';
@@ -9,6 +9,14 @@ import { chooseOption } from '@/test/chooseOption';
 import { SessionProvider } from '@/components/session/SessionProvider';
 import { AppShell } from './AppShell';
 import { NamedValuesGate } from '@/pages/configuration/NamedValuesGate';
+import { useListParams, useRestoreScroll } from '@/lib/listState';
+
+function ListOutlet() {
+  useListParams();
+  useRestoreScroll(true);
+  const { search } = useLocation();
+  return <div>processes-outlet<output data-testid="list-query">{search}</output></div>;
+}
 
 const mockGetCurrentUser = vi.fn();
 const mockLogout = vi.fn();
@@ -67,7 +75,7 @@ async function renderShell(initialPath = '/', waitForReady = true) {
         ),
         children: [
           { index: true, element: <div>home-outlet</div> },
-          { path: 'processes', element: <div>processes-outlet</div> },
+          { path: 'processes', element: <ListOutlet /> },
           { path: 'templates', element: <div>restricted-outlet</div> },
           { path: 'task-review', element: <div>restricted-outlet</div> },
           { path: 'task-review/:taskId', element: <div>task-outlet</div> },
@@ -99,6 +107,10 @@ async function renderShell(initialPath = '/', waitForReady = true) {
 }
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
   it.each([
     '/configuration', '/configuration/named-values',
     '/configuration/named-values/new', '/configuration/named-values/var-1',
@@ -362,6 +374,7 @@ describe('AppShell', () => {
     expect(screen.getByText('restricted-outlet')).toBeInTheDocument();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     mockIsSuperAdmin.mockReturnValue(false);
     mockGetActiveTenantDisplayLabel.mockReturnValue(null);
@@ -599,6 +612,30 @@ describe('AppShell', () => {
     await chooseOption(select, 'All tenants');
     expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBeNull();
     expect(select).toHaveTextContent('All tenants');
+  });
+
+  it('clears remembered list queries and scroll offsets when switching tenant', async () => {
+    mockGetCurrentUser.mockReturnValue({ username: 'super-admin', email: null });
+    mockIsSuperAdmin.mockReturnValue(true);
+    mockFetchTenants.mockResolvedValue([{ id: 't1', name: 'Tenant One' }]);
+    sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=previous&page=3');
+    sessionStorage.setItem('m8flow_list_state:q:/templates', '?search=private');
+    sessionStorage.setItem('m8flow_list_state:y:/processes?search=previous&page=3', '800');
+    sessionStorage.setItem('unrelated', 'keep');
+
+    await renderShell('/processes');
+    await waitFor(() => expect(screen.getByTestId('list-query')).toHaveTextContent('?search=previous&page=3'));
+    await chooseOption(await screen.findByRole('combobox', { name: /Tenant/ }), 'Tenant One');
+
+    await waitFor(() => expect(screen.getByTestId('list-query')).toBeEmptyDOMElement());
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(sessionStorage.getItem('unrelated')).toBe('keep');
+    sessionStorage.removeItem('unrelated');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Processes' }));
+    expect(await screen.findByTestId('list-query')).toBeEmptyDOMElement();
   });
 
   it('calls logout from the Profile popout menu', async () => {

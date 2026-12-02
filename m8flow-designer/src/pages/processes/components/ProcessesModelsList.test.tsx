@@ -34,6 +34,18 @@ const MODELS: ProcessModelListItem[] = [
 ];
 
 describe('ProcessesModelsList', () => {
+  it.each(['unknown', 'PUBLISHED', ''])('falls back to all models for status=%s', (status) => {
+    rtlRender(
+      <MemoryRouter initialEntries={[`/processes?status=${status}`]}>
+        <ProcessesModelsList models={MODELS} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Invoice Approval')).toBeInTheDocument();
+    expect(screen.getByText('New Hire')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Status:/ })).toHaveTextContent('All');
+  });
+
   it('renders models and opens on Open click', () => {
     const onOpen = vi.fn();
     render(
