@@ -2968,7 +2968,11 @@ def diagram_only_bpmn_xml(xml: str) -> str | None:
 _BPMN_MODEL_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 # Containers whose steps run in their own sub-workflow (event sub-processes are
 # `subProcess triggeredByEvent="true"`; multi-instance is a child element).
-_EMBEDDED_CONTAINER_TAGS = frozenset({"subProcess", "transaction", "adHocSubProcess"})
+# Not adHocSubProcess: Spiff 3's ad-hoc runtime fails as it starts
+# (`data_objects` KeyError in BpmnProcessSpec.path_complete), so it never
+# leaves steps to map.
+_EMBEDDED_CONTAINER_TAGS = frozenset({"subProcess", "transaction"})
+_COMPENSATION_HELPER_PREFIX = "__m8f_compensation_"
 
 
 def _diagram_task_scopes(xml: str | None) -> set[str]:
@@ -2989,22 +2993,32 @@ def _diagram_task_scopes(xml: str | None) -> set[str]:
         for element in root.iter(f"{{{_BPMN_MODEL_NS}}}{tag}")
         if element.get("id")
     }
-    # ponytail: core's compensation_parser names the helper
-    # `__m8f_compensation_<handler id>`, adding `_<n>` only on an id clash;
-    # those rare clashes stay unmatched (not reached) on the diagram. Both XML
+    # Core's compensation_parser names a handler's helper process
+    # `__m8f_compensation_<handler id>` (suffixed, see `_in_scopes`). Both XML
     # boolean spellings mark a handler, as in core and the catalog.
     scopes.update(
-        f"__m8f_compensation_{element.get('id')}"
+        f"{_COMPENSATION_HELPER_PREFIX}{element.get('id')}"
         for element in root.iter(etree.Element)
         if element.get("isForCompensation") in {"true", "1"} and element.get("id")
     )
     return scopes
 
 
+def _in_scopes(head: str, scopes: set[str]) -> bool:
+    """Whether `head` is one of `scopes`. Core appends `_<n>` to a compensation
+    helper's name when one of its generated ids is already taken, so a helper
+    also matches with that suffix. Matching the wrong handler is harmless: the
+    part after `::` is the real element id either way."""
+    if head in scopes:
+        return True
+    base, _, suffix = head.rpartition("_")
+    return base.startswith(_COMPENSATION_HELPER_PREFIX) and suffix.isdigit() and base in scopes
+
+
 def _unqualified_identifier(identifier: str, scopes: set[str]) -> str:
     """`<scope>::<element id>` -> `<element id>` when `<scope>` is in `scopes`."""
     head, separator, rest = identifier.partition("::")
-    return rest if separator and head in scopes else identifier
+    return rest if separator and _in_scopes(head, scopes) else identifier
 
 
 def get_instance_detail_for_designer(
@@ -3047,7 +3061,7 @@ def get_instance_detail_for_designer(
 
     Containers: steps inside an embedded / transaction / event /
     multi-instance sub-process are stored as `<container id>::<element id>`,
-    and a compensation handler's as `__m8f_compensation_<handler id>::...`.
+    and a compensation handler's as `__m8f_compensation_<handler id>[_<n>]::...`.
     Both are returned under their element ids when that scope is drawn in the
     served diagram (see `_diagram_task_scopes`).
     """
@@ -3201,7 +3215,7 @@ def get_instance_detail_for_designer(
         tasks = [
             {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], child_scopes)}
             for task in tasks
-            if task["bpmn_identifier"].partition("::")[0] in child_scopes
+            if _in_scopes(task["bpmn_identifier"].partition("::")[0], child_scopes)
         ]
     else:
         # Steps inside an embedded / transaction / event / multi-instance

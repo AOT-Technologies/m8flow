@@ -1819,6 +1819,55 @@ def test_retry_transaction_preserves_checkpoint_after_http_error(client, db_sess
     assert not tasks()
 
 
+def test_instance_detail_maps_a_suffixed_compensation_helper_to_its_handler(client, db_session):
+    """Core suffixes a compensation helper's generated ids (`..._1`) when one
+    already exists in the model; the handler must still map onto the diagram."""
+    from pathlib import Path
+
+    from m8flow_core import api
+    from m8flow_core.models.task import TaskModel
+    from m8flow_core.models.task_definition import TaskDefinitionModel
+    from sqlalchemy import select
+
+    from m8flow_backend import workflow
+
+    editor, token = _login_user(client, db_session, username="editor-suffix", groups=["t1:editor"], tenant_id="t1")
+    headers = {"Authorization": f"Bearer {token}"}
+    fixture = Path(__file__).resolve().parents[3] / "fixtures/transaction_cancel.bpmn"
+    # Takes the helper's `<helper>_start` id, so core must name it `..._1`.
+    xml = fixture.read_text(encoding="utf-8").replace(
+        "</process>", '<textAnnotation id="__m8f_compensation_undo_charge_start"/></process>'
+    )
+    definition = workflow.import_definition(
+        db_session, tenant_id="t1", user_id=editor.id, bpmn_identifier="orders/suffixed", source_bpmn_xml=xml,
+    )
+    db_session.commit()
+    instance = api.execute_command(db_session, api.InitializeProcessInstanceFromDefinitionCommand(
+        tenant_id="t1", bpmn_process_definition_id=definition.id, process_initiator_id=editor.id,
+    ))
+    db_session.commit()
+
+    def pending():
+        db_session.expire_all()
+        return {item.task_title: item.id for item in api.execute_query(db_session, api.GetPendingTasksQuery("t1"))}
+
+    cancel_id = pending()["Cancel order"]
+    assert client.put(f"/v1.0/tasks/{cancel_id}/claim", headers=headers).status_code == 200
+    assert client.post(f"/v1.0/tasks/{cancel_id}/complete", headers=headers, json={}).status_code == 200
+    assert set(pending()) == {"Refund charge"}
+
+    # Core really did suffix the helper (otherwise this test proves nothing).
+    stored = set(db_session.scalars(
+        select(TaskDefinitionModel.bpmn_identifier)
+        .join(TaskModel, TaskModel.task_definition_id == TaskDefinitionModel.id)
+        .where(TaskModel.process_instance_id == instance.id)
+    ))
+    assert "__m8f_compensation_undo_charge_1::undo_charge" in stored
+
+    tasks = client.get(f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers).get_json()["tasks"]
+    assert ("undo_charge", "READY") in {(task["bpmn_identifier"], task["state"]) for task in tasks}
+
+
 def test_lifecycle_other_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
         client, db_session, username="editor-lifecycle-t2", groups=["t2:editor"], tenant_id="t2"
