@@ -30,6 +30,7 @@ from m8flow_core.models.bpmn_process_definition import (
 from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
 from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
+from m8flow_core.models.signals import SignalSubscriptionModel
 from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
 from m8flow_backend.errors import ApiError, map_bpmn_error
@@ -402,7 +403,7 @@ def reconcile_process_model_timer_starts(
     active_definition_id: int | None = None,
     tenant_lock_held: bool = False,
 ) -> None:
-    """Keep core timer-start jobs aligned with the catalog's deployed state.
+    """Keep core timer and signal starts aligned with the catalog's deployed state.
 
     Core owns BPMN parsing, timer evaluation, and scheduler execution. The host
     owns the catalog lifecycle, so it removes jobs for draft/paused models and
@@ -543,6 +544,26 @@ def reconcile_process_model_timer_starts(
             SchedulerJobModel.bpmn_process_definition_id != active_definition_id
         )
     session.execute(jobs_to_remove)
+    _sync_model_signal_starts(
+        session, tenant_id=tenant_id, model_id=process_model_identifier,
+        active_definition_ids={active_definition_id} if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED else set(),
+    )
+
+
+def _sync_model_signal_starts(
+    session: Session, *, tenant_id: str, model_id: str, active_definition_ids: set[int],
+) -> None:
+    # Core imports choose one definition per model. A host release can contain
+    # several BPMN files, and its published lifecycle determines which can start.
+    for subscription in session.scalars(select(SignalSubscriptionModel).where(
+        SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+        SignalSubscriptionModel.process_model_identifier == model_id,
+        SignalSubscriptionModel.kind == "start",
+    )):
+        subscription.active = subscription.definition_id in active_definition_ids
+    session.flush()
+
+
 def _model_definitions(session: Session, *, tenant_id: str, model_id: str):
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 
@@ -614,6 +635,7 @@ def deploy_release(
     for job in jobs:
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=current_ids)
     session.flush()
 
 
@@ -628,9 +650,11 @@ def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
 
 
 def disable_model_timers(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Disable new timer and signal starts; retain running instances and captured deliveries."""
     definitions = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
     for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}):
         session.delete(job)
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set())
     session.flush()
 
 
@@ -3975,7 +3999,7 @@ def run_due(
     worker_id: str = "inline",
     tenant_id: str | None = None,
 ) -> int:
-    """Poll due scheduler jobs, including collaboration message delivery.
+    """Poll due scheduler jobs and durable signal deliveries for an explicit tenant.
 
     The single-process timer-start, intermediate-timer, and
     process-retry job paths handled here call into m8flow_core
@@ -3998,13 +4022,21 @@ def run_due(
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
     try:
-        return api.run_due_scheduler_jobs(
+        processed = api.run_due_scheduler_jobs(
             session,
             now=now,
             limit=limit,
             worker_id=worker_id,
             tenant_id=tenant_id,
         )
+        # Core's timer/message scheduler does not drain the signal registry.
+        # The caller commits workflow advancement and consumption together.
+        if tenant_id is not None and processed < limit:
+            processed += len(api.execute_command(
+                session,
+                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=limit - processed),
+            ))
+        return processed
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
 

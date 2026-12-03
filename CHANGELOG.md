@@ -16,6 +16,8 @@ after you upgrade.
 
 ### Fixed
 
+* The host scheduler now drains durable BPMN signal deliveries, so one throw reaches eligible catches and boundaries across process instances and starts matching Signal Start processes within its tenant. Signal Starts follow the published model lifecycle, including releases with multiple BPMN files. Signal catches after event-based gateways are accepted with the pinned core release.
+
 * External form pages hosted on another site, such as formsflow, can load and submit their task again. The public external form endpoints (`/v{version}/m8flow/external-forms/{reference_id}` and its `/submit`) now answer browser CORS checks from any origin, including Chrome's private network check when the backend is on a local or intranet address, so the form's origin no longer has to be listed in `M8FLOW_BACKEND_CORS_ALLOW_ORIGINS`.
 
 ### Security

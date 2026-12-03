@@ -13,7 +13,6 @@ file contains one of the following constructs, the save fails with the
 |---|---|
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
-| Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
@@ -32,9 +31,31 @@ The engine runs the following elements:
 | Events | Start event, end event, intermediate catch and throw events, boundary events |
 | Event definitions | Timer, signal, escalation, error, link |
 | Tasks | Task, user task, manual task, script task, service task, business rule task, sequential and parallel multi-instance activities |
-| Gateways | Exclusive, parallel, inclusive |
+| Gateways | Exclusive, parallel, inclusive, event-based gateways with signal catches |
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
+
+### Signal publication and broadcast
+
+Signal throws publish one occurrence to every eligible waiting signal catch,
+boundary, event-subprocess start and top-level Signal Start in the same tenant.
+Matching uses the resolved signal name, including case, rather than the XML ID.
+The throwing instance does not need a local catcher. Intermediate and end
+throws are supported, including catches after an event-based gateway.
+
+Local catchers react during the throwing transition. Other instances and
+top-level Signal Starts react when the Celery scheduler next polls; run the
+worker and beat scheduler (`m8flow_backend.scheduler.poll_due_task`). The
+default poll interval is 10 seconds (`M8FLOW_SCHEDULER_POLL_SECONDS`). NATS is
+not required: core persists publications, subscription snapshots and delivery
+receipts in the application database. A failed attempt remains retryable, and
+committed delivery does not consume the same occurrence twice. Later catchers
+do not receive old occurrences.
+
+Publishing or resuming a model enables its current release's Signal Starts.
+Pausing, unpublishing or deleting it disables new Signal Start subscriptions;
+already captured deliveries retain their release. Existing running instances
+keep their own subscriptions. Signals never cross tenants.
 
 ### Signal event subprocesses
 

@@ -1,0 +1,33 @@
+"""Host delivery loop acceptance tests on the pinned, unmodified core wheel."""
+
+import pytest
+
+from integration.signal_broadcast_support import (
+    exercise_broadcast,
+    exercise_multifile_start_release,
+    exercise_start_lifecycle,
+)
+
+
+@pytest.fixture(autouse=True)
+def _signal_environment(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "specs"))
+
+
+@pytest.mark.parametrize("throw_kind", ["throw", "end"])
+@pytest.mark.parametrize("catch_kind", ["catch", "boundary", "gateway"])
+def test_broadcast_three_instances_and_signal_start_exactly_once(throw_kind, catch_kind):
+    exercise_broadcast(throw_kind=throw_kind, catch_kind=catch_kind)
+
+
+def test_celery_poller_drains_durable_broadcast_in_bounded_batches():
+    exercise_broadcast(use_celery=True, limit=1)
+
+
+@pytest.mark.parametrize("status", ["paused", "draft", "deleted"])
+def test_signal_starts_follow_model_lifecycle(status):
+    exercise_start_lifecycle(status)
+
+
+def test_signal_starts_follow_all_published_files_and_captured_release():
+    exercise_multifile_start_release()
