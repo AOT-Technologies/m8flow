@@ -61,7 +61,7 @@ def test_catalog_rejects_other_event_subprocess_triggers(old_core) -> None:
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation, signal, message and non-interrupting timer"):
+    with pytest.raises(ApiError, match="non-interrupting timer event subprocesses are supported"):
         _reject_unsupported_constructs(xml)
 
 
@@ -74,7 +74,7 @@ def test_catalog_rejects_event_subprocess_start_without_one_supported_definition
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation, signal, message and non-interrupting timer"):
+    with pytest.raises(ApiError, match="non-interrupting timer event subprocesses are supported"):
         _reject_unsupported_constructs(xml)
 
 
@@ -90,8 +90,10 @@ def test_catalog_rejects_message_event_subprocess_when_core_cannot_deliver(monke
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="error, escalation, signal, message and non-interrupting timer"):
+    with pytest.raises(ApiError, match="non-interrupting timer event subprocesses are supported") as error:
         _reject_unsupported_constructs(xml)
+    # This core cannot deliver messages, so the error must not offer them.
+    assert "message" not in error.value.message
 
 
 @pytest.mark.parametrize(
@@ -249,7 +251,24 @@ def test_multiple_and_parallel_multiple_reject_the_same_combinations(
         _reject_unsupported_constructs(event_subprocess(f'isInterrupting="false" {parallel}', definitions))
 
 
-def test_core_capability_check_treats_an_uninspectable_core_as_older(monkeypatch) -> None:
+@pytest.mark.parametrize("core_supports", [True, False])
+def test_event_subprocess_error_lists_message_only_when_core_delivers(monkeypatch, core_supports) -> None:
+    from m8flow_backend import catalog
+
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: core_supports)
+    xml = '''<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+      <bpmn:process id="P">
+        <bpmn:subProcess id="EventSub" triggeredByEvent="true">
+          <bpmn:startEvent id="CatchStart" />
+        </bpmn:subProcess>
+      </bpmn:process>
+    </bpmn:definitions>'''
+    with pytest.raises(ApiError) as error:
+        _reject_unsupported_constructs(xml)
+    assert ("signal, message" in error.value.message) is core_supports
+
+
+def test_core_capability_check_treats_a_missing_registry_as_older(monkeypatch) -> None:
     """A failing core import must still give a BPMN validation error, not a server error."""
     import sys
 
@@ -271,3 +290,40 @@ def test_core_capability_check_treats_an_uninspectable_core_as_older(monkeypatch
     with pytest.raises(ApiError) as error:
         _reject_unsupported_constructs(xml)
     assert error.value.error_code == "unsupported_bpmn"
+
+
+def test_core_capability_check_lets_a_broken_core_fail_fast(monkeypatch) -> None:
+    """Only a missing module means an older core; any other import failure is a broken install."""
+    import builtins
+
+    import m8flow_core.services
+
+    from m8flow_backend import catalog
+
+    real_import = builtins.__import__
+
+    def broken_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "m8flow_core.services" and "message_registry" in (fromlist or ()):
+            raise RuntimeError("core failed to initialise")
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.delattr(m8flow_core.services, "message_registry", raising=False)
+    monkeypatch.setattr(builtins, "__import__", broken_import)
+    with pytest.raises(RuntimeError, match="core failed to initialise"):
+        catalog._core_delivers_boundary_and_event_subprocess_messages()
+
+
+def test_core_newer_than_the_pin_delivers_boundary_and_event_subprocess_messages() -> None:
+    """Fails, rather than skips, if a core release after 1.1.0b3 lacks the capability symbol.
+
+    The delivery tests skip on cores without it, so a renamed or missing symbol would otherwise
+    keep these catches rejected while CI stays green.
+    """
+    from importlib.metadata import version
+
+    from packaging.version import Version
+
+    from m8flow_backend import catalog
+
+    if Version(version("m8flow-core")) > Version("1.1.0b3"):
+        assert catalog._core_delivers_boundary_and_event_subprocess_messages()

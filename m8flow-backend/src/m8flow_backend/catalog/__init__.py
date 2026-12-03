@@ -1440,8 +1440,9 @@ def _reject_unsupported_constructs(xml: str) -> Element:
             process_ids = {participant["id"] for participant in participants}
             # Core supports a single message definition on a top-level event
             # of an executable participant, or on the start of a top-level
-            # event subprocess. Track each exact node so the scan still
-            # rejects the same tag in other contexts.
+            # event subprocess. Core routes Message Flows only to these, so
+            # the depth is intentional: catches inside any subprocess are not
+            # collected and the scan below rejects them.
             routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
             for process in root.findall(BPMN + "process"):
                 if process.get("id") not in process_ids:
@@ -1517,8 +1518,9 @@ def _core_delivers_boundary_and_event_subprocess_messages() -> bool:
     """Whether the installed core delivers messages to boundary events and event subprocess starts.
 
     Older cores, up to and including the pinned 1.1.0b3, parse these catches but never route a
-    message to them. A core that cannot be inspected counts as an older one, so validation still
-    answers with a BPMN error instead of failing.
+    message to them. A core without the ``message_registry`` module counts as an older one, so
+    validation still answers with a BPMN error. Any other import failure is a broken install and
+    propagates.
     ponytail: drop once the pin is the first core release with ``event_subprocess_subscription_id``.
     """
     try:

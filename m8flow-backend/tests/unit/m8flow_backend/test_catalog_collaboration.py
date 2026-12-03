@@ -175,12 +175,17 @@ def test_versioned_collaboration_defers_participant_selection_until_start(collab
     ],
     ids=["nested", "multiple-definitions", "nested-event-subprocess"],
 )
-def test_message_filter_rejects_unsupported_message_contexts(collaboration_xml, event):
+@pytest.mark.parametrize("core_supports", [True, False], ids=["core-delivers", "core-1.1.0b3"])
+def test_message_filter_rejects_unsupported_message_contexts(collaboration_xml, event, core_supports, monkeypatch):
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: core_supports)
     start = '<bpmn:startEvent id="OrderStart"/>'
     xml = collaboration_xml.replace(start, f"{start}{event}")
     with pytest.raises(ApiError) as error:
         _reject_unsupported_constructs(xml)
     assert error.value.error_code == "unsupported_bpmn"
+    if core_supports:
+        # Only top-level catches are Message Flow targets; the scan rejects the nested one.
+        assert error.value.message == "Unsupported BPMN construct: messageEventDefinition"
 
 
 @pytest.mark.parametrize("interrupting", ["true", "false"])
