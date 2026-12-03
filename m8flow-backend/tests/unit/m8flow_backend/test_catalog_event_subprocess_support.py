@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import importlib
+import sys
+import types
+
 import pytest
 
 from m8flow_backend import catalog
@@ -114,8 +118,13 @@ def test_catalog_accepts_new_event_subprocess_starts_on_a_core_that_runs_them(
         SIGNAL + "<bpmn:errorEventDefinition />",
         '<bpmn:signalEventDefinition />' + TIMER,
         "<bpmn:conditionalEventDefinition><bpmn:condition> </bpmn:condition></bpmn:conditionalEventDefinition>",
+        "<bpmn:conditionalEventDefinition><bpmn:documentation>fires when the order is cancelled"
+        "</bpmn:documentation><bpmn:condition /></bpmn:conditionalEventDefinition>",
     ],
-    ids=["two-timers", "two-conditions", "with-message", "with-error", "signal-without-ref", "empty-condition"],
+    ids=[
+        "two-timers", "two-conditions", "with-message", "with-error", "signal-without-ref",
+        "empty-condition", "documentation-only-condition",
+    ],
 )
 def test_catalog_rejects_unsupported_event_subprocess_start_combinations(new_core, definitions: str) -> None:
     with pytest.raises(ApiError, match="Multiple / Parallel Multiple of signals"):
@@ -143,9 +152,82 @@ def test_catalog_still_accepts_non_interrupting_timer_on_an_older_core(old_core)
     _reject_unsupported_constructs(event_subprocess('isInterrupting="false"', TIMER))
 
 
-def test_core_without_the_runtime_counts_as_an_older_core(monkeypatch) -> None:
-    def missing(name):
-        raise ModuleNotFoundError(name)
+RUNTIME = "m8flow_core.services.event_subprocess_runtime"
 
-    monkeypatch.setattr(catalog.importlib.util, "find_spec", missing)
+
+def _install_runtime(monkeypatch, module) -> None:
+    """Make importing the core runtime module return ``module`` (None: ImportError)."""
+    monkeypatch.setitem(sys.modules, RUNTIME, module)
+
+
+def test_core_without_the_runtime_counts_as_an_older_core(monkeypatch) -> None:
+    _install_runtime(monkeypatch, None)  # the import raises ImportError
     assert catalog._core_runs_event_subprocess_start_variants() is False
+    with pytest.raises(ApiError, match="non-interrupting timer"):
+        _reject_unsupported_constructs(event_subprocess('isInterrupting="true"', TIMER))
+
+
+def test_core_with_the_module_but_not_its_runtime_counts_as_an_older_core(monkeypatch) -> None:
+    _install_runtime(monkeypatch, types.ModuleType(RUNTIME))  # no advance_event_subprocesses
+    assert catalog._core_runs_event_subprocess_start_variants() is False
+    with pytest.raises(ApiError, match="non-interrupting timer"):
+        _reject_unsupported_constructs(event_subprocess("", CONDITION))
+
+
+def test_core_with_the_runtime_entry_point_runs_the_new_starts(monkeypatch) -> None:
+    runtime = types.ModuleType(RUNTIME)
+    runtime.advance_event_subprocesses = lambda workflow: False
+    _install_runtime(monkeypatch, runtime)
+    assert catalog._core_runs_event_subprocess_start_variants() is True
+    _reject_unsupported_constructs(event_subprocess("", CONDITION))
+
+
+def test_capability_matches_the_installed_core() -> None:
+    """Core is imported in-process, so the check reads the core that runs the model."""
+    try:
+        runtime = importlib.import_module(RUNTIME)
+    except ImportError:
+        expected = False
+    else:
+        expected = callable(getattr(runtime, "advance_event_subprocesses", None))
+    assert catalog._core_runs_event_subprocess_start_variants() is expected
+
+
+# Multiple (any trigger) and Parallel Multiple (all triggers) are both supported;
+# parallelMultiple only picks which. The same combination rules apply to both forms.
+PARALLEL_FORMS = pytest.mark.parametrize(
+    "parallel",
+    ["", 'parallelMultiple="false"', 'parallelMultiple="true"'],
+    ids=["multiple-default", "multiple-explicit", "parallel-multiple"],
+)
+
+
+@PARALLEL_FORMS
+@pytest.mark.parametrize(
+    "definitions",
+    [SIGNAL + TIMER, SIGNAL + CONDITION, TIMER + CONDITION, SIGNAL + TIMER + CONDITION],
+    ids=["signal-timer", "signal-condition", "timer-condition", "signal-timer-condition"],
+)
+def test_multiple_and_parallel_multiple_accept_the_same_combinations(
+    new_core, parallel: str, definitions: str
+) -> None:
+    _reject_unsupported_constructs(event_subprocess(f'isInterrupting="true" {parallel}', definitions))
+
+
+@PARALLEL_FORMS
+@pytest.mark.parametrize(
+    "definitions",
+    [
+        TIMER + TIMER,
+        CONDITION + CONDITION,
+        SIGNAL + "<bpmn:messageEventDefinition />",
+        SIGNAL + "<bpmn:escalationEventDefinition />",
+        '<bpmn:signalEventDefinition />' + CONDITION,
+    ],
+    ids=["two-timers", "two-conditions", "with-message", "with-escalation", "signal-without-ref"],
+)
+def test_multiple_and_parallel_multiple_reject_the_same_combinations(
+    new_core, parallel: str, definitions: str
+) -> None:
+    with pytest.raises(ApiError, match="Multiple / Parallel Multiple of signals"):
+        _reject_unsupported_constructs(event_subprocess(f'isInterrupting="false" {parallel}', definitions))

@@ -117,8 +117,12 @@ def test_editor_suspends_resumes_and_terminates_an_instance():
     with tenant_session(tenant_id) as session:
         workflow.resume_instance(session, **ids)
     # Older cores report a resumed instance as `running` until the engine next
-    # advances it; newer ones report what it waits on again, the human task.
-    assert _status(tenant_id, instance_id) in {"running", "user_input_required"}
+    # advances it; cores with the event subprocess runtime report what it waits on
+    # again, the human task. ponytail: one value once the pin includes that runtime.
+    from m8flow_backend.catalog import _core_runs_event_subprocess_start_variants
+
+    expected = "user_input_required" if _core_runs_event_subprocess_start_variants() else "running"
+    assert _status(tenant_id, instance_id) == expected
     assert _pending_work_item_id(tenant_id, editor_id) == work_item_id
 
     with tenant_session(tenant_id) as session:

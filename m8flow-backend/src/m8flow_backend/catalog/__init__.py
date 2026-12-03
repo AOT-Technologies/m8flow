@@ -1599,13 +1599,18 @@ def _core_runs_event_subprocess_start_variants() -> bool:
     Parallel Multiple event subprocess starts.
 
     Older cores parse them but never fire them (or ignore isInterrupting on a timer).
-    A core that cannot be inspected counts as an older one.
+    Core runs in this process, so the installed package is the runtime that executes
+    the model: the check imports its runtime module and needs the entry point every
+    workflow run calls. A core that cannot be imported or lacks it counts as an older
+    one (ModuleNotFoundError is an ImportError).
     ponytail: drop once the pin includes event_subprocess_runtime.
     """
     try:
-        return importlib.util.find_spec("m8flow_core.services.event_subprocess_runtime") is not None
+        # Loaded by name: the pinned core has no such module to import statically.
+        runtime = importlib.import_module("m8flow_core.services.event_subprocess_runtime")
     except ImportError:
         return False
+    return callable(getattr(runtime, "advance_event_subprocesses", None))
 
 
 def _event_subprocess_support_message() -> str:
@@ -1645,7 +1650,9 @@ def _event_subprocess_start_supported(start) -> bool:
             if _xml_local_name(definition.tag) == "signalEventDefinition"
         )
         and all(
-            bool("".join(definition.itertext()).strip())
+            # The <condition> text itself: documentation or extension text must not
+            # stand in for an empty condition, which Spiff parses as None.
+            bool((definition.findtext(BPMN + "condition") or "").strip())
             for definition in definitions
             if _xml_local_name(definition.tag) == "conditionalEventDefinition"
         )
