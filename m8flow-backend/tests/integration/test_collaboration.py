@@ -136,3 +136,10 @@ def test_collaboration_delivery_stays_in_the_sender_tenant(message_start):
     after_a = statuses(tenant_a[0])
     deliver(*tenant_b)
     assert statuses(tenant_a[0]) == after_a
+
+
+@pytest.mark.parametrize("start_route", ["designer", "thin"])
+def test_published_demo_starts_through_routes_under_postgres_rls(start_route):
+    from .collaboration_demo import assert_published_demo_starts
+
+    assert_published_demo_starts(start_route)
