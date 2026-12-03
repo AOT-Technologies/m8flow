@@ -16,6 +16,11 @@ after you upgrade.
 
 ### Fixed
 
+* Signal intermediate catches after exclusive event-based gateways can be saved
+  and published. With the corresponding core race fixes, signal/timer and modeled
+  collaboration-message races execute only the winning branch. Shipping this
+  change requires updating the core pin to a release containing those fixes.
+
 * External form pages hosted on another site, such as formsflow, can load and submit their task again. The public external form endpoints (`/v{version}/m8flow/external-forms/{reference_id}` and its `/submit`) now answer browser CORS checks from any origin, including Chrome's private network check when the backend is on a local or intranet address, so the form's origin no longer has to be listed in `M8FLOW_BACKEND_CORS_ALLOW_ORIGINS`.
 
 ### Security

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  targetNamespace="urn:m8flow:signal-timer-gateway">
+  <signal id="notice" name="Notice" />
+  <process id="signal_timer_gateway" isExecutable="true">
+    <startEvent id="start" />
+    <sequenceFlow id="start_wait" sourceRef="start" targetRef="split" />
+    <parallelGateway id="split" />
+    <sequenceFlow id="split_wait" sourceRef="split" targetRef="wait" />
+    <sequenceFlow id="split_emit" sourceRef="split" targetRef="emit" />
+    <userTask id="emit" />
+    <sequenceFlow id="emit_throw" sourceRef="emit" targetRef="throw_notice" />
+    <intermediateThrowEvent id="throw_notice">
+      <signalEventDefinition signalRef="notice" />
+    </intermediateThrowEvent>
+    <sequenceFlow id="throw_done" sourceRef="throw_notice" targetRef="emit_end" />
+    <endEvent id="emit_end" />
+    <eventBasedGateway id="wait" eventGatewayType="Exclusive" />
+    <sequenceFlow id="wait_signal" sourceRef="wait" targetRef="signal_catch" />
+    <intermediateCatchEvent id="signal_catch">
+      <signalEventDefinition signalRef="notice" />
+    </intermediateCatchEvent>
+    <sequenceFlow id="signal_outcome" sourceRef="signal_catch" targetRef="signal_won" />
+    <userTask id="signal_won" name="Signal outcome" />
+    <sequenceFlow id="signal_end" sourceRef="signal_won" targetRef="end_signal" />
+    <endEvent id="end_signal" />
+    <sequenceFlow id="wait_timer" sourceRef="wait" targetRef="timer_catch" />
+    <intermediateCatchEvent id="timer_catch">
+      <timerEventDefinition>
+        <timeDate>'2099-01-01T00:00:00+00:00'</timeDate>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <sequenceFlow id="timer_outcome" sourceRef="timer_catch" targetRef="timer_won" />
+    <userTask id="timer_won" name="Timer outcome" />
+    <sequenceFlow id="timer_end" sourceRef="timer_won" targetRef="end_timer" />
+    <endEvent id="end_timer" />
+  </process>
+</definitions>
