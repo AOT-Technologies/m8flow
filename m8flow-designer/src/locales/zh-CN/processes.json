@@ -22,7 +22,6 @@
     "modelCount_one": "{{count}} 个模型",
     "modelCount_other": "{{count}} 个模型",
     "loadingModels": "正在加载流程模型…",
-    "rowsPerPage": "每页行数：{{size}}",
     "statusUpdateFailed": "无法更新状态",
     "columns": {
       "tenant": "租户",

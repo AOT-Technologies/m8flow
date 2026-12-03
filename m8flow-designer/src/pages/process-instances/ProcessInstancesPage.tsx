@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import {
   fetchProcessInstanceOwners,
@@ -10,13 +10,12 @@ import {
   type ProcessInstanceSort,
 } from '@/lib/processInstancesApi';
 import i18n from '@/i18n';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
-import { ProcessInstancesList } from './components/ProcessInstancesList';
+import { PROCESS_INSTANCE_PAGE_SIZES, ProcessInstancesList } from './components/ProcessInstancesList';
 
 const PER_PAGE_DEFAULT = 25;
-/** Same debounce rationale as TemplatesPage's own search box — this list
- * is server-paginated/-searched, so debouncing avoids a request per
- * keystroke. */
+/** The search box writes the URL per keystroke; debouncing the fetch avoids a request per key. */
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
@@ -25,12 +24,9 @@ const SEARCH_DEBOUNCE_MS = 300;
  * Processes/Templates: super-admin must pick a concrete tenant, no merged
  * all-tenant catalog view.
  *
- * `?search=` seeds the initial search box (navigation implementation, read once on
- * mount, not kept in sync afterward — same one-way "deep link in, free
- * text out" convention `ProcessesPage`'s own `?group=` uses). Lets
- * `ProcessModelOverview`'s "View all N" link land here pre-filtered to
- * that process model's display name, without this page needing to know
- * anything about process models specifically.
+ * Every list control lives in the URL (`useListParams`), so refresh, shared links and
+ * returning from an instance keep the view. `?search=` also lets
+ * `ProcessModelOverview`'s "View all N" link land here pre-filtered.
  */
 export default function ProcessInstancesPage() {
   const { scopedTenantId, isSuperAdmin } = useActiveTenant();
@@ -41,34 +37,23 @@ export default function ProcessInstancesPage() {
   // cross-tenant list instead of a "choose a tenant" gate.
   const allTenants = isSuperAdmin && !scopedTenantId;
   const navigate = useNavigate();
-  // status / completed live in the URL so Home stat cards can deep-link a filtered list.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const status = searchParams.get('status') ?? '';
-  const completedToday = searchParams.get('completed') === 'today';
-  const setFilterParams = (updates: Record<string, string>) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        for (const [key, value] of Object.entries(updates)) {
-          if (value) next.set(key, value);
-          else next.delete(key);
-        }
-        return next;
-      },
-      { replace: true },
-    );
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/process-instances'] });
+  const status = params.get('status') ?? '';
+  const completedToday = params.get('completed') === 'today';
+  const search = params.get('search') ?? '';
+  const startedBy = params.get('startedBy') ?? '';
+  const scopeParam = params.get('scope');
+  const scope: ProcessInstanceScope | '' =
+    scopeParam === 'mine' || scopeParam === 'started' || scopeParam === 'assigned' ? scopeParam : '';
+  const sortParam = params.get('sort');
+  const sort: ProcessInstanceSort =
+    sortParam === 'oldest' || sortParam === 'recent_start' || sortParam === 'status' ? sortParam : 'newest';
+  const perPageParam = Number(params.get('perPage'));
+  const perPage = PROCESS_INSTANCE_PAGE_SIZES.includes(perPageParam) ? perPageParam : PER_PAGE_DEFAULT;
+  const page = Math.max(1, Number(params.get('page')) || 1);
   // "Completed today" only narrows completed instances; any other status would always be empty.
   const onStatusChange = (value: string) =>
-    setFilterParams(value === 'complete' ? { status: value } : { status: value, completed: '' });
-
-  const initialSearch = searchParams.get('search') ?? '';
-  const [searchInput, setSearchInput] = useState(initialSearch);
-  const [search, setSearch] = useState(initialSearch);
-  const [startedBy, setStartedBy] = useState('');
-  const [scope, setScope] = useState<ProcessInstanceScope | ''>('');
-  const [sort, setSort] = useState<ProcessInstanceSort>('newest');
-  const [perPage, setPerPage] = useState(PER_PAGE_DEFAULT);
-  const [page, setPage] = useState(1);
+    update(value === 'complete' ? { status: value } : { status: value, completed: null });
 
   const [instances, setInstances] = useState<ProcessInstanceListItem[]>([]);
   const [pagination, setPagination] = useState<ProcessInstancePagination | null>(null);
@@ -76,27 +61,16 @@ export default function ProcessInstancesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Only a search edit waits for the debounce; paging and filters fetch straight away.
+  const lastSearch = useRef(search);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearch(searchInput);
-      setPage(1);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  // Any filter/sort/page-size change resets to page 1 — a stale high page
-  // number would otherwise show an empty result set until the user paged back.
-  useEffect(() => {
-    setPage(1);
-  }, [status, completedToday, startedBy, scope, sort, perPage]);
-
-  useEffect(() => {
-
     let cancelled = false;
     setLoading(true);
     setError(null);
+    const delay = search === lastSearch.current ? 0 : SEARCH_DEBOUNCE_MS;
+    lastSearch.current = search;
 
-    fetchProcessInstances({
+    const timer = setTimeout(() => fetchProcessInstances({
       status: status || undefined,
       completed: completedToday ? 'today' : undefined,
       search: search || undefined,
@@ -124,10 +98,11 @@ export default function ProcessInstancesPage() {
         if (!cancelled) {
           setLoading(false);
         }
-      });
+      }), delay);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [scopedTenantId, search, status, completedToday, startedBy, scope, sort, page, perPage]);
 
@@ -148,31 +123,34 @@ export default function ProcessInstancesPage() {
     };
   }, [scopedTenantId]);
 
+  useRestoreScroll(!loading);
+
   return (
     <main className="min-w-0 flex-1 px-11 py-10">
       <ProcessInstancesList
         instances={instances}
         loading={loading}
         error={error}
-        search={searchInput}
-        onSearchChange={setSearchInput}
+        search={search}
+        onSearchChange={(value) => update({ search: value })}
         status={status}
         onStatusChange={onStatusChange}
         completedToday={completedToday}
-        onClearCompletedToday={() => setFilterParams({ completed: '' })}
+        onClearCompletedToday={() => update({ completed: null })}
         owners={owners}
         startedBy={startedBy}
-        onStartedByChange={setStartedBy}
+        onStartedByChange={(value) => update({ startedBy: value })}
         scope={scope}
-        onScopeChange={setScope}
+        onScopeChange={(value) => update({ scope: value })}
         canReadAllInstances={canReadAllProcessInstances}
         sort={sort}
-        onSortChange={setSort}
+        onSortChange={(value) => update({ sort: value === 'newest' ? null : value })}
         page={page}
         perPage={perPage}
-        onPerPageChange={setPerPage}
+        onPerPageChange={(value) => update({ perPage: value === PER_PAGE_DEFAULT ? null : String(value) })}
         totalCount={pagination?.total ?? instances.length}
         onPageChange={setPage}
+        onClear={isFiltered ? clear : undefined}
         showTenant={allTenants}
         onOpenInstance={(instance) => navigate(`/process-instances/${instance.id}`)}
       />

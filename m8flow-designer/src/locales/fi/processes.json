@@ -22,7 +22,6 @@
     "modelCount_one": "{{count}} malli",
     "modelCount_other": "{{count}} mallia",
     "loadingModels": "Ladataan prosessimalleja…",
-    "rowsPerPage": "Rivejä sivulla: {{size}}",
     "statusUpdateFailed": "Tilan päivittäminen epäonnistui",
     "columns": {
       "tenant": "Vuokraaja",

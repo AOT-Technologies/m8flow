@@ -58,6 +58,24 @@ function mockTemplate(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('TemplatesPage', () => {
+  it('uses default visibility and order for unsupported URL values', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [mockTemplate()], pagination: { count: 1, total: 1, pages: 1 } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+      '/templates?visibility=invalid&order=invalid',
+    );
+
+    expect(await screen.findByText('Invoice Approval')).toBeInTheDocument();
+    const params = new URL(String(fetchMock.mock.calls[0][0]), window.location.origin).searchParams;
+    expect(params.has('visibility')).toBe(false);
+    expect(params.get('order')).toBe('desc');
+    expect(screen.getByRole('button', { name: /^Visibility:/ })).toHaveTextContent('All');
+  });
+
   it('hides template write actions for viewers', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,

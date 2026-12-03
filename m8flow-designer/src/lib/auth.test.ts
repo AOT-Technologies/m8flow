@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  finalizeTenantLogin,
   getActiveTenantDisplayLabel,
   getOrganizationMemberships,
   getSelectedTenantId,
   login,
   loginAsPlatformAdmin,
+  logout,
   shouldShowTenantSelectionGate,
+  tenantFinalizationRedirectUrl,
 } from './auth';
 
 function encodeJwt(payload: Record<string, unknown>): string {
@@ -36,6 +39,7 @@ const futureExp = Math.floor(Date.now() / 1000) + 3600;
 
 describe('auth tenant gate', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     clearAuthCookies();
     vi.unstubAllGlobals();
     try {
@@ -152,6 +156,89 @@ describe('auth tenant gate', () => {
     expect(loc.href).toContain('tenant_finalization=1');
     expect(loc.href).toContain(`redirect_url=${encodeURIComponent('http://localhost:6853/')}`);
     expect(document.cookie).not.toContain('m8flow_selected_tenant=');
+  });
+
+  it('returns to the same page without its list query after a tenant switch', () => {
+    vi.stubGlobal('location', {
+      href: 'http://localhost:6853/process-instances?status=error&page=3',
+      origin: 'http://localhost:6853',
+      pathname: '/process-instances',
+      search: '?status=error&page=3',
+    });
+
+    expect(tenantFinalizationRedirectUrl()).toBe('http://localhost:6853/process-instances');
+  });
+
+  it('clears remembered lists before finalizing another organization for a shared-realm editor', () => {
+    setCookie('authentication_identifier', 'm8flow');
+    setCookie('m8flow_selected_tenant', 'tenant-acme');
+    setCookie('access_token', encodeJwt({
+      exp: futureExp,
+      preferred_username: 'editor',
+      organization: { acme: { id: 'tenant-acme' }, other: { id: 'tenant-other' } },
+    }));
+    sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=private&page=3');
+    sessionStorage.setItem('m8flow_list_state:y:/processes?search=private&page=3', '800');
+    const loc = {
+      href: 'http://localhost:6853/processes?search=private&page=3',
+      origin: 'http://localhost:6853',
+      pathname: '/processes',
+      search: '?search=private&page=3',
+    };
+    vi.stubGlobal('location', loc);
+
+    finalizeTenantLogin({ alias: 'other', id: 'tenant-other', name: 'Other' });
+
+    const params = new URL(loc.href).searchParams;
+    expect(params.get('tenant')).toBe('other');
+    expect(params.get('tenant_finalization')).toBe('1');
+    expect(params.get('redirect_url')).toBe('http://localhost:6853/processes');
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
+    expect(getSelectedTenantId()).toBe('tenant-acme');
+  });
+
+  it('preserves task navigation when finalizing another organization from an instance detail', () => {
+    vi.stubGlobal('location', {
+      href: 'http://localhost:6853/process-instances/42?to_task_guid=task',
+      origin: 'http://localhost:6853',
+      pathname: '/process-instances/42',
+      search: '?to_task_guid=task',
+    });
+
+    finalizeTenantLogin({ alias: 'other', id: 'tenant-other', name: 'Other' });
+
+    const params = new URL(window.location.href).searchParams;
+    expect(params.get('redirect_url')).toBe('http://localhost:6853/process-instances/42?to_task_guid=task');
+    expect(params.get('tenant')).toBe('other');
+  });
+
+  it('clears remembered lists on logout so the next sign-in in this tab starts fresh', () => {
+    sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=private');
+    sessionStorage.setItem('m8flow_list_state:y:/processes?search=private', '800');
+    vi.stubGlobal('location', { href: 'http://localhost:6853/processes', origin: 'http://localhost:6853' });
+
+    logout();
+
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
+  });
+
+  it.each(['logout', 'finalize'] as const)('continues %s when access to sessionStorage throws', (flow) => {
+    const loc = {
+      href: 'http://localhost:6853/processes?search=private',
+      origin: 'http://localhost:6853',
+      pathname: '/processes',
+      search: '?search=private',
+    };
+    vi.stubGlobal('location', loc);
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+
+    expect(() => {
+      if (flow === 'logout') logout();
+      else finalizeTenantLogin({ alias: 'other', id: 'tenant-other', name: 'Other' });
+    }).not.toThrow();
+    expect(loc.href).toContain(flow === 'logout' ? '/v1.0/logout?' : 'tenant_finalization=1');
   });
 
   it('sends platform-admin login to the tenant registry', () => {
