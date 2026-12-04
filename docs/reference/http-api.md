@@ -196,3 +196,43 @@ Missing or invalid request fields return 400. A 404 means no eligible catch
 matches, and the sender can retry with the same delivery ID. Multiple matches
 or changing the inputs of a committed delivery ID return 409. Identical
 retries return the original receipt.
+
+
+## Process model facts
+
+Facts feed [conditional start events](bpmn-support.md#conditional-start-events).
+Replace `/` in the model path with `:`.
+
+POST /v1.0/m8flow/process-models/{model}/facts writes facts. It needs the same
+permission as starting an instance.
+
+```json
+{"facts": {"stock_level": 40}, "key": "A1", "deliveryId": "erp-7781"}
+```
+
+Send `key` only when the model's start events declare one. Facts in one
+request are evaluated together, and unchanged values do nothing. Repeating a
+`deliveryId` returns the first result. The response lists the changed names
+and, for each affected start event, its `action`: `queued`, `held`, `none`,
+`rearmed`, `waiting_for_facts`, `skipped_active`, `refused_loop`, or `error`.
+Queued starts run on the next scheduler poll.
+
+Read endpoints, with the model's read permission:
+
+- GET .../facts, optionally `?key=`, returns the latest values.
+- GET .../facts/log returns writes newest first, with `limit` and `offset`.
+- GET .../conditional-starts returns the published start events and, per key,
+  the last result, last instance and last error.
+
+A fact source reads one fact through a connector on a schedule. Managing
+sources needs permission to change the model.
+
+- PUT .../fact-sources/{fact name} with `connector` (`<connector>/<command>`),
+  optional `parameters`, `valuePath`, `intervalSeconds` (at least 60), and for
+  one value per key both `itemsPath` and `keyPath`. Paths are dotted, such as
+  `data.items`.
+- GET .../fact-sources lists sources with their last run and error.
+- DELETE .../fact-sources/{fact name} stops and removes a source.
+
+A failing source waits twice as long before each retry, up to an hour.
+
