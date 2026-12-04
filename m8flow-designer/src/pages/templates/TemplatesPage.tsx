@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import {
@@ -12,6 +12,7 @@ import {
 } from '@/lib/templatesApi';
 import i18n from '@/i18n';
 import { downloadBlob } from '@/lib/download';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { getCurrentUser } from '@/lib/auth';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
 import { CreateProcessModelFromTemplateDialog } from './components/CreateProcessModelFromTemplateDialog';
@@ -31,8 +32,7 @@ const PER_PAGE = 12;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Templates gallery — wired to GET /v1.0/m8flow/templates (Template
- * modeler map, ticket 02 — .scratch/template-modeler/). Same tenant-gating
+ * Templates gallery — wired to GET /m8flow/templates. Same tenant-gating
  * posture as ProcessesPage: super-admin must pick a concrete tenant, no
  * merged all-tenant catalog view, even though the backend itself would
  * technically allow one for an unscoped super-admin request — kept
@@ -40,7 +40,7 @@ const SEARCH_DEBOUNCE_MS = 300;
  * rather than relying on that backend leniency.
  */
 export default function TemplatesPage() {
-  const { scopedTenantId, isSuperAdmin, needsTenantForWrite } = useActiveTenant();
+  const { activeTenantId, scopedTenantId, isSuperAdmin, needsTenantForWrite } = useActiveTenant();
   const {
     canAccessTenantManagement,
     canImportTemplates,
@@ -58,14 +58,19 @@ export default function TemplatesPage() {
     isSuperAdmin,
     canManageTenant: Boolean(canAccessTenantManagement) && !isSuperAdmin,
     currentUsername: getCurrentUser()?.username ?? null,
+    activeTenantId,
   };
 
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
-  const [visibility, setVisibility] = useState<VisibilityFilter>('ALL');
-  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
-  const [page, setPage] = useState(1);
-  const [galleryMode, setGalleryMode] = useState<TemplateGalleryMode>('active');
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/templates'] });
+  const search = params.get('search') ?? '';
+  const visibilityParam = params.get('visibility');
+  const visibility: VisibilityFilter =
+    visibilityParam === 'PRIVATE' || visibilityParam === 'TENANT' || visibilityParam === 'PUBLIC'
+      ? visibilityParam
+      : 'ALL';
+  const order = params.get('order') === 'asc' ? 'asc' : 'desc';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const galleryMode: TemplateGalleryMode = params.get('view') === 'deleted' ? 'deleted' : 'active';
 
   const [templates, setTemplates] = useState<Template[]>([]);
   const [pagination, setPagination] = useState<TemplatePagination | null>(null);
@@ -75,7 +80,7 @@ export default function TemplatesPage() {
   // dependency, not a direct re-call, since the main fetch effect below
   // already owns loading/error state for the current filter combination.
   const [reloadKey, setReloadKey] = useState(0);
-  // Ticket 04 (create/import/export/delete): errors from these actions are
+  // Errors from create/import/export/delete actions are
   // reported separately from the list's own load `error` above, so a
   // failed delete doesn't get mistaken for "the list failed to load."
   const [actionError, setActionError] = useState<string | null>(null);
@@ -85,26 +90,16 @@ export default function TemplatesPage() {
   const [restoreTarget, setRestoreTarget] = useState<Template | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
-  // Debounce the raw input into the value that actually drives the fetch,
-  // and reset to page 1 whenever the effective search term changes.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearch(searchInput);
-      setPage(1);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [visibility, order, galleryMode]);
-
+  // Only a search edit waits for the debounce; paging and filters fetch straight away.
+  const lastSearch = useRef(search);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    const delay = search === lastSearch.current ? 0 : SEARCH_DEBOUNCE_MS;
+    lastSearch.current = search;
 
-    fetchTemplates({
+    const timer = setTimeout(() => fetchTemplates({
       search: search || undefined,
       visibility: visibility === 'ALL' ? undefined : visibility,
       sortBy: 'created',
@@ -133,12 +128,15 @@ export default function TemplatesPage() {
         if (!cancelled) {
           setLoading(false);
         }
-      });
+      }), delay);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [scopedTenantId, search, visibility, order, page, reloadKey, galleryMode]);
+
+  useRestoreScroll(!loading);
 
   const handleExport = useCallback(async (template: Template) => {
     setActionError(null);
@@ -201,16 +199,17 @@ export default function TemplatesPage() {
         templates={templates}
         loading={loading}
         error={error}
-        search={searchInput}
-        onSearchChange={setSearchInput}
+        search={search}
+        onSearchChange={(value) => update({ search: value })}
         visibility={visibility}
-        onVisibilityChange={setVisibility}
+        onVisibilityChange={(value) => update({ visibility: value === 'ALL' ? null : value })}
         order={order}
-        onToggleOrder={() => setOrder((o) => (o === 'desc' ? 'asc' : 'desc'))}
+        onToggleOrder={() => update({ order: order === 'desc' ? 'asc' : null })}
         page={page}
         pageSize={PER_PAGE}
         totalCount={pagination?.total ?? templates.length}
         onPageChange={setPage}
+        onClear={isFiltered ? clear : undefined}
         onOpenTemplate={(template) => navigate(`/templates/${template.id}`)}
         onUseTemplate={setUseTemplateTarget}
         onExportTemplate={handleExport}
@@ -218,7 +217,7 @@ export default function TemplatesPage() {
         onRestoreTemplate={handleRestore}
         onImportClick={actor.canImportTemplates ? () => setImportOpen(true) : undefined}
         galleryMode={galleryMode}
-        onGalleryModeChange={setGalleryMode}
+        onGalleryModeChange={(mode) => update({ view: mode === 'deleted' ? mode : null })}
         actor={actor}
         isSuperAdmin={isSuperAdmin}
         canUseTemplate={canCreateProcessModelsFromTemplates && !needsTenantForWrite}

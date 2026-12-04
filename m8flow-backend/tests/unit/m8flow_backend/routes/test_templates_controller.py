@@ -3,7 +3,9 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 import pytest
@@ -47,7 +49,9 @@ def _headers(token: str, **extra) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}", **extra}
 
 
-def _create_template(client, token, *, name: str, published: bool = False, bpmn: bytes = MINIMAL_BPMN):
+def _create_template(
+    client, token, *, name: str, published: bool = False, bpmn: bytes = MINIMAL_BPMN, visibility: str = "TENANT"
+):
     key = name.lower().replace(" ", "-")
     response = client.post(
         "/v1.0/m8flow/templates",
@@ -57,7 +61,7 @@ def _create_template(client, token, *, name: str, published: bool = False, bpmn:
             **{
                 "X-Template-Key": key,
                 "X-Template-Name": name,
-                "X-Template-Visibility": "TENANT",
+                "X-Template-Visibility": visibility,
                 "X-Template-Is-Published": "true" if published else "false",
             },
         ),
@@ -237,7 +241,7 @@ def test_list_create_publish_file_fork_restore_and_provenance(client, db_session
 
     listed = client.get("/v1.0/m8flow/templates?latest_only=true&search=Invoice", headers=admin_headers)
     assert listed.status_code == 200
-    # Contract (api.yml TemplateListResponse): an object with results + pagination, not a bare array.
+    # Contract (TemplateListResponse): an object with results + pagination, not a bare array.
     assert listed.get_json()["pagination"] == {"count": 1, "total": 1, "pages": 1}
     results = listed.get_json()["results"]
     assert [row["id"] for row in results] == [template_id]
@@ -313,6 +317,66 @@ def test_list_create_publish_file_fork_restore_and_provenance(client, db_session
     assert editor.username == "editor"
 
 
+def test_deleted_public_templates_are_visible_only_in_their_tenant_or_to_super_admin(
+    client, db_session, app, tmp_path
+):
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    _admin, admin_token = _login_user(
+        client, db_session, username="template-admin", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    template_ids = []
+    for name in ("Deleted Public", "Live Public"):
+        created = _create_template(client, admin_token, name=name)
+        assert created.status_code == 201, created.text
+        template_id = created.json["id"]
+        public = client.put(
+            f"/v1.0/m8flow/templates/{template_id}",
+            json={"visibility": "PUBLIC", "is_published": True},
+            headers=_headers(admin_token),
+        )
+        assert public.status_code == 200, public.text
+        template_ids.append(template_id)
+    deleted_id, live_id = template_ids
+    deleted = client.delete(f"/v1.0/m8flow/templates/{deleted_id}", headers=_headers(admin_token))
+    assert deleted.status_code == 200, deleted.text
+
+    for tenant_id in ("t2", "t1"):
+        _editor, token = _login_user(
+            client, db_session, username=f"template-editor-{tenant_id}",
+            groups=[f"{tenant_id}:editor"], tenant_id=tenant_id,
+        )
+        headers = _headers(token)
+        for uri in ("/v1.0/onboarding", "/v1.0/tasks"):
+            assert client.get(uri, headers=headers).status_code == 200
+        expected_deleted = {deleted_id} if tenant_id == "t1" else set()
+        for query, expected in (
+            ("include_deleted=true", expected_deleted | {live_id}),
+            ("deleted_only=true", expected_deleted),
+            ("", {live_id}),
+        ):
+            listed = client.get(f"/v1.0/m8flow/templates?{query}", headers=headers)
+            assert listed.status_code == 200, listed.text
+            assert {row["id"] for row in listed.json["results"]} == expected
+            assert listed.json["pagination"]["count"] == len(expected)
+            assert listed.json["pagination"]["total"] == len(expected)
+        detail = client.get(
+            f"/v1.0/m8flow/templates/{deleted_id}?include_deleted=true", headers=headers,
+        )
+        assert detail.status_code == (200 if tenant_id == "t1" else 404), detail.text
+
+    _root, root_token = _login_user(
+        client, db_session, username="template-root", groups=["super-admin"], tenant_id="t2",
+    )
+    listed = client.get("/v1.0/m8flow/templates?include_deleted=true", headers=_headers(root_token))
+    assert listed.status_code == 200, listed.text
+    assert {row["id"] for row in listed.json["results"]} == {deleted_id, live_id}
+    assert listed.json["pagination"]["total"] == 2
+    detail = client.get(
+        f"/v1.0/m8flow/templates/{deleted_id}?include_deleted=true", headers=_headers(root_token),
+    )
+    assert detail.status_code == 200, detail.text
+
+
 def test_super_admin_cannot_write_templates(client, db_session):
     _user, token = _login_user(
         client, db_session, username="root", groups=["super-admin"], tenant_id="t1"
@@ -320,6 +384,152 @@ def test_super_admin_cannot_write_templates(client, db_session):
     created = _create_template(client, token, name="Admin Write")
     assert created.status_code == 403
     assert "read-only" in created.get_json()["message"].lower() or created.get_json()["error_code"] == "forbidden"
+
+
+def test_collaboration_template_publishes_independent_models_and_form_only_releases(
+    client, db_session, app, tmp_path, monkeypatch
+):
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    from m8flow_backend import human_task
+    from m8flow_backend.catalog import versions
+    from m8flow_backend.models.process_model_version import ProcessModelState
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    bpmn_name = "orders.bpmn"
+    source = POC_BPMN.with_name("order-fulfilment-collaboration.bpmn").read_bytes()
+    source = source.replace(b'processRef="orders:Order"', b'processRef="Order"').replace(
+        b'xmlns:orders=',
+        b'xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:orders=',
+        1,
+    ).replace(
+        b'<bpmn:userTask id="ApproveOrder" name="Approve order"/>',
+        b'<bpmn:userTask id="ApproveOrder" name="Approve order"><bpmn:extensionElements>'
+        b'<spiffworkflow:properties>'
+        b'<spiffworkflow:property name="formJsonSchemaFilename" value="approve_order-schema.json"/>'
+        b'<spiffworkflow:property name="formUiSchemaFilename" value="approve_order-uischema.json"/>'
+        b'</spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>',
+    )
+    files = {
+        bpmn_name: source,
+        "approve_order-schema.json": b'{"title": "Approve order", "type": "object", "properties": {}}',
+        "approve_order-uischema.json": b'{"type": "VerticalLayout", "elements": []}',
+    }
+    archive_buffer = BytesIO()
+    with ZipFile(archive_buffer, "w") as package:
+        for name, content in files.items():
+            package.writestr(name, content)
+    archive = archive_buffer.getvalue()
+    _admin, token = _login_user(
+        client, db_session, username="template-admin", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    imported = client.post(
+        "/v1.0/m8flow/templates/import",
+        data=archive,
+        content_type="application/zip",
+        headers=_headers(token, **{
+            "X-Template-Key": "collaboration", "X-Template-Name": "Collaboration",
+            "X-Template-Visibility": "TENANT",
+        }),
+    )
+    assert imported.status_code == 201, imported.json
+    template_id = imported.json["id"]
+    assert imported.json["isPublished"] is False
+    assert imported.json["visibility"] == "TENANT"
+    published_template = client.put(
+        f"/v1.0/m8flow/templates/{template_id}", json={"is_published": True}, headers=_headers(token)
+    )
+    assert published_template.status_code == 200, published_template.json
+    assert client.get(
+        f"/v1.0/m8flow/templates/{template_id}/files/{bpmn_name}", headers=_headers(token),
+    ).data == files[bpmn_name]
+
+    _editor, token = _login_user(
+        client, db_session, username="collaboration-editor", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = _headers(token)
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+    assert client.get("/v1.0/tasks", headers=headers).status_code == 200
+
+    def revision(response):
+        return {**headers, "If-Match": '"' + response.json["working_revision"] + '"'}
+
+    sources, participants = {}, {}
+
+    def start(path, key="shared-order"):
+        response = client.post(
+            f"{path}/start", headers=headers,
+            json={"bpmn_process_id": participants[path], "collaboration_correlation_key": key},
+        )
+        assert response.status_code == 201, response.json
+        db_session.expire_all()
+        instance = db_session.get(ProcessInstanceModel, response.json["id"])
+        assert instance.status == "user_input_required"
+        assert instance.bpmn_process_definition.source_bpmn_xml == sources[path].decode()
+        return instance
+
+    paths, published_models, instances = [], [], []
+    for model_id in ("orders", "orders-copy"):
+        created = client.post(
+            f"/v1.0/m8flow/templates/{template_id}/create-process-model", headers=headers,
+            json={"process_group_id": "finance", "display_name": model_id, "process_model_id": model_id},
+        )
+        assert created.status_code == 201, created.json
+        path = f"/v1.0/m8flow/process-models/finance:{model_id}"
+        detail = client.get(path, headers=headers)
+        assert detail.status_code == 200, detail.json
+        sources[path] = client.get(f"{path}/files/{bpmn_name}", headers=headers).data
+        published = client.post(f"{path}/publish", headers=revision(detail))
+        assert published.status_code == 200, published.json
+        assert published.json["published_version"] == 1
+        detail = client.get(path, headers=headers)
+        pools = detail.json["collaboration_participants"]
+        assert [pool["name"] for pool in pools] == ["Order", "Fulfilment"]
+        participants[path] = pools[0]["id"]
+        assert client.get(f"{path}/files/{bpmn_name}", headers=headers).data == sources[path]
+        paths.append(path)
+        published_models.append(published)
+        instances.append(start(path))
+    original, copied = instances
+    assert original.bpmn_process_definition_id != copied.bpmn_process_definition_id
+    assert copied.bpmn_process_definition.process_model_identifier == "finance/orders-copy"
+    original_definition_id = original.bpmn_process_definition_id
+
+    path = paths[0]
+    repeated = client.post(f"{path}/publish", headers=revision(published_models[0]))
+    assert repeated.status_code == 200, repeated.json
+    assert repeated.json["published_version"] == 1
+    changed_schema = files["approve_order-schema.json"].replace(b'"Approve order"', b'"Updated approval"')
+    saved = client.put(
+        f"{path}/files/approve_order-schema.json", headers=revision(repeated),
+        content_type="application/octet-stream", data=changed_schema,
+    )
+    assert saved.status_code == 200, saved.json
+    assert saved.json["draft_version"] == 2
+    assert start(path, "before-publish").bpmn_process_definition_id == original_definition_id
+    second = client.post(f"{path}/publish", headers=revision(saved))
+    assert second.status_code == 200, second.json
+    assert second.json["published_version"] == 2
+    latest = start(path)
+    assert latest.bpmn_process_definition_id != original_definition_id
+    assert latest.bpmn_version_control_identifier.endswith(":2")
+    assert original.bpmn_version_control_identifier.endswith(":1")
+    assert original.bpmn_process_definition.source_bpmn_xml == sources[path].decode()
+    assert copied.bpmn_version_control_identifier.endswith(":1")
+
+    def form_title(instance):
+        return human_task.form_schema_for_task(
+            db_session, tenant_id="t1", work_item=instance.work_items[0],
+        )["schema"]["title"]
+
+    assert form_title(original) == form_title(copied) == "Approve order"
+    assert form_title(latest) == "Updated approval"
+    model = db_session.get(ProcessModelState, ("t1", "finance/orders"))
+    for number in (1, 2):
+        release = versions.release(db_session, model, number)
+        assert versions.read_file(release.contents, bpmn_name) == sources[path]
 
 
 def test_super_admin_can_create_process_model_from_published_template(
@@ -381,7 +591,7 @@ def test_super_admin_can_create_process_model_from_published_template(
 def test_create_process_model_with_template_file_missing_from_storage(
     client, db_session, app, tmp_path, monkeypatch
 ):
-    """M8F-650: a template file missing from storage fails with an actionable
+    """a template file missing from storage fails with an actionable
     message and leaves nothing on disk, so a retry with the same id works."""
     monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
     app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
@@ -509,3 +719,306 @@ def test_template_headers_are_literal_without_encoding_marker():
 
     with Flask(__name__).test_request_context(headers={"X-Template-Name": "100%25 done"}):
         assert _metadata_from_headers()["name"] == "100%25 done"
+
+
+def _template_storage(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+
+
+def test_template_routes_deny_roles_without_template_grants(client, db_session, app, tmp_path, monkeypatch):
+    """Calling the API directly must not bypass the role grants the UI follows."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _admin, admin_token = _login_user(
+        client, db_session, username="tenant-admin-708", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    created = _create_template(client, admin_token, name="Rbac Source", published=True)
+    assert created.status_code == 201, created.text
+    template_id = created.get_json()["id"]
+
+    for role in ("viewer", "integrator", "submitter"):
+        _user, token = _login_user(
+            client, db_session, username=f"{role}-708", groups=[f"t1:{role}"], tenant_id="t1"
+        )
+        headers = _headers(token)
+        assert _create_template(client, token, name=f"{role} write").status_code == 403, role
+        imported = client.post(
+            "/v1.0/m8flow/templates/import", data=b"PK", content_type="application/zip", headers=headers
+        )
+        assert imported.status_code == 403, role
+        saved = client.put(
+            f"/v1.0/m8flow/templates/{template_id}/files/diagram.bpmn",
+            data=MINIMAL_BPMN,
+            content_type="application/xml",
+            headers=headers,
+        )
+        assert saved.status_code == 403, role
+        from_template = client.post(
+            f"/v1.0/m8flow/templates/{template_id}/create-process-model",
+            json={"process_group_id": "finance", "display_name": f"{role} model"},
+            headers=headers,
+        )
+        assert from_template.status_code == 403, role
+        assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=headers).status_code == 403, role
+
+        listed = client.get("/v1.0/m8flow/templates", headers=headers)
+        reads = [
+            listed,
+            client.get(f"/v1.0/m8flow/templates/{template_id}", headers=headers),
+            client.get(f"/v1.0/m8flow/templates/{template_id}/export", headers=headers),
+            client.get(f"/v1.0/m8flow/templates/{template_id}/bpmn", headers=headers),
+            client.get(f"/v1.0/m8flow/templates/{template_id}/files/diagram.bpmn", headers=headers),
+        ]
+        expected_read = 200 if role == "viewer" else 403
+        assert [r.status_code for r in reads] == [expected_read] * len(reads), role
+
+    assert list((tmp_path / "bpmn" / "t1" / "finance").iterdir()) == []
+    still_one = client.get("/v1.0/m8flow/templates", headers=_headers(admin_token))
+    assert [row["id"] for row in still_one.get_json()["results"]] == [template_id]
+
+
+def test_editor_cannot_reach_or_delete_tenant_admin_templates(client, db_session, app, tmp_path, monkeypatch):
+    """The editor group fallback must not make editors template admins."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _admin, admin_token = _login_user(
+        client, db_session, username="tenant-admin-708e", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    private = _create_template(client, admin_token, name="Admin Private", visibility="PRIVATE").get_json()["id"]
+    published = _create_template(client, admin_token, name="Admin Published", published=True).get_json()["id"]
+    draft = _create_template(client, admin_token, name="Admin Draft").get_json()["id"]
+
+    # Second organization first, so the editor is a multi-org user acting in t1.
+    _login_user(client, db_session, username="editor-708", groups=["t2:editor"], tenant_id="t2")
+    _editor, token = _login_user(client, db_session, username="editor-708", groups=["t1:editor"], tenant_id="t1")
+    headers = _headers(token)
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+    assert client.get("/v1.0/tasks", headers=headers).status_code == 200
+
+    listed = client.get("/v1.0/m8flow/templates", headers=headers)
+    assert listed.status_code == 200
+    assert private not in {row["id"] for row in listed.get_json()["results"]}
+    assert client.get(f"/v1.0/m8flow/templates/{private}", headers=headers).status_code == 404
+    assert client.put(
+        f"/v1.0/m8flow/templates/{private}", json={"is_published": True}, headers=headers
+    ).status_code == 404
+    assert client.delete(f"/v1.0/m8flow/templates/{published}", headers=headers).status_code == 403
+    assert client.delete(f"/v1.0/m8flow/templates/{draft}", headers=headers).status_code == 403
+
+    own = _create_template(client, token, name="Editor Own")
+    assert own.status_code == 201, own.text
+    assert client.delete(f"/v1.0/m8flow/templates/{own.get_json()['id']}", headers=headers).status_code == 200
+
+
+def test_editor_cannot_change_files_of_another_tenants_public_template(
+    client, db_session, app, tmp_path, monkeypatch
+):
+    """File writes need edit rights, not just visibility."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _admin, admin_token = _login_user(
+        client, db_session, username="tenant-admin-708p", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    created = _create_template(client, admin_token, name="Shared Public", published=True, visibility="PUBLIC")
+    template_id = created.get_json()["id"]
+
+    _editor, token = _login_user(client, db_session, username="editor-708p", groups=["t2:editor"], tenant_id="t2")
+    headers = _headers(token)
+    assert client.get(f"/v1.0/m8flow/templates/{template_id}", headers=headers).status_code == 200
+    saved = client.put(
+        f"/v1.0/m8flow/templates/{template_id}/files/diagram.bpmn",
+        data=MINIMAL_BPMN,
+        content_type="application/xml",
+        headers=headers,
+    )
+    assert saved.status_code == 403
+    removed = client.delete(f"/v1.0/m8flow/templates/{template_id}/files/diagram.bpmn", headers=headers)
+    assert removed.status_code == 403
+
+
+def test_super_admin_cannot_restore_deleted_template(client, db_session, app, tmp_path, monkeypatch):
+    """Restore is a write, and super-admin is read-only for templates."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _admin, admin_token = _login_user(
+        client, db_session, username="tenant-admin-708r", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    template_id = _create_template(client, admin_token, name="Restore Me", published=True).get_json()["id"]
+    assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=_headers(admin_token)).status_code == 200
+
+    _sa, sa_token = _login_user(client, db_session, username="root-708r", groups=["super-admin"], tenant_id="t1")
+    denied = client.post(f"/v1.0/m8flow/templates/{template_id}/restore?tenantId=t1", headers=_headers(sa_token))
+    assert denied.status_code == 403
+    assert denied.get_json()["error_code"] == "forbidden"
+    no_tenant = client.post(f"/v1.0/m8flow/templates/{template_id}/restore", headers=_headers(sa_token))
+    assert no_tenant.status_code == 403
+
+    restored = client.post(f"/v1.0/m8flow/templates/{template_id}/restore", headers=_headers(admin_token))
+    assert restored.status_code == 200, restored.text
+    assert restored.get_json()["isDeleted"] is False
+
+
+def test_private_template_is_managed_by_creator_and_tenant_admin(client, db_session, app, tmp_path, monkeypatch):
+    """A private template is visible to and managed by its creator and the tenant-admin only."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _owner, owner_token = _login_user(client, db_session, username="editor-712", groups=["t1:editor"], tenant_id="t1")
+    template_id = _create_template(
+        client, owner_token, name="Owner Private", published=True, visibility="PRIVATE"
+    ).get_json()["id"]
+
+    _other, other_token = _login_user(client, db_session, username="editor-712b", groups=["t1:editor"], tenant_id="t1")
+    other = _headers(other_token)
+    listed = client.get("/v1.0/m8flow/templates", headers=other)
+    assert template_id not in {row["id"] for row in listed.get_json()["results"]}
+    assert listed.get_json()["pagination"]["total"] == 0
+    for response in (
+        client.get(f"/v1.0/m8flow/templates/{template_id}", headers=other),
+        client.get(f"/v1.0/m8flow/templates/{template_id}/export", headers=other),
+        client.get(f"/v1.0/m8flow/templates/{template_id}/files/diagram.bpmn", headers=other),
+        client.post(
+            f"/v1.0/m8flow/templates/{template_id}/create-process-model",
+            json={"process_group_id": "finance", "display_name": "Stolen"},
+            headers=other,
+        ),
+        client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=other),
+    ):
+        assert response.status_code == 404, response.text
+
+    _admin, admin_token = _login_user(
+        client, db_session, username="tenant-admin-712", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    assert client.get(f"/v1.0/m8flow/templates/{template_id}", headers=_headers(admin_token)).status_code == 200
+
+    owner = _headers(owner_token)
+    assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=owner).status_code == 200
+    restored = client.post(f"/v1.0/m8flow/templates/{template_id}/restore", headers=owner)
+    assert restored.status_code == 200, restored.text
+    assert restored.get_json()["isDeleted"] is False
+    assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=_headers(admin_token)).status_code == 200
+
+
+def test_creator_cannot_delete_or_restore_own_non_private_published_template(
+    client, db_session, app, tmp_path, monkeypatch
+):
+    """Only private templates are managed by their creator; tenant-wide published ones stay admin-only."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _owner, owner_token = _login_user(client, db_session, username="editor-712t", groups=["t1:editor"], tenant_id="t1")
+    template_id = _create_template(client, owner_token, name="Owner Tenant", published=True).get_json()["id"]
+    owner = _headers(owner_token)
+    assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=owner).status_code == 403
+
+    _admin, admin_token = _login_user(
+        client, db_session, username="tenant-admin-712t", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=_headers(admin_token)).status_code == 200
+    assert client.post(f"/v1.0/m8flow/templates/{template_id}/restore", headers=owner).status_code == 403
+
+
+def test_tenant_admin_cannot_delete_or_restore_another_tenants_public_template(
+    client, db_session, app, tmp_path, monkeypatch
+):
+    """Template admin writes are scoped to the template's own tenant, not just its visibility."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _owner_admin, owner_token = _login_user(
+        client, db_session, username="tenant-admin-708x1", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    published = _create_template(
+        client, owner_token, name="Shared Published", published=True, visibility="PUBLIC"
+    ).get_json()["id"]
+    draft = _create_template(client, owner_token, name="Shared Draft", visibility="PUBLIC").get_json()["id"]
+
+    _other_admin, other_token = _login_user(
+        client, db_session, username="tenant-admin-708x2", groups=["t2:tenant-admin"], tenant_id="t2"
+    )
+    other = _headers(other_token)
+    assert client.get(f"/v1.0/m8flow/templates/{published}", headers=other).status_code == 200
+    assert client.delete(f"/v1.0/m8flow/templates/{published}", headers=other).status_code == 403
+    assert client.delete(f"/v1.0/m8flow/templates/{draft}", headers=other).status_code == 403
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+    assert client.delete(f"/v1.0/m8flow/templates/{published}", headers=_headers(owner_token)).status_code == 200
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t2")
+    # Once deleted, the template is hidden outside its tenant.
+    assert client.post(f"/v1.0/m8flow/templates/{published}/restore", headers=other).status_code == 404
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+    owner = _headers(owner_token)
+    assert client.post(f"/v1.0/m8flow/templates/{published}/restore", headers=owner).status_code == 200
+    assert client.delete(f"/v1.0/m8flow/templates/{draft}", headers=owner).status_code == 200
+
+
+def test_deleted_public_template_is_hidden_from_other_tenants(client, db_session, app, tmp_path, monkeypatch):
+    """Once deleted, a PUBLIC template is visible only inside its own tenant (for restore)."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _owner, owner_token = _login_user(
+        client, db_session, username="tenant-admin-del1", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    owner = _headers(owner_token)
+    template_id = _create_template(
+        client, owner_token, name="Deleted Public", published=True, visibility="PUBLIC"
+    ).get_json()["id"]
+    assert client.delete(f"/v1.0/m8flow/templates/{template_id}", headers=owner).status_code == 200
+    live_id = _create_template(
+        client, owner_token, name="Live Public", published=True, visibility="PUBLIC"
+    ).get_json()["id"]
+
+    _other, other_token = _login_user(
+        client, db_session, username="editor-del2", groups=["t2:editor"], tenant_id="t2"
+    )
+    other = _headers(other_token)
+    file_url = f"/v1.0/m8flow/templates/{template_id}/files/diagram.bpmn"
+    assert client.get(file_url, headers=other).status_code == 404
+    assert client.get(f"/v1.0/m8flow/templates/{template_id}?include_deleted=true", headers=other).status_code == 404
+    listed = client.get("/v1.0/m8flow/templates?deleted_only=true", headers=other).get_json()
+    assert template_id not in [t["id"] for t in listed["results"]]
+    listed_ids = [
+        t["id"] for t in client.get("/v1.0/m8flow/templates?include_deleted=true", headers=other).get_json()["results"]
+    ]
+    assert template_id not in listed_ids
+    assert live_id in listed_ids
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+    assert client.get(file_url, headers=owner).status_code == 200
+    listed = client.get("/v1.0/m8flow/templates?deleted_only=true", headers=owner).get_json()
+    assert template_id in [t["id"] for t in listed["results"]]
+
+
+def test_creator_cannot_delete_own_public_draft_from_another_tenant(client, db_session, app, tmp_path, monkeypatch):
+    """A multi-org creator can delete their draft only while acting in the template's tenant."""
+    _template_storage(app, tmp_path, monkeypatch)
+    _login_user(client, db_session, username="editor-multi", groups=["t2:editor"], tenant_id="t2")
+    _creator, token = _login_user(client, db_session, username="editor-multi", groups=["t1:editor"], tenant_id="t1")
+    headers = _headers(token)
+    draft = _create_template(client, token, name="Multi Org Draft", visibility="PUBLIC").get_json()["id"]
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t2")
+    assert client.get(f"/v1.0/m8flow/templates/{draft}", headers=headers).status_code == 200
+    assert client.delete(f"/v1.0/m8flow/templates/{draft}", headers=headers).status_code == 403
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+    assert client.delete(f"/v1.0/m8flow/templates/{draft}", headers=headers).status_code == 200
+
+
+def test_creator_cannot_manage_own_private_template_from_another_tenant(
+    client, db_session, app, tmp_path, monkeypatch
+):
+    """A private template is hidden outside its tenant, even from its multi-org creator, and stays unchanged."""
+    from m8flow_backend.models.template import TemplateModel
+
+    _template_storage(app, tmp_path, monkeypatch)
+    _login_user(client, db_session, username="editor-multi-p", groups=["t2:editor"], tenant_id="t2")
+    _creator, token = _login_user(client, db_session, username="editor-multi-p", groups=["t1:editor"], tenant_id="t1")
+    headers = _headers(token)
+    published = _create_template(
+        client, token, name="Multi Private", published=True, visibility="PRIVATE"
+    ).get_json()["id"]
+    deleted = _create_template(
+        client, token, name="Multi Private Deleted", published=True, visibility="PRIVATE"
+    ).get_json()["id"]
+    assert client.delete(f"/v1.0/m8flow/templates/{deleted}", headers=headers).status_code == 200
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t2")
+    assert client.delete(f"/v1.0/m8flow/templates/{published}", headers=headers).status_code == 404
+    assert client.post(f"/v1.0/m8flow/templates/{deleted}/restore", headers=headers).status_code == 404
+
+    db_session.expire_all()
+    assert db_session.get(TemplateModel, published).is_deleted is False
+    assert db_session.get(TemplateModel, deleted).is_deleted is True

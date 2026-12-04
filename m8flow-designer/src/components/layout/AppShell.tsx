@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { getCurrentUser, logout } from '@/lib/auth';
+import { clearListState, tenantSwitchDestination } from '@/lib/listState';
 import { useActiveTenant, useCapabilities, useTenantRegistry } from '@/components/session/hooks';
 import { Sidebar } from './Sidebar';
 import { Button } from '@/components/ui/button';
@@ -39,12 +40,20 @@ export function AppShell() {
     retryPermissions,
   } = useCapabilities();
   // The inbox (and its nav item) needs its GET grant; a single task also opens
-  // with submit alone, e.g. an editor's own task from the instance page (M8F-647).
+  // with submit alone, e.g. an editor's own task from the instance page.
   // One segment plus optional trailing slashes, as the router matches
   // task-review/:taskId; '/task-review//' is the inbox.
   const canOpenTaskReview = canSubmitTaskReviews || canReadTaskReview;
-  const { pathname } = useLocation();
-  // NATS page, event history included, follows the broker-monitoring grant (super-admin only, M8F-700).
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  // Start remembered lists from defaults while preserving detail-page navigation state.
+  const onTenantChange = (tenantId: string | null) => {
+    setSelectedTenant(tenantId);
+    clearListState();
+    navigate(tenantSwitchDestination(pathname, search), { replace: true });
+    window.scrollTo(0, 0);
+  };
+  // NATS page, event history included, follows the broker-monitoring grant (super-admin only).
   const canUseNats = canReadNatsMonitoring;
   const routePermission = /^\/task-review\/[^/]+\/*$/.test(pathname)
     ? canOpenTaskReview
@@ -71,6 +80,8 @@ export function AppShell() {
         ? true
         : pathname === '/configuration'
           ? true
+          : pathname === '/configuration/nats'
+          ? canReadSecrets && canReadNamedValues
           : pathname.startsWith('/configuration/secrets')
           ? canReadSecrets
         : pathname.startsWith('/templates')
@@ -107,7 +118,7 @@ export function AppShell() {
         showNatsMonitoring={canUseNats}
         showTenantSelector={superAdmin}
         selectedTenantId={selectedTenantId}
-        onTenantChange={setSelectedTenant}
+        onTenantChange={onTenantChange}
         tenants={tenantOptions}
         activeTenantLabel={activeTenantLabel}
         organizations={organizationMemberships}

@@ -15,42 +15,98 @@ Publishing straight to NATS is not supported: the consumer rejects any event wit
 
 ---
 
+## Services
+
+This directory holds two services. Both run from the `m8flow-backend` image in
+[docker/m8flow-docker-compose.yml](../docker/m8flow-docker-compose.yml).
+
+| Service | Script | Runs |
+| ------- | ------ | ---- |
+| `m8flow-nats-consumer` | `trigger_event_consumer.py` | Only with the `nats` profile, and idles unless `M8FLOW_NATS_ENABLED=true`. Starts processes from signed trigger events and publishes the broker metrics shown in the Grafana NATS dashboards. |
+| `m8flow-notification-worker` | `notification_worker.py` | Always. Emails external-form links from the `M8FLOW_NOTIFICATIONS` stream, and runs a database sweep that catches missed events and prunes old NATS event-audit rows. Without NATS it runs only the sweep. |
+
+---
+
 ## Environment Variables
 
-All variables are strictly required and must be provided via `.env` or the Docker environment. There are no fallbacks.
+All NATS environment-variable settings live in the NATS section of [sample.env](../sample.env).
 
-| Variable                    | Example                    | Description                                                                                              |
-| --------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `M8FLOW_NATS_ENABLED`           | `true`    | Enable NATS                                                                                           |
-| `M8FLOW_NATS_URL`           | `nats://localhost:6845`    | NATS server URL (host port default; see `M8FLOW_NATS_PORT` in [sample.env](../sample.env)) |
-| `M8FLOW_NATS_STREAM_NAME`   | `M8FLOW_EVENTS`            | JetStream stream name                                                                                    |
-| `M8FLOW_NATS_SUBJECT`       | `m8flow.events.>`          | Subject filter for subscription                                                                          |
-| `M8FLOW_NATS_DURABLE_NAME`  | `m8flow-engine-consumer`   | Durable consumer name                                                                                    |
-| `M8FLOW_NATS_FETCH_BATCH`   | `10`                       | Pull batch size per loop iteration                                                                       |
-| `M8FLOW_NATS_FETCH_TIMEOUT` | `2.0`                      | Fetch timeout in seconds                                                                                 |
-| `M8FLOW_NATS_DEDUP_BUCKET`  | `m8flow-dedup`             | Name of the NATS KV Bucket used for deduplication.                                                       |
-| `M8FLOW_NATS_DEDUP_TTL`     | `86400`                    | Time in seconds to remember an event to block duplicate processing.                                      |
-| `M8FLOW_NATS_TOKEN_SALT`   | output of `openssl rand -hex 32` | Server secret that peppers stored API-key hashes and signs trigger events. Must be the same for the backend and this consumer. Required: while it is unset, a placeholder published in this repo, or shorter than 32 characters, the backend refuses to sign triggers and this consumer refuses to start. Changing it invalidates API keys already issued. |
-  
+### Trigger consumer
+
+When enabled, the consumer refuses to start when a required variable is missing.
+
+| Variable | Required | Example / default | Description |
+| -------- | -------- | ----------------- | ----------- |
+| `M8FLOW_NATS_ENABLED` | No | `false` | Master switch. The compose service idles unless it is `true`. |
+| `M8FLOW_NATS_URL` | Yes | `nats://admin:admin@localhost:6845` | NATS server URL, with the `M8FLOW_NATS_USER` / `M8FLOW_NATS_PASSWORD` credentials. In Docker Compose it is set to `nats://<user>:<password>@nats:4222`. |
+| `M8FLOW_NATS_STREAM_NAME` | Yes | `M8FLOW_EVENTS` | JetStream stream name |
+| `M8FLOW_NATS_SUBJECT` | Yes | `m8flow.events.>` | Subject filter for subscription |
+| `M8FLOW_NATS_DURABLE_NAME` | Yes | `m8flow-engine-consumer` | Durable consumer name |
+| `M8FLOW_NATS_FETCH_BATCH` | Yes | `10` | Pull batch size per loop iteration |
+| `M8FLOW_NATS_FETCH_TIMEOUT` | Yes | `2.0` | Fetch timeout in seconds |
+| `M8FLOW_NATS_DEDUP_BUCKET` | Yes | `m8flow-dedup` | NATS KV bucket used for deduplication |
+| `M8FLOW_NATS_DEDUP_TTL` | Yes | `86400` | Seconds to remember an event id to block duplicate processing |
+| `M8FLOW_NATS_TOKEN_SALT` | Yes | output of `openssl rand -hex 32` | Server secret that peppers stored API-key hashes and signs trigger events. Must be the same for the backend and this consumer. While it is unset, a placeholder published in this repo, or shorter than 32 characters, the backend refuses to sign triggers and this consumer refuses to start. Changing it invalidates API keys already issued. |
+| `M8FLOW_NATS_TRIGGER_MAX_AGE_SECONDS` | No | `300` | Oldest signed trigger accepted, in seconds. Must be a positive whole number or the consumer refuses to start. |
+| `M8FLOW_NATS_BROKER_METRICS_INTERVAL_SECONDS` | No | `20` | How often the consumer polls the broker for stream and consumer metrics. Polling faster than about half of `OTEL_METRIC_EXPORT_INTERVAL` buys nothing. |
+| `M8FLOW_NATS_MAX_RECONNECTS` | No | `-1` | Reconnect attempts before giving up. `-1` retries forever. |
+
+### Notification worker
+
+All optional. The worker also reads `M8FLOW_NATS_URL`, `M8FLOW_NATS_FETCH_BATCH`, `M8FLOW_NATS_FETCH_TIMEOUT` and `M8FLOW_NATS_MAX_RECONNECTS`.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `M8FLOW_NATS_NOTIFICATIONS_STREAM_NAME` | `M8FLOW_NOTIFICATIONS` | Notification stream, kept apart so the trigger consumer never sees it |
+| `M8FLOW_NATS_NOTIFICATIONS_SUBJECT` | `m8flow.notifications.>` | Subject filter for notification events |
+| `M8FLOW_NATS_NOTIFICATIONS_DURABLE_NAME` | `m8flow-notification-worker` | Durable consumer name |
+| `M8FLOW_NOTIFICATION_SWEEP_INTERVAL_SECONDS` | `60` | How often the sweep re-checks pending requests |
+| `M8FLOW_NATS_AUDIT_RETENTION_DAYS` | `90` | How long finished NATS event-audit rows are kept before the sweep prunes them. `0` disables pruning. |
+
+The worker needs SMTP to send emails. SMTP is not set through environment variables. Each tenant sets it in **Setup → Configuration variables**:
+
+| Name | Required | Description |
+| ---- | -------- | ----------- |
+| `NATS_SMTP_HOST` | Yes | SMTP server host |
+| `NATS_SMTP_FROM_EMAIL` | Yes | Sender address |
+| `NATS_SMTP_PORT` | No | SMTP port. Defaults to `587`. |
+| `NATS_SMTP_USERNAME`, `NATS_SMTP_PASSWORD` | No | SMTP login |
+| `NATS_SMTP_STARTTLS`, `NATS_SMTP_SSL` | No | `true` to turn on STARTTLS or SSL |
+
+These are separate from the `SMTP_*` values that the BPMN email connector reads. While a tenant is missing `NATS_SMTP_HOST` or `NATS_SMTP_FROM_EMAIL`, its emails are held as `smtp_unconfigured`. Once both are set, the sweep sends them.
+
+### NATS monitoring page
+
+These are backend settings. They control the read-only **System → NATS** page in m8flow-designer, which is super-admin only.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `M8FLOW_NATS_MONITORING_ENABLED` | Follows `M8FLOW_NATS_ENABLED` (`sample.env` sets `false`) | Turns on the **System → NATS** monitoring page. |
+| `M8FLOW_NATS_MESSAGE_INSPECTION_ENABLED` | `false` | Lets super-admins view NATS message content on the **NATS** page. Payloads carry tenant business data and the streams keep them indefinitely, so leave it off unless needed. |
+
 ---
 
 ## Docker Compose
 
 To run the NATS event stack locally with Docker Compose:
 
-1. Start the NATS server and UI:
+1. In `.env`, set `M8FLOW_NATS_ENABLED=true`, `M8FLOW_NATS_MONITORING_ENABLED=true` and a private `M8FLOW_NATS_TOKEN_SALT`.
 
-```bash
-docker compose -f docker/m8flow-nats-docker-compose.yml up -d
-```
-
-2. Start the main m8flow stack with the NATS profile so the consumer is included:
+2. Start the main m8flow stack with the `nats` profile so the consumer is included. This also creates the `m8flow_default` network that the NATS server joins:
 
 ```bash
 docker compose --env-file .env --profile nats -f docker/m8flow-docker-compose.yml up -d --build
 ```
 
-If the main stack is already running, rerun the second command so `m8flow-nats-consumer` is started with the `nats` profile enabled.
+3. Start the NATS server:
+
+```bash
+docker compose --env-file .env -f docker/m8flow-nats-docker-compose.yml up -d
+```
+
+The server listens on host port `M8FLOW_NATS_PORT` (default `6845`) and serves its monitoring endpoints on `M8FLOW_NATS_MONITORING_PORT` (default `6851`). There is no separate NATS UI; use **System → NATS** in m8flow-designer.
+
+If the main stack is already running without the profile, rerun step 2 so `m8flow-nats-consumer` starts.
 
 ---
 

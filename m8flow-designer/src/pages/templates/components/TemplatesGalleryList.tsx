@@ -17,6 +17,7 @@ import {
   canDeleteGalleryTemplate,
   canRestoreGalleryTemplate,
   deleteDisabledReason,
+  isActiveTenantTemplate,
   type TemplateGalleryActor,
   type TemplateGalleryMode,
 } from './templateGalleryPermissions';
@@ -38,6 +39,8 @@ export type TemplatesGalleryListProps = {
   pageSize: number;
   totalCount: number;
   onPageChange: (page: number) => void;
+  /** Resets search/filters/sort/page; omitted when the list is already at its defaults. */
+  onClear?: () => void;
   onOpenTemplate?: (template: Template) => void;
   /** Opens the create-process-model-from-template dialog. Only enabled for
    * published templates when the caller isn't a super-admin (see this
@@ -53,7 +56,7 @@ export type TemplatesGalleryListProps = {
   /**
    * Gates Import (and other template-mutating actions): template CRUD remains
    * SA-blocked server-side. "Use template" is gated separately via
-   * `canUseTemplate` (M8F-479 allows SA create-from-template with a tenant).
+   * `canUseTemplate` (super-admin create-from-template requires a tenant).
    */
   isSuperAdmin?: boolean;
   /**
@@ -72,7 +75,7 @@ const VISIBILITY_OPTIONS: { value: VisibilityFilter; labelKey: ParseKeys }[] = [
 
 /**
  * Templates gallery — search/filter/sort/paginate over
- * `GET /v1.0/m8flow/templates`, matching this app's own Processes-list
+ * `GET /m8flow/templates`, matching this app's own Processes-list
  * conventions (`ProcessesModelsList.tsx`) rather than porting
  * `m8flow-frontend`'s Carbon-based `TemplateGalleryPage`. Presentational:
  * the parent (`TemplatesPage`) owns fetching and filter state.
@@ -91,6 +94,7 @@ export function TemplatesGalleryList({
   pageSize,
   totalCount,
   onPageChange,
+  onClear,
   onOpenTemplate,
   onUseTemplate,
   onExportTemplate,
@@ -211,6 +215,12 @@ export function TemplatesGalleryList({
             {t('templates.gallery.sortUpdated', { arrow: order === 'desc' ? '↓' : '↑' })}
           </button>
 
+          {onClear && (
+            <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+
           <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">
             {loading ? t('common.loading') : resultCount}
           </div>
@@ -317,12 +327,14 @@ function TemplateCard({
   const canRestoreTemplates = actor.canRestoreTemplates !== false || actor.isSuperAdmin;
   const canDelete = canDeleteGalleryTemplate(template, actor);
   const deleteTitle = canDelete ? t('templates.card.deleteTemplate') : deleteDisabledReason(template, actor);
-  const canRestore = canRestoreGalleryTemplate(actor);
+  const canRestore = canRestoreGalleryTemplate(template, actor);
   const restoreTitle = canRestore
     ? t('templates.card.restoreTemplate')
     : actor.isSuperAdmin
       ? t('templates.notAvailableToSuperAdmin')
-      : t('templates.permissions.restore');
+      : !isActiveTenantTemplate(template, actor.activeTenantId)
+        ? t('templates.permissions.otherTenant')
+        : t('templates.permissions.restore');
 
   return (
     <Card

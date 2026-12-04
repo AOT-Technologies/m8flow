@@ -45,6 +45,54 @@ def test_login_redirects_to_keycloak_with_state_and_nonce_cookie(client):
     assert "Max-Age=3600" in nonce_cookie
 
 
+def test_v2_login_keeps_callback_and_nonce_cookie_on_v2_path(client):
+    response = client.get("/v2.0/login", query_string={"redirect_url": "http://localhost:6853/"})
+    assert response.status_code == 302
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert urlparse(query["redirect_uri"][0]).path == "/v2.0/login_return"
+    state = _decode_state(query["state"][0])
+    nonce_cookie = next(
+        header
+        for header in response.headers.getlist("Set-Cookie")
+        if header.startswith(f"m8flow_oauth_nonce_{state['nonce']}=")
+    )
+    assert "Path=/v2.0/login_return" in nonce_cookie
+
+
+def test_v2_login_preserves_configured_wsgi_prefix_in_callback_and_nonce_cookie(
+    client, monkeypatch
+):
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api/")
+
+    response = client.get("/v2.0/login", query_string={"redirect_url": "http://localhost:6853/"})
+    assert response.status_code == 302
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert urlparse(query["redirect_uri"][0]).path == "/api/v2.0/login_return"
+    state = _decode_state(query["state"][0])
+    nonce_cookie = next(
+        header
+        for header in response.headers.getlist("Set-Cookie")
+        if header.startswith(f"m8flow_oauth_nonce_{state['nonce']}=")
+    )
+    assert "Path=/api/v2.0/login_return" in nonce_cookie
+
+
+def test_login_callback_prefers_request_script_root_to_configured_prefix(monkeypatch):
+    from flask import Flask
+
+    from m8flow_backend.routes.login_controller import _login_return_path
+
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api")
+    app = Flask(__name__)
+    with app.test_request_context(
+        "/v2.0/login",
+        environ_overrides={"SCRIPT_NAME": "/proxy"},
+    ):
+        assert _login_return_path() == "/proxy/v2.0/login_return"
+
+
 def test_login_return_requires_state(client):
     response = client.get("/v1.0/login_return", query_string={"code": "abc"})
     assert response.status_code == 400
@@ -62,7 +110,7 @@ def _state_with_expired_nonce_cookie(client, response) -> str:
 
 
 def test_login_return_restarts_login_when_nonce_cookie_expired(client, monkeypatch):
-    # M8F-629: a Keycloak login form left idle past the nonce cookie's lifetime
+    # a Keycloak login form left idle past the nonce cookie's lifetime
     # must not dead-end on invalid_state; the callback starts a fresh attempt.
     login_response = client.get(
         "/v1.0/login",
@@ -498,8 +546,7 @@ class _DirectoryProvider:
         self._memberships = memberships
 
     def verify_token(self, token: str):
-        """try_finalize_shared_realm_session's fallback path (auth-provider-
-        seam wayfinder map, ticket 10) re-verifies through the port when
+        """try_finalize_shared_realm_session's fallback path  re-verifies through the port when
         decode_auth_token's HS256 branch (this fixture mints HS256 tokens
         via encode_auth_token, standing in for an already-authenticated
         shared-realm session) never populated g.verified_claims. A real
@@ -808,9 +855,7 @@ def test_tenant_finalization_not_found_when_tenant_missing(client, db_session, m
     )
     # _finalization_token mints an HS256 token whose "issuer" is a fake
     # https://example.test/... realm the real KeycloakAuthProvider would
-    # correctly refuse to trust (auth-provider-seam wayfinder map, ticket
-    # 10's fallback now re-verifies through the port instead of hand-mapping
-    # an unverified payload) -- use the same fake directory provider the
+    # correctly refuse to trust  -- use the same fake directory provider the
     # sibling finalization tests use so this test still reaches the
     # tenant-lookup 404 it's actually about.
     monkeypatch.setattr(

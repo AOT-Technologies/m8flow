@@ -1,5 +1,5 @@
 # m8flow-backend/src/m8flow_backend/routes/root_controller.py
-"""Public root endpoint (M8F-409).
+"""Public root endpoint.
 
 Unauthenticated requests to the backend root used to hit tenant resolution and
 fail with a confusing ``tenant_required`` error. This controller gives the
@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from flask import Response, current_app, jsonify, request
 
+from m8flow_backend.api_versions import DEFAULT_API_VERSION_PREFIX
+
 _API_PATH_PREFIX_CONFIG_KEY = "SPIFFWORKFLOW_BACKEND_API_PATH_PREFIX"
-_DEFAULT_API_PATH_PREFIX = "/v1.0"
+_DEFAULT_API_PATH_PREFIX = DEFAULT_API_VERSION_PREFIX
 
 _LANDING_PAGE_TEMPLATE = """<!doctype html>
 <html lang="en">

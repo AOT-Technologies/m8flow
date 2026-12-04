@@ -13,6 +13,7 @@ import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
 import { SearchBar } from '@/components/library/search-bar/SearchBar';
 import { SortDropdown, type SortDropdownOption } from '@/components/library/sort-dropdown/SortDropdown';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDuration } from '@/pages/process-model-detail/components/ProcessModelOverview';
 import { formatRelativeTime } from '@/lib/relativeTime';
@@ -25,7 +26,7 @@ export type ProcessInstancesListProps = {
   onSearchChange: (value: string) => void;
   status: string;
   onStatusChange: (value: string) => void;
-  /** `completed=today` filter (Home "Completed today" card, M8F-711); shown as a removable chip. */
+  /** `completed=today` filter (Home "Completed today" card); shown as a removable chip. */
   completedToday?: boolean;
   onClearCompletedToday?: () => void;
   owners: string[];
@@ -43,6 +44,8 @@ export type ProcessInstancesListProps = {
   onPerPageChange: (value: number) => void;
   totalCount: number;
   onPageChange: (page: number) => void;
+  /** Resets search/filters/sort/page; omitted when the list is already at its defaults. */
+  onClear?: () => void;
   onOpenInstance?: (instance: ProcessInstanceListItem) => void;
   /** All-Tenants super-admin view: adds a Tenant column so rows from
    * different tenants are distinguishable. */
@@ -70,8 +73,7 @@ const STATUS_OPTIONS: { value: string; labelKey: ParseKeys }[] = [
 
 // Values must match the backend allowlist (workflow.py `_INSTANCE_SORTS`).
 // Labels are bare (no "Sort: " prefix baked in) — `SortDropdown` supplies
-// that prefix itself via its `label` prop (component-adoption map, ticket
-// 19); the union type on onSortChange keeps the values honest.
+// that prefix itself via its `label` prop ; the union type on onSortChange keeps the values honest.
 const SORT_OPTIONS: { value: ProcessInstanceSort; labelKey: ParseKeys }[] = [
   { value: 'newest', labelKey: 'processInstances.list.sort.newest' },
   { value: 'oldest', labelKey: 'processInstances.list.sort.oldest' },
@@ -79,7 +81,7 @@ const SORT_OPTIONS: { value: ProcessInstanceSort; labelKey: ParseKeys }[] = [
   { value: 'status', labelKey: 'common.status' },
 ];
 
-const PER_PAGE_OPTIONS = [25, 50, 100];
+export const PROCESS_INSTANCE_PAGE_SIZES = [25, 50, 100];
 
 const SCOPE_OPTIONS: { value: ProcessInstanceScope; labelKey: ParseKeys }[] = [
   { value: 'mine', labelKey: 'processInstances.list.scope.mine' },
@@ -110,6 +112,7 @@ export function ProcessInstancesList({
   onPerPageChange,
   totalCount,
   onPageChange,
+  onClear,
   onOpenInstance,
   showTenant = false,
 }: ProcessInstancesListProps) {
@@ -295,7 +298,7 @@ export function ProcessInstancesList({
             className="min-w-0"
           />
 
-          {/* The backend returns no owners to own-instance readers (M8F-627). */}
+          {/* The backend returns no owners to own-instance readers. */}
           {owners.length > 0 && (
             <SortDropdown
               label={t('processInstances.fields.startedBy')}
@@ -321,6 +324,12 @@ export function ProcessInstancesList({
             >
               {t('home.stats.completedToday')}
             </Chip>
+          )}
+
+          {onClear && (
+            <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+              {t('common.clearFilters')}
+            </Button>
           )}
 
           <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">
@@ -365,7 +374,7 @@ export function ProcessInstancesList({
                 onPageChange={onPageChange}
                 totalItems={totalCount}
                 pageSize={perPage}
-                pageSizeOptions={PER_PAGE_OPTIONS}
+                pageSizeOptions={PROCESS_INSTANCE_PAGE_SIZES}
                 onPageSizeChange={onPerPageChange}
               />
             </div>

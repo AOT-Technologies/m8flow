@@ -14,13 +14,14 @@ file contains one of the following constructs, the save fails with the
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, or timer with `isInterrupting="false"`. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
-start from an error or escalation event, and non-interrupting timer event
+start from an error, escalation or signal event, and non-interrupting timer event
 subprocesses: the timer fires inside the running instance and the main path
-keeps going. Human tasks inside an event subprocess don't become work items
-yet.
+keeps going. Signal event subprocess handlers can contain human tasks, which
+become work items in the assigned user's inbox. Human tasks inside timer event
+subprocesses don't become work items yet.
 
 ## Supported elements
 
@@ -34,6 +35,24 @@ The engine runs the following elements:
 | Gateways | Exclusive, parallel, inclusive |
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
+
+### Signal event subprocesses
+
+A signal start must reference a BPMN signal through `signalRef`, or have a
+nonblank start-event `name` when no reference is present. Core uses that name
+to match thrown signals. Starts with neither are rejected when saving a model.
+
+A signal start inside an event subprocess interrupts its enclosing scope by
+default (`isInterrupting="true"`). Active work in that scope is cancelled and
+the handler runs in its place; work outside that scope continues. With
+`isInterrupting="false"`, the handler runs alongside the main path. Each new
+signal can start another handler while the enclosing scope remains active,
+including while previous handlers are still running. Handler human tasks can
+be claimed and completed normally.
+
+Signals thrown within the same process instance are delivered immediately.
+The host does not currently run a signal delivery loop for other instances or
+provide an external signal publication endpoint.
 
 ### Intermediate Message Catch Events
 
@@ -108,7 +127,7 @@ still running, including their user tasks. Iterations that didn't finish aren't
 in the output collection.
 
 The loop counters and completion conditions on parallel loops need an
-m8flow-core release that includes M8F-640. On an older core, such as `1.0.0b3`,
+m8flow-core release that includes multi-instance runtime support. On an older core, such as `1.0.0b3`,
 saving a model with a completion condition on a parallel loop fails with
 `unsupported_bpmn`, and a sequential condition that uses a counter fails when
 it's evaluated.

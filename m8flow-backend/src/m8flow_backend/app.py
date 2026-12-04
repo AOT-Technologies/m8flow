@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 
 from connexion import FlaskApp
@@ -38,12 +39,12 @@ from m8flow_backend.startup.routes import (
     register_root_route,
     register_template_file_fallback_routes,
 )
+from m8flow_backend.api_versions import API_VERSION_PREFIXES, API_VERSION_SPEC_FILES, register_flask_version_aliases
+from m8flow_backend.models.external_form_request import REFERENCE_ID_PATTERN
 
-# The api.yml operations are mounted here; the resolver reads each operationId
-# as a dotted import path. Matches the old hand-rolled resolver's base path so
-# every advertised /v1.0/m8flow/* URL is unchanged.
-_API_BASE_PATH = "/v1.0/m8flow"
-_SPEC_PATH = Path(__file__).resolve().parent / "api.yml"
+# Each URL version has its own OpenAPI contract. Operation IDs can still point
+# to shared handlers while behavior and schemas remain compatible.
+_SPEC_DIR = Path(__file__).resolve().parent
 
 # Local UI origins always allowed for credentialed browser calls (designer :6853,
 # frontend :6841, Vite defaults). Env list is additive.
@@ -57,6 +58,57 @@ _DEFAULT_CORS_ORIGINS = (
 )
 
 LOGGER = logging.getLogger(__name__)
+
+# Public secure-link endpoints. The form page is hosted wherever the modeler's
+# externalFormUrl points (e.g. formsflow), so its origin can't be allowlisted up
+# front. The reference ID in the path is the bearer secret and no cookie is read,
+# so any origin may call them, but never with credentials. Every supported API
+# version mounts its own /v{version}/m8flow/external-forms/{reference_id}[/submit].
+# Only that exact shape matches, with the reference ID in its generated format
+# (REFERENCE_ID_PATTERN), so the signed-in /m8flow/external-forms/<work_item_id>/submit
+# route and any route added under this prefix later keep the credentialed policy.
+# Only the canonical spelling qualifies: a public path never needs percent-encoding
+# (plain prefixes, URL-safe reference IDs), so a raw request path containing any "%"
+# gets the credentialed policy instead. That rejects every percent-encoded spelling,
+# including otherwise benign ones such as "%41" for "A", not just encoded slashes,
+# backslashes or dot segments; legitimate callers never send one.
+# Private network access is allowed too: Chrome preflights a public form page's call
+# to a backend on a private address (local or intranet) with
+# Access-Control-Request-Private-Network and blocks it unless the server opts in.
+_PUBLIC_ANY_ORIGIN_PATH = re.compile(
+    "(?:{})/m8flow/external-forms/{}(?:/submit)?".format(
+        "|".join(re.escape(prefix) for prefix in API_VERSION_PREFIXES), REFERENCE_ID_PATTERN
+    )
+)
+
+
+def _is_public_any_origin_request(scope) -> bool:
+    return (
+        scope["type"] == "http"
+        and b"%" not in (scope.get("raw_path") or b"")
+        and _PUBLIC_ANY_ORIGIN_PATH.fullmatch(scope["path"]) is not None
+    )
+
+
+class _CORSMiddleware:
+    """Allowlisted, credentialed CORS everywhere except the public external-form
+    paths, which get any-origin CORS without credentials."""
+
+    def __init__(self, app, **options) -> None:
+        self._default = CORSMiddleware(app, **options)
+        self._public = CORSMiddleware(
+            app,
+            allow_origins=["*"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["*"],
+            allow_private_network=True,
+        )
+
+    async def __call__(self, scope, receive, send) -> None:
+        if _is_public_any_origin_request(scope):
+            await self._public(scope, receive, send)
+        else:
+            await self._default(scope, receive, send)
 
 
 def _cors_origins() -> list[str]:
@@ -88,7 +140,7 @@ def create_app() -> FlaskApp:
     install_service_task_literal_fallback()
     attach_host_timestamp_listeners()
 
-    # Connexion 3.x is an ASGI app that routes + validates the api.yml operations
+    # Connexion 3.x is an ASGI app that routes + validates versioned OpenAPI operations
     # at the middleware layer and dispatches into the wrapped Flask app. Host
     # wiring below (request hooks, auth, Flask error handlers) attaches to that
     # underlying Flask app; plain-Flask routes (v1.py, root) fall through from
@@ -115,7 +167,7 @@ def create_app() -> FlaskApp:
 
     if nats_enabled() and nats_trigger_signing_salt() is None:
         # Reported at boot, not fatal: only NATS triggers depend on the salt (they answer
-        # 503 until it is fixed), and the rest of the API must keep serving (M8F-574).
+        # 503 until it is fixed), and the rest of the API must keep serving.
         LOGGER.error(
             "M8FLOW_NATS_ENABLED is true but M8FLOW_NATS_TOKEN_SALT is unset, a published"
             " placeholder, or under 32 characters: NATS triggers will be refused with 503."
@@ -217,22 +269,24 @@ def create_app() -> FlaskApp:
     # paths fall through here to the same controllers (see the registrars).
     register_process_model_file_fallback_routes(app)
     register_template_file_fallback_routes(app)
+    register_flask_version_aliases(app)
 
-    # Mount the api.yml operations on the Connexion router. Request validation is
+    # Mount each version's OpenAPI spec on the Connexion router. Request validation is
     # on by Connexion default (it cannot be cleanly disabled). validate_responses
     # stays off: 67/68 ops declare response schemas that controllers do not
     # strictly satisfy, so runtime response validation would break working
     # responses for no parity benefit (the reference didn't response-validate
     # either) — deferred as a follow-up, not a platform-host gap. Swagger UI +
     # spec are served at {base_path}/ui and {base_path}/openapi.json.
-    connexion_app.add_api(
-        _SPEC_PATH,
-        base_path=_API_BASE_PATH,
-        resolver=Resolver(),
-        strict_validation=False,
-        validate_responses=False,
-        swagger_ui_options=SwaggerUIOptions(swagger_ui=True, serve_spec=True),
-    )
+    for version_prefix, spec_filename in API_VERSION_SPEC_FILES.items():
+        connexion_app.add_api(
+            _SPEC_DIR / spec_filename,
+            base_path=f"{version_prefix}/m8flow",
+            resolver=Resolver(),
+            strict_validation=False,
+            validate_responses=False,
+            swagger_ui_options=SwaggerUIOptions(swagger_ui=True, serve_spec=True),
+        )
     # Render Connexion's ASGI-layer problem responses in the app's {error_code,
     # message} shape (the Flask handlers only see errors raised inside Flask).
     register_connexion_error_handlers(connexion_app)
@@ -241,7 +295,7 @@ def create_app() -> FlaskApp:
     # before routing and Connexion/Flask error responses still carry Access-Control-*.
     # Explicit origins + credentials; never wildcard-with-credentials.
     connexion_app.add_middleware(
-        CORSMiddleware,
+        _CORSMiddleware,
         position=MiddlewarePosition.BEFORE_EXCEPTION,
         allow_origins=_cors_origins(),
         allow_credentials=True,

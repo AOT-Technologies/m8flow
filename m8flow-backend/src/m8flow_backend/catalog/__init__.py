@@ -515,7 +515,7 @@ def list_model_rows(*, tenant_id: str | None, group: str | None = None) -> list[
 
     Reads each model's process_model.json and each group's process_group.json
     once, and parses BPMN only for published models: only those can start, so
-    only their process ids are listed (M8F-703).
+    only their process ids are listed.
     """
     rows: list[dict[str, Any]] = []
     for tenant in _tenant_ids_for_fanout(tenant_id):
@@ -1228,7 +1228,7 @@ def model_dmn_xml(
     Core takes one DMN document per definition and Spiff registers only its
     first decision, so this is the file whose decision a business rule task of
     `bpmn_xml` calls. Taking the first file by name regardless broke Start with
-    "No DMN Diagram available" as soon as a model had a second DMN (M8F-657).
+    "No DMN Diagram available" as soon as a model had a second DMN.
     With no decision called, the first file by name, as before. `pending` maps
     file name -> XML for a DMN not yet written to disk.
     """
@@ -1322,7 +1322,7 @@ def list_model_files(*, tenant_id: str, process_model_identifier: str) -> list[d
         }
         if path.suffix.lower() == ".dmn":
             # What a business rule task's calledDecisionId must name; the designer's
-            # decision dropdown offers it instead of the file name (M8F-657).
+            # decision dropdown offers it instead of the file name.
             try:
                 row["decision_id"] = _dmn_decision_id(path.read_text(encoding="utf-8", errors="replace"))
             except OSError:
@@ -1426,14 +1426,10 @@ def _reject_unsupported_constructs(xml: str) -> Element:
         )
 
     _validate_multi_instance_features(root)
-    # Regular subProcess elements are allowed. Of the event subprocesses, core
-    # runs non-interrupting timer ones (M8F-667) and error or escalation ones (M8F-665).
+    # Regular subprocesses are allowed. Event subprocesses need a trigger that
+    # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
-        raise ApiError(
-            "unsupported_bpmn",
-            "Only error, escalation and non-interrupting timer event subprocesses are supported",
-            400,
-        )
+        raise ApiError("unsupported_bpmn", _event_subprocess_support_message(), 400)
 
     if any(
         event.find(BPMN + "compensateEventDefinition") is not None
@@ -1510,7 +1506,7 @@ def _xml_boolean_is_true(value: str | None) -> bool:
 def _core_runs_parallel_completion_conditions() -> bool:
     """Whether the installed core can stop a parallel multi-instance loop early.
 
-    m8flow-core added this, with the loop counters, in the M8F-640 release.
+    m8flow-core added this together with iteration-local data and loop counters.
     ponytail: drop once the pin includes multi_instance_runtime.
     """
     return importlib.util.find_spec("m8flow_core.services.multi_instance_runtime") is not None
@@ -1607,20 +1603,68 @@ def _event_subprocesses_supported(root) -> bool:
     return True
 
 
-def _event_subprocess_start_supported(start) -> bool:
-    """Exactly one event definition: error or escalation (M8F-665), or a timer on a
-    non-interrupting start (M8F-667)."""
-    definitions = [
-        _xml_local_name(child.tag)
-        for child in start
-        if _xml_local_name(child.tag).endswith("EventDefinition")
-    ]
-    if len(definitions) != 1:
+def _core_runs_event_subprocess_start_variants() -> bool:
+    """Whether the installed core runs interrupting timer, conditional, Multiple and
+    Parallel Multiple event subprocess starts.
+
+    Older cores parse them but never fire them (or ignore isInterrupting on a timer).
+    Core runs in this process, so the installed package is the runtime that executes
+    the model: the check imports its runtime module and needs the entry point every
+    workflow run calls. A core that cannot be imported or lacks it counts as an older
+    one (ModuleNotFoundError is an ImportError).
+    ponytail: drop once the pin includes event_subprocess_runtime.
+    """
+    try:
+        # Loaded by name: the pinned core has no such module to import statically.
+        runtime = importlib.import_module("m8flow_core.services.event_subprocess_runtime")
+    except ImportError:
         return False
-    if definitions[0] in {"errorEventDefinition", "escalationEventDefinition"}:
+    return callable(getattr(runtime, "advance_event_subprocesses", None))
+
+
+def _event_subprocess_support_message() -> str:
+    if _core_runs_event_subprocess_start_variants():
+        return (
+            "Event subprocess starts must be error, escalation, signal, timer or conditional, "
+            "or a Multiple / Parallel Multiple of signals with at most one timer and one condition"
+        )
+    return "Only error, escalation, signal and non-interrupting timer event subprocesses are supported"
+
+
+def _event_subprocess_start_supported(start) -> bool:
+    """One error, escalation, signal, timer or conditional definition, or (core
+    permitting) a Multiple / Parallel Multiple of signals, a timer and a condition."""
+    definitions = [child for child in start if _xml_local_name(child.tag).endswith("EventDefinition")]
+    kinds = [_xml_local_name(child.tag) for child in definitions]
+    variants = _core_runs_event_subprocess_start_variants()
+    if len(kinds) == 1 and kinds[0] == "signalEventDefinition":
+        # Without a reference, core uses the start-event name as the signal name.
+        return bool((definitions[0].get("signalRef") or "").strip()) or (
+            definitions[0].get("signalRef") is None and bool((start.get("name") or "").strip())
+        )
+    if len(kinds) == 1 and kinds[0] in {"errorEventDefinition", "escalationEventDefinition"}:
         return True
-    return definitions[0] == "timerEventDefinition" and not _xml_boolean_is_true(
-        start.get("isInterrupting", "true")
+    if len(kinds) == 1 and kinds[0] == "timerEventDefinition":
+        return variants or not _xml_boolean_is_true(start.get("isInterrupting", "true"))
+    if not variants or not kinds:
+        return False
+    # Core matches a timer by name and a condition by kind, so one of each at most.
+    return (
+        set(kinds) <= {"signalEventDefinition", "timerEventDefinition", "conditionalEventDefinition"}
+        and kinds.count("timerEventDefinition") <= 1
+        and kinds.count("conditionalEventDefinition") <= 1
+        and all(
+            bool((definition.get("signalRef") or "").strip())
+            for definition in definitions
+            if _xml_local_name(definition.tag) == "signalEventDefinition"
+        )
+        and all(
+            # The <condition> text itself: documentation or extension text must not
+            # stand in for an empty condition, which Spiff parses as None.
+            bool((definition.findtext(BPMN + "condition") or "").strip())
+            for definition in definitions
+            if _xml_local_name(definition.tag) == "conditionalEventDefinition"
+        )
     )
 
 
@@ -1695,7 +1739,7 @@ def _model_file_path(tenant_id: str, path: str) -> Path:
     caller didn't pass an explicit file_name. Prefers process_model.json's
     primary_file_name (the real on-disk name for template-created models);
     falls back to {leaf-of-path}.bpmn only when no metadata exists yet, e.g.
-    a genuinely new model created via POST /v1.0/process-models."""
+    a genuinely new model created through the process-model API."""
     meta = _tenant_json(tenant_id, path, "process_model.json", **_MODEL_PATH_ERROR)
     primary = meta.get("primary_file_name")
     if isinstance(primary, str) and primary.strip():

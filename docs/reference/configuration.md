@@ -103,9 +103,36 @@ every value in the following table:
 | `M8FLOW_NATS_TOKEN_SALT` | A placeholder | Secret for API-key hashes and trigger signatures. Shared by the backend and the consumer. |
 | `M8FLOW_NATS_TRIGGER_MAX_AGE_SECONDS` | `300` | Oldest signed trigger the consumer accepts |
 | `M8FLOW_NATS_DEDUP_TTL` | `86400` | How long, in seconds, the consumer remembers an event ID to drop duplicates |
-| `M8FLOW_NATS_MONITORING_ENABLED` | `false` | Turns on the API behind the super-admin **NATS** page |
+| `M8FLOW_NATS_MONITORING_ENABLED` | Follows `M8FLOW_NATS_ENABLED` | Turns on the API behind the super-admin **NATS** page. `sample.env` sets it to `false`. |
 | `M8FLOW_NATS_MESSAGE_INSPECTION_ENABLED` | `false` | Lets the **NATS** page read raw message payloads. Payloads carry tenant business data. |
 | `M8FLOW_NATS_AUDIT_RETENTION_DAYS` | `90` | How long event-audit rows are kept. `0` keeps them forever. |
+| `M8FLOW_NATS_BROKER_METRICS_INTERVAL_SECONDS` | `20` | How often the consumer polls the broker for the Grafana NATS dashboards |
+
+### External form email settings
+
+The NATS notification worker emails external form links with SMTP settings
+that each tenant stores as configuration variables, not as environment
+variables. To set them the first time, open **Setup** >
+**Configuration variables** and click **Configure NATS**. The page saves each
+setting as a sensitive configuration variable, so its value goes to the secret
+provider (Vault when enabled). After that, edit them like any other variable.
+They are separate from the `SMTP_*` settings of the email connector.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `NATS_SMTP_HOST` | Yes | SMTP server host |
+| `NATS_SMTP_FROM_EMAIL` | Yes | Sender address |
+| `NATS_SMTP_PORT` | No | SMTP server port |
+| `NATS_SMTP_USERNAME`, `NATS_SMTP_PASSWORD` | No | SMTP sign-in |
+| `NATS_SMTP_STARTTLS`, `NATS_SMTP_SSL` | No | `true` or `false` |
+
+For tenants set up earlier, the worker still reads a tenant secret with the
+same name when no configuration variable exists.
+
+When a required setting is missing or can't be read, the worker holds the
+tenant's emails instead of retrying them. The **Configuration variables** page
+then shows a notice that names each missing variable. The emails go out on the
+next sweep after you save the settings.
 
 ## MCP server
 
@@ -125,11 +152,13 @@ Rebuild the `m8flow-designer` image after you change them.
 | Variable | Default | Meaning |
 |---|---|---|
 | `M8FLOW_FRONTEND_BACKEND_BASE_URL` | `http://localhost:6840` | Backend URL the browser uses for sign-in and sign-out. Becomes `VITE_BACKEND_BASE_URL`. |
+| `M8FLOW_API_VERSION` | `1.0` | API version prefix baked into the designer build. Currently supported values are `1.0` and `2.0`; existing deployments keep V1 unless they opt into another version. Becomes `VITE_API_VERSION`. |
 | `M8FLOW_MCP_SERVER_URL` | Empty | Becomes `VITE_MCP_SERVER_URL`. A designer-only build can pass a same-host path such as `/mcp`; the MCP Connection page adds the browser's host. The backend still needs an absolute URL. |
 | `M8FLOW_CELERY_FLOWER_URL` | Empty | No longer used by the designer: **System** > **Celery** is m8flow's own page. |
 
-At run time, the designer container forwards `/v1.0` to `BACKEND_BASE_URL`,
-which Compose sets to the backend's in-network address.
+At run time, the designer container forwards the configured `/v{version}` API
+prefix to `BACKEND_BASE_URL`, which Compose sets to the backend's in-network
+address. The default version is `1.0` for existing deployments.
 
 ## Observability
 

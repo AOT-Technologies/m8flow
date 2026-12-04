@@ -1,9 +1,14 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ProcessesModelsList } from './ProcessesModelsList';
 import { ApiError, type ProcessModelListItem } from '@/lib/api';
+
+// The list keeps its search / status / sort in the URL.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 const MODELS: ProcessModelListItem[] = [
   {
@@ -29,6 +34,18 @@ const MODELS: ProcessModelListItem[] = [
 ];
 
 describe('ProcessesModelsList', () => {
+  it.each(['unknown', 'PUBLISHED', ''])('falls back to all models for status=%s', (status) => {
+    rtlRender(
+      <MemoryRouter initialEntries={[`/processes?status=${status}`]}>
+        <ProcessesModelsList models={MODELS} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Invoice Approval')).toBeInTheDocument();
+    expect(screen.getByText('New Hire')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Status:/ })).toHaveTextContent('All');
+  });
+
   it('renders models and opens on Open click', () => {
     const onOpen = vi.fn();
     render(
@@ -44,7 +61,7 @@ describe('ProcessesModelsList', () => {
     expect(onOpen).toHaveBeenCalledWith(MODELS[0]);
   });
 
-  it('drops the run-metric columns when the backend sends none (M8F-534)', () => {
+  it('drops the run-metric columns when the backend sends none', () => {
     render(
       <ProcessesModelsList
         models={MODELS.map((model) => ({ ...model, runs_30d: null, last_run_at: null }))}
@@ -140,7 +157,7 @@ describe('ProcessesModelsList', () => {
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
-  // --- Publish lifecycle (M8F-508) -------------------------------------
+  // --- Publish lifecycle -------------------------------------
 
   it('renders the real status for each model instead of a blank cell', () => {
     render(<ProcessesModelsList models={MODELS} />);
@@ -239,9 +256,9 @@ describe('ProcessesModelsList', () => {
   });
 
   it('treats a model with no status as published, matching the backend default', () => {
-    // Version skew: a backend older than M8F-508 sends no `status`. Defaulting
+    // Version skew: a backend without publish lifecycle support sends no `status`. Defaulting
     // to draft here would mark every legacy model Draft and strip its Start
-    // button while the backend starts it happily (api.yml documents
+    // button while the backend starts it happily (the OpenAPI contract documents
     // absent => published).
     const legacy = [{ ...MODELS[0], status: undefined as unknown as 'published' }];
     render(<ProcessesModelsList models={legacy} onStartModel={vi.fn()} />);

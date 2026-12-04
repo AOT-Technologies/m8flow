@@ -3,6 +3,7 @@ import { configure } from '@testing-library/react';
 import { afterEach, beforeAll } from 'vitest';
 
 import i18n, { loadPageStrings, LOCALE_STORAGE_KEY } from '@/i18n';
+import { clearListState } from '@/lib/listState';
 
 // The 1s default for waitFor/findBy is too tight when the whole suite shares
 // the workers: stubbed fetches still resolve, but a page can sit on its
@@ -22,6 +23,8 @@ afterEach(async () => {
   } catch {
     // Storage can be unavailable in test environments.
   }
+  // Remembered list views would otherwise leak into the next test's bare-path render.
+  clearListState();
 });
 
 // React Router creates a Request during memory-router redirects. Node's

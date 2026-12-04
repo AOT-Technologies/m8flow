@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 
 import { ApiError } from '@/lib/api';
 import type { SessionFixtureContext } from '@/components/session/testSupport';
@@ -43,7 +44,7 @@ const TENANT_ADMIN: SessionFixtureContext = {
 function renderPage(context: SessionFixtureContext) {
   mockUseActiveTenant.mockReturnValue(activeTenantFromContext(context));
   mockUseCapabilities.mockReturnValue(capabilitiesFromContext(context));
-  return render(<ApiKeysPage />);
+  return render(<ApiKeysPage />, { wrapper: MemoryRouter });
 }
 
 function rowFor(label: string) {
