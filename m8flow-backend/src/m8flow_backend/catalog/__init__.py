@@ -1426,20 +1426,6 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     if not _event_subprocesses_supported(root):
         raise ApiError("unsupported_bpmn", _event_subprocess_support_message(), 400)
 
-    # Nothing watches the condition of a process-level conditional start, so
-    # no instance would start, and a manual start fails evaluating it.
-    for process in root.iter(BPMN + "process"):
-        for start in process.findall(BPMN + "startEvent"):
-            if start.find(BPMN + "conditionalEventDefinition") is not None:
-                raise ApiError(
-                    "unsupported_bpmn",
-                    f"Start event '{start.get('id')}' has a conditional trigger. "
-                    "Conditional start events on a process are not supported: nothing watches "
-                    "the condition, so no instance would start. Use a none, message, signal or "
-                    "timer start and check the condition with a gateway.",
-                    400,
-                )
-
     if any(
         event.find(BPMN + "compensateEventDefinition") is not None
         for event in root.iter(BPMN + "startEvent")
