@@ -27,32 +27,39 @@ def _active_tenant_ids(session) -> list[str]:
 def poll_due_jobs(*, limit: int = 100, worker_id: str | None = None) -> int:
     """Run due scheduler jobs per active tenant.
 
-    Beat has no HTTP tenant. Passing ``tenant_id=None`` into ``workflow.run_due``
+    A positive limit of one allows one item from each queue, at most two total.
+    The expanded budget is shared across tenants, never expanded per tenant.
+
+    Beat has no HTTP tenant. Passing ``tenant_id=None`` into the workflow poller
     mixes tenants on SQLite and sees no rows under PostgreSQL RLS. Bind each
     active tenant into the ContextVar (so ``SET LOCAL`` matches request-time
     RLS) and pass that id into core.
     """
+    if limit <= 0:
+        return 0
+    budget = max(2, limit)
     worker = worker_id or os.environ.get("M8FLOW_SCHEDULER_WORKER_ID") or "celery"
     now = datetime.now(timezone.utc)
     with session_scope() as session:
         tenant_ids = _active_tenant_ids(session)
 
     processed = 0
-    remaining = limit
+    remaining = budget
     for tenant_id in tenant_ids:
         if remaining <= 0:
             break
         token = set_context_tenant_id(tenant_id)
         try:
             with session_scope() as session:
-                processed += workflow.run_due(
+                processed += workflow._run_due_bounded(
                     session,
                     now=now,
                     limit=remaining,
                     worker_id=worker,
                     tenant_id=tenant_id,
+                    queue_limit=1 if limit == 1 else None,
                 )
-            remaining = limit - processed
+            remaining = budget - processed
         finally:
             reset_context_tenant_id(token)
     return processed
