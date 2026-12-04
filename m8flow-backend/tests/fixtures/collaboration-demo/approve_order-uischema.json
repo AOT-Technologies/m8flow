@@ -1,0 +1,10 @@
+{
+  "type": "VerticalLayout",
+  "elements": [
+    {
+      "type": "Control",
+      "scope": "#/properties/demo_note"
+    }
+  ],
+  "$comment": "SPDX-FileCopyrightText: 2026 AOT Technologies; SPDX-License-Identifier: Apache-2.0"
+}
