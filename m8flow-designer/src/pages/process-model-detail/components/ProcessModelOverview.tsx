@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { ChevronLeft, Clock3, Download, Eye, Folder, Pencil, Play, Plus, Send, Star, Trash2 } from 'lucide-react';
+import { Clock3, Download, Eye, Folder, Pencil, Play, Plus, Send, Star, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +33,7 @@ import {
 } from './SaveAsTemplateDialog';
 import { ProcessModelTestsCard } from './ProcessModelTestsCard';
 import { ProcessModelVersionStatus } from './ProcessModelVersionStatus';
+import { Breadcrumbs, type BreadcrumbLinkProps } from '@/components/library/breadcrumbs/Breadcrumbs';
 import { ConfirmDialog } from '@/components/library/confirm-dialog/ConfirmDialog';
 import { Alert } from '@/components/library/alert/Alert';
 import { DataTable, type DataTableColumn } from '@/components/library/data-table/DataTable';
@@ -57,6 +58,15 @@ import { cn } from '@/lib/utils';
 // renders every other disabled Button in the app. This override is the one
 // deliberate exception to that rule.
 const inertBtn = 'cursor-default select-none disabled:cursor-default disabled:opacity-100';
+
+/** Client-side navigation for `Breadcrumbs` (same adapter as the modeler). */
+function RouterBreadcrumbLink({ href, className, children }: BreadcrumbLinkProps) {
+  return (
+    <Link to={href} className={className}>
+      {children}
+    </Link>
+  );
+}
 
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds == null) {
@@ -421,16 +431,17 @@ export function ProcessModelOverview({
     <div data-testid="process-model-detail">
       <header className="mb-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full font-semibold"
-            onClick={() => navigate('/processes')}
-          >
-            <ChevronLeft className="size-3.5" strokeWidth={2} aria-hidden />
-            {t('processModelDetail.allProcesses')}
-          </Button>
+          {/* Same trail as the modeler header, minus the file crumb. */}
+          <Breadcrumbs
+            className="min-w-0 max-w-full text-muted-foreground"
+            LinkComponent={RouterBreadcrumbLink}
+            linkClassName="text-info font-normal"
+            items={[
+              { label: t('modeler.page.processGroups'), href: '/processes' },
+              { label: detail.group_display_name || detail.group_id, href: groupHref },
+              { label: detail.display_name },
+            ]}
+          />
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             {/* Lifecycle decides the primary action: an unpublished model gets
                 Publish (Resume when paused), a published one gets Start. Start
