@@ -38,11 +38,7 @@ def session_cookies_are_secure() -> bool:
         return True
     if override in {"0", "false", "no"}:
         return False
-    env = (
-        os.environ.get("SPIFFWORKFLOW_BACKEND_ENV")
-        or os.environ.get("M8FLOW_BACKEND_ENV")
-        or ""
-    ).strip().lower()
+    env = (os.environ.get("M8FLOW_BACKEND_ENV") or "").strip().lower()
     return env not in _HTTP_COOKIE_ENVIRONMENTS
 
 

@@ -105,23 +105,15 @@ if ($resolvedBpmnSpecDir) {
   $env:M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR = $resolvedBpmnSpecDir
 }
 
-# Bridge: upstream spiffworkflow-backend reads SPIFFWORKFLOW_BACKEND_* env vars — map from M8FLOW_ names.
-$env:SPIFFWORKFLOW_BACKEND_DATABASE_URI = $env:M8FLOW_BACKEND_DATABASE_URI
-$env:SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR = $env:M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR
-
 $env:M8FLOW_BACKEND_CELERY_ENABLED = "true"
-$env:SPIFFWORKFLOW_BACKEND_CELERY_ENABLED = "true"
 $env:M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP = "false"
-$env:SPIFFWORKFLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP = "false"
 # Only the API process should run schema migrations on startup.
 $env:M8FLOW_BACKEND_UPGRADE_DB = "false"
 $env:M8FLOW_BACKEND_SW_UPGRADE_DB = "false"
 if ($Mode -eq "worker") {
   $env:M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER = "true"
-  $env:SPIFFWORKFLOW_BACKEND_RUNNING_IN_CELERY_WORKER = "true"
 } else {
   $env:M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER = "false"
-  $env:SPIFFWORKFLOW_BACKEND_RUNNING_IN_CELERY_WORKER = "false"
 }
 
 Push-Location (Join-Path $repoRoot "m8flow-backend")

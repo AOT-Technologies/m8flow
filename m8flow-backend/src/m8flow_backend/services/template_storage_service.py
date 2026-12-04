@@ -185,14 +185,14 @@ class FilesystemTemplateStorageService:
         base_dir = current_app.config.get("M8FLOW_TEMPLATES_STORAGE_DIR")
         if not base_dir:
             bpmn_spec_dir = current_app.config.get(
-                "SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR"
+                "M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR"
             )
             if bpmn_spec_dir:
                 base_dir = os.path.join(bpmn_spec_dir, "m8flow-templates")
             else:
                 raise ApiError(
                     "configuration_error",
-                    "M8FLOW_TEMPLATES_STORAGE_DIR or SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR must be configured",
+                    "M8FLOW_TEMPLATES_STORAGE_DIR or M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR must be configured",
                     status_code=500,
                 )
         return os.path.abspath(base_dir)

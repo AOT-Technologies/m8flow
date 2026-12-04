@@ -1213,7 +1213,6 @@ def test_submit_unquoted_http_url_runs_the_connector(
     thread.start()
     host, port = server.server_address
     monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_URL", f"http://{host}:{port}")
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
     monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
     try:
         user, token = _login_user(

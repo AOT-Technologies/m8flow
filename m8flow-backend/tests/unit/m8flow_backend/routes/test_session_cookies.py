@@ -16,34 +16,29 @@ from m8flow_backend.routes.session_cookies import (
 def test_session_cookies_secure_by_default_outside_local_http(monkeypatch):
     monkeypatch.delenv("M8FLOW_BACKEND_SESSION_COOKIE_SECURE", raising=False)
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "production")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "production")
     assert session_cookies_are_secure() is True
 
 
 def test_session_cookies_insecure_for_local_development(monkeypatch):
     monkeypatch.delenv("M8FLOW_BACKEND_SESSION_COOKIE_SECURE", raising=False)
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "local_development")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "local_development")
     assert session_cookies_are_secure() is False
 
 
 def test_session_cookies_insecure_for_unit_testing(monkeypatch):
     monkeypatch.delenv("M8FLOW_BACKEND_SESSION_COOKIE_SECURE", raising=False)
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "unit_testing")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "unit_testing")
     assert session_cookies_are_secure() is False
 
 
 def test_session_cookie_secure_override_true_on_local(monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "local_development")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "local_development")
     monkeypatch.setenv("M8FLOW_BACKEND_SESSION_COOKIE_SECURE", "true")
     assert session_cookies_are_secure() is True
 
 
 def test_session_cookie_secure_override_false_on_production(monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "production")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "production")
     monkeypatch.setenv("M8FLOW_BACKEND_SESSION_COOKIE_SECURE", "false")
     assert session_cookies_are_secure() is False
 

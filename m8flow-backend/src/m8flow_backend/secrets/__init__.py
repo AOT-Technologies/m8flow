@@ -249,14 +249,9 @@ def list_connectors(registry: ServiceTaskRegistry | None = None) -> list[dict[st
 def connector_proxy_url() -> str | None:
     """Active connector-proxy base URL, or None when connectors are not configured.
 
-    Prefers ``M8FLOW_BACKEND_CONNECTOR_PROXY_URL``; falls back to the Spiff-mapped
-    name after ``apply_m8flow_env_mapping()``.
+    Read from ``M8FLOW_BACKEND_CONNECTOR_PROXY_URL``.
     """
-    raw = (
-        os.environ.get("M8FLOW_BACKEND_CONNECTOR_PROXY_URL")
-        or os.environ.get("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL")
-        or ""
-    ).strip()
+    raw = (os.environ.get("M8FLOW_BACKEND_CONNECTOR_PROXY_URL") or "").strip()
     return raw or None
 
 
