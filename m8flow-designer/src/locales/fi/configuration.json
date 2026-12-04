@@ -126,65 +126,65 @@
     "metadataUnreadable": "Salaisuuden metatietoja ei voitu lukea."
   },
   "namedValues": {
-    "title": "Configuration variables",
-    "subtitle": "Tenant-scoped values used to configure processes and connectors.",
-    "add": "Add a variable",
-    "loading": "Loading configuration variables…",
-    "empty": "No configuration variables have been created for this tenant.",
-    "name": "Name",
-    "value": "Value",
-    "sensitive": "Sensitive",
-    "standard": "Standard",
-    "configured": "Configured",
-    "notConfigured": "Not configured",
-    "sensitiveHelp": "Sensitive values are stored in the configured secret provider and can never be viewed after saving.",
-    "standardHelp": "Standard values are stored with tenant configuration metadata and can be viewed while editing.",
-    "valueKeep": "Leave blank to keep the saved value. The current sensitive value cannot be displayed.",
+    "title": "Määritysmuuttujat",
+    "subtitle": "Vuokraajakohtaiset arvot, joilla määritetään prosesseja ja liittimiä.",
+    "add": "Lisää muuttuja",
+    "loading": "Ladataan määritysmuuttujia…",
+    "empty": "Tälle vuokraajalle ei ole luotu määritysmuuttujia.",
+    "name": "Nimi",
+    "value": "Arvo",
+    "sensitive": "Arkaluonteinen",
+    "standard": "Tavallinen",
+    "configured": "Määritetty",
+    "notConfigured": "Ei määritetty",
+    "sensitiveHelp": "Arkaluonteiset arvot tallennetaan määritettyyn salaisuuksien tarjoajaan, eikä niitä voi koskaan nähdä tallennuksen jälkeen.",
+    "standardHelp": "Tavalliset arvot tallennetaan vuokraajan määritysmetatietojen kanssa, ja ne näkyvät muokattaessa.",
+    "valueKeep": "Jätä tyhjäksi, jos haluat säilyttää tallennetun arvon. Nykyistä arkaluonteista arvoa ei voi näyttää.",
     "columns": {
-      "name": "Name",
-      "sensitivity": "Storage",
-      "value": "Value",
-      "updated": "Updated"
+      "name": "Nimi",
+      "sensitivity": "Tallennus",
+      "value": "Arvo",
+      "updated": "Päivitetty"
     },
-    "deleteTitle": "Delete configuration variable?",
-    "deleteDescription": "Delete \"{{name}}\"? Any processes or connector settings using it may stop working.",
-    "notAllowed": "Not allowed",
-    "notAllowedBody": "Your permissions do not allow this configuration variable action.",
+    "deleteTitle": "Poistetaanko määritysmuuttuja?",
+    "deleteDescription": "Poistetaanko ”{{name}}”? Sitä käyttävät prosessit tai liitinasetukset voivat lakata toimimasta.",
+    "notAllowed": "Ei sallittu",
+    "notAllowedBody": "Käyttöoikeutesi eivät salli tätä määritysmuuttujan toimintoa.",
     "gate": {
-      "accessDeniedTitle": "Access denied",
-      "accessDeniedBody": "You do not have permission to access this configuration variable page.",
-      "unavailableTitle": "Not available",
-      "needsTenantTitle": "Choose a tenant",
-      "unavailableBody": "You do not have permission to read configuration variables.",
-      "needsTenantBody": "Configuration variables belong to one tenant. Select a concrete tenant in the tenant selector before continuing."
+      "accessDeniedTitle": "Pääsy estetty",
+      "accessDeniedBody": "Sinulla ei ole oikeutta käyttää tätä määritysmuuttujien sivua.",
+      "unavailableTitle": "Ei käytettävissä",
+      "needsTenantTitle": "Valitse vuokraaja",
+      "unavailableBody": "Sinulla ei ole oikeutta lukea määritysmuuttujia.",
+      "needsTenantBody": "Määritysmuuttujat kuuluvat yhdelle vuokraajalle. Valitse tietty vuokraaja vuokraajavalitsimesta ennen kuin jatkat."
     },
     "new": {
-      "title": "New configuration variable",
-      "subtitle": "Choose whether this value contains sensitive data before saving.",
-      "save": "Create variable"
+      "title": "Uusi määritysmuuttuja",
+      "subtitle": "Valitse ennen tallennusta, sisältääkö tämä arvo arkaluonteisia tietoja.",
+      "save": "Luo muuttuja"
     },
     "edit": {
-      "title": "Edit configuration variable",
-      "subtitle": "Sensitive values are write-only. Supply a new value to replace one or change its sensitivity.",
-      "save": "Save changes",
-      "action": "Edit"
+      "title": "Muokkaa määritysmuuttujaa",
+      "subtitle": "Arkaluonteiset arvot ovat vain kirjoitettavia. Anna uusi arvo korvataksesi arvon tai muuttaaksesi sen arkaluonteisuutta.",
+      "save": "Tallenna muutokset",
+      "action": "Muokkaa"
     },
     "view": {
-      "title": "Configuration variable",
-      "subtitle": "View this tenant's configuration variable.",
-      "action": "View"
+      "title": "Määritysmuuttuja",
+      "subtitle": "Näytä tämän vuokraajan määritysmuuttuja.",
+      "action": "Näytä"
     },
     "validation": {
-      "name": "Name must use 1–255 letters, numbers, underscores, or hyphens.",
-      "valueRequired": "Enter a value. A new value is required when changing sensitivity."
+      "name": "Nimessä on oltava 1–255 kirjainta, numeroa, alaviivaa tai yhdysmerkkiä.",
+      "valueRequired": "Anna arvo. Uusi arvo tarvitaan, kun arkaluonteisuutta muutetaan."
     },
     "errors": {
-      "list": "Could not load configuration variables.",
-      "load": "Could not load this configuration variable.",
-      "create": "Could not create this configuration variable.",
-      "update": "Could not update this configuration variable.",
-      "delete": "Could not delete this configuration variable.",
-      "unreadable": "The configuration variable response was unreadable."
+      "list": "Määritysmuuttujien lataaminen epäonnistui.",
+      "load": "Tämän määritysmuuttujan lataaminen epäonnistui.",
+      "create": "Tämän määritysmuuttujan luominen epäonnistui.",
+      "update": "Tämän määritysmuuttujan päivittäminen epäonnistui.",
+      "delete": "Tämän määritysmuuttujan poistaminen epäonnistui.",
+      "unreadable": "Määritysmuuttujan vastausta ei voitu lukea."
     }
   }
 }
