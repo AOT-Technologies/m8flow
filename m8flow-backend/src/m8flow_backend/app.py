@@ -35,8 +35,7 @@ from m8flow_backend.startup.logging_setup import harden_logging
 from m8flow_backend.startup.process_error_guard import install_process_level_error_guards
 from m8flow_backend.startup.telemetry_setup import install_telemetry
 from m8flow_backend.integrations.auth import get_auth_provider
-from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
-from m8flow_backend.startup.env_var_mapper import apply_m8flow_env_mapping
+from m8flow_backend.config import is_unit_testing_environment
 from m8flow_backend.startup.routes import (
     register_process_model_file_fallback_routes,
     register_root_route,
@@ -115,11 +114,7 @@ class _CORSMiddleware:
 
 
 def _cors_origins() -> list[str]:
-    raw = (
-        os.environ.get("M8FLOW_BACKEND_CORS_ALLOW_ORIGINS")
-        or os.environ.get("SPIFFWORKFLOW_BACKEND_CORS_ALLOW_ORIGINS")
-        or ""
-    )
+    raw = os.environ.get("M8FLOW_BACKEND_CORS_ALLOW_ORIGINS") or ""
     origins: list[str] = list(_DEFAULT_CORS_ORIGINS)
     for part in raw.split(","):
         part = part.strip().rstrip("/")
@@ -134,7 +129,6 @@ def _cors_origins() -> list[str]:
 
 def create_app() -> FlaskApp:
     install_process_level_error_guards()
-    apply_m8flow_env_mapping()
     harden_logging()
     install_default_policy()
     install_connector_proxy_client_auth()
@@ -176,8 +170,7 @@ def create_app() -> FlaskApp:
             " Set a private value (e.g. `openssl rand -hex 32`) shared with m8flow-nats-consumer."
         )
 
-    env = (os.environ.get("M8FLOW_BACKEND_ENV") or os.environ.get("SPIFFWORKFLOW_BACKEND_ENV") or "").strip()
-    if env in {"unit_testing", "testing"} or os.environ.get("M8FLOW_CREATE_ALL_SCHEMA") == "1":
+    if is_unit_testing_environment() or os.environ.get("M8FLOW_CREATE_ALL_SCHEMA") == "1":
         create_all()
 
     session_factory = get_session_factory()

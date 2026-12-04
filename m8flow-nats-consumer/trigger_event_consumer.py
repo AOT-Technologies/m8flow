@@ -74,7 +74,7 @@ def _resolve_tenant_initiator(username: str, tenant_id: str) -> Any | None:
 
     Fetch every user with this exact username, keep only those that belong to the
     target tenant, then ignore backend-signed session-token mirror rows — duplicate
-    rows whose ``service`` is the backend's own JWT issuer (``SPIFFWORKFLOW_BACKEND_URL``)
+    rows whose ``service`` is the backend's own JWT issuer (``M8FLOW_BACKEND_URL``)
     instead of a Keycloak realm issuer. A real OIDC user and its backend-signed mirror
     are the same person, so the real row is preferred. So are rows for one Keycloak user
     under two issuer hosts, which older code could create: the row logins use wins.
@@ -94,7 +94,7 @@ def _resolve_tenant_initiator(username: str, tenant_id: str) -> Any | None:
     if len(exact_matches) == 1:
         return exact_matches[0]
 
-    backend_issuer = (current_app.config.get("SPIFFWORKFLOW_BACKEND_URL") or "").strip()
+    backend_issuer = (current_app.config.get("M8FLOW_BACKEND_URL") or "").strip()
     real_users = [
         user for user in exact_matches if (getattr(user, "service", "") or "").strip() != backend_issuer
     ]

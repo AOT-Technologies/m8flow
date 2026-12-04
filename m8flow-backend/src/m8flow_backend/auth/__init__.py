@@ -52,7 +52,7 @@ from m8flow_backend.auth.bind import (  # noqa: F401 -- re-exported public surfa
     TENANT_CONTEXT_EXEMPT_PATH_PREFIXES,
 )
 
-from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
+from m8flow_backend.config import is_unit_testing_environment
 from m8flow_backend.routes.session_cookies import clear_session_cookie, set_session_cookie
 
 logger = logging.getLogger(__name__)

@@ -90,7 +90,6 @@ def node_wire_stub(monkeypatch):
     host, port = server.server_address
     url = f"http://{host}:{port}"
     monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_URL", url)
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
     try:
         yield _NodeWireStub
     finally:
