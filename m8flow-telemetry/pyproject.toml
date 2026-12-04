@@ -7,7 +7,9 @@ license = "Apache-2.0"
 authors = [{ name = "AOT Technologies", email = "opensource@aot-technologies.com" }]
 dependencies = [
   "opentelemetry-api>=1.45.2",
-  "opentelemetry-sdk>=1.27.0",
+  # bootstrap imports LoggingHandler from opentelemetry.sdk._logs; this import
+  # fails with SDK 1.46+, so keep that range until bootstrap is updated.
+  "opentelemetry-sdk>=1.27.0,<1.46.0",
   "opentelemetry-exporter-otlp>=1.27.0",
   "opentelemetry-instrumentation>=0.48b0",
   "opentelemetry-instrumentation-logging>=0.48b0",

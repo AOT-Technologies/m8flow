@@ -108,6 +108,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system --break-system-packages \
       -r /app/m8flow-backend/pyproject.toml "/app/m8flow-telemetry[flask,asgi]" flower "flask>=3.1.3"
 
+# The dev image is the default local Compose target. Catch incompatible
+# OpenTelemetry SDK resolution during build instead of restarting the backend
+# and workers at runtime.
+RUN python -c "from m8flow_telemetry.bootstrap import LoggingHandler; assert LoggingHandler"
+
 FROM dev-dependencies AS dev
 
 RUN userdel -r ubuntu || true; groupadd -r app -g 1000 && useradd -r -u 1000 -g app -d /app -s /bin/bash app
