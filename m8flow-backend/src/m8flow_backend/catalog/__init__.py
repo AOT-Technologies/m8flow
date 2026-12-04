@@ -1400,6 +1400,15 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     except ParseError as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
 
+    if next(root.iter(BPMN + "dataStore"), None) is not None or next(root.iter(BPMN + "dataStoreReference"), None) is not None:
+        validate_stores = getattr(api, "validate_data_store_bpmn", None)
+        if validate_stores is None:
+            raise ApiError("unsupported_bpmn", "Persistent Data Stores require an upgraded m8flow-core package", 400)
+        try:
+            validate_stores(xml)
+        except ValidationError as exc:
+            raise ApiError("validation_error", str(exc), 400) from exc
+
     event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
     signal_catches = {
         node.get("id") for node in root.iter(BPMN + "intermediateCatchEvent")

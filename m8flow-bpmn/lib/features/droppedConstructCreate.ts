@@ -6,8 +6,7 @@
  * error, escalation, and non-interrupting timer cases.
  * Call activity and multi-instance are supported, so
  * their morphs and the multi-instance toggles stay in the pad.
- * Data-store persist is also dropped. The palette already omits data store;
- * this replaces stock `replaceMenuProvider` so the pad cannot morph or
+ * This replaces stock `replaceMenuProvider` so the pad cannot morph or
  * toggle a dropped construct into existence.
  *
  * A second `popupMenu.registerProvider` updater does *not* work: stock
@@ -20,7 +19,6 @@ import ReplaceMenuProvider from 'bpmn-js/lib/features/popup-menu/ReplaceMenuProv
 import type { PopupMenuTarget } from 'diagram-js/lib/features/popup-menu/PopupMenu';
 
 export const DROPPED_REPLACE_ACTIONS = [
-  'replace-with-data-store-reference',
   'replace-with-event-subprocess',
   'replace-with-message-start',
   'replace-with-message-intermediate-catch',

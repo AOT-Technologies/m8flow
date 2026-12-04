@@ -47,7 +47,7 @@
  * changes how the resulting DOM looks. Uses the app's own theme CSS
  * variables (--color-*) for visual consistency with the rest of the app,
  * not hardcoded mockup colors. Entry count follows the old bpmn-js palette
- * minus data store (see customPalette.ts), not the mockup's original 8.
+ * including data stores (see customPalette.ts), not the mockup's original 8.
  */
 .djs-palette {
   top: 20px;
@@ -91,12 +91,11 @@
 }
 
 /* bpmn-js-spiffworkflow's IoPalette still injects data-input / data-output,
-   and stock bpmn-js would add data-store. Hide every dropped create action
+   Hide every dropped create action
    here as well as omitting them from customPalette.ts — IoPalette is a
    separate DI service, so CSS is the cheap extra lock. */
 .djs-palette .entry[data-action='create.data-input'],
-.djs-palette .entry[data-action='create.data-output'],
-.djs-palette .entry[data-action='create.data-store'] {
+.djs-palette .entry[data-action='create.data-output'] {
   display: none;
 }
 
