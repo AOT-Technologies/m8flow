@@ -11,7 +11,7 @@ from m8flow_backend.errors import ApiError
 
 
 @pytest.mark.parametrize("qualified", [False, True])
-def test_signal_catch_after_event_gateway_is_rejected_before_deployment(qualified):
+def test_signal_catch_after_event_gateway_is_accepted(qualified):
     prefix = "local:" if qualified else ""
     xml = (
         '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
@@ -22,34 +22,7 @@ def test_signal_catch_after_event_gateway_is_rejected_before_deployment(qualifie
         f'<sequenceFlow id="flow" sourceRef="{prefix}wait" targetRef="{prefix}catch"/>'
         '</process></definitions>'
     )
-    with pytest.raises(ApiError, match="Signal catches after event-based gateways") as error:
-        _reject_unsupported_constructs(xml)
-    assert error.value.error_code == "unsupported_bpmn"
-    assert error.value.status_code == 400
-
-
-@pytest.mark.parametrize(("gateway", "catch", "references", "namespace", "reject"), [
-    ("wait", "catch", 'sourceRef="a:wait" targetRef="b:catch"', 'xmlns:a="urn:signals" xmlns:b="urn:signals"', True),
-    ("wait", "catch", 'sourceRef="other:wait" targetRef="other:catch"', 'xmlns:other="urn:other"', False),
-    ("wait", "catch", 'sourceRef="unknown:wait" targetRef="unknown:catch"', '', False),
-    ("literal:wait", "literal:catch", 'sourceRef="literal:wait" targetRef="literal:catch"', '', True),
-    ("wait", "catch", 'sourceRef="local:wait" targetRef="local:catch"', 'xmlns:local="urn:other"', False),
-])
-def test_signal_gateway_guard_respects_exact_ids_and_scoped_qnames(gateway, catch, references, namespace, reject):
-    xml = (
-        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
-        'xmlns:local="urn:signals" targetNamespace="urn:signals">'
-        '<process id="process" isExecutable="true">'
-        f'<eventBasedGateway id="{gateway}"/><intermediateCatchEvent id="{catch}">'
-        '<signalEventDefinition signalRef="resolved"/></intermediateCatchEvent>'
-        f'<sequenceFlow id="flow" {references} {namespace}/>'
-        '</process></definitions>'
-    )
-    if reject:
-        with pytest.raises(ApiError, match="Signal catches after event-based gateways"):
-            _reject_unsupported_constructs(xml)
-    else:
-        _reject_unsupported_constructs(xml)
+    _reject_unsupported_constructs(xml)
 
 
 @pytest.mark.parametrize(
@@ -243,3 +216,37 @@ def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
         _reject_unsupported_constructs(xml)
 
     assert validated == []
+
+
+@pytest.mark.parametrize("qualified", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("timer_count", [0, 1, 2])
+def test_gateway_timer_limit_is_per_gateway(qualified, nested, timer_count):
+    prefix = "local:" if qualified else ""
+    body = '<eventBasedGateway id="wait"/>'
+    for index in range(timer_count):
+        body += (
+            f'<sequenceFlow id="flow_{index}" sourceRef="{prefix}wait" targetRef="{prefix}timer_{index}"/>'
+            f'<intermediateCatchEvent id="timer_{index}"><timerEventDefinition>'
+            "<timeDuration>'PT5M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+        )
+    if nested:
+        body = f'<subProcess id="sub">{body}</subProcess>'
+    # A separate gateway's timer must not count toward the first gateway's limit.
+    body += (
+        '<eventBasedGateway id="other"/><sequenceFlow id="other_flow" sourceRef="other" targetRef="other_timer"/>'
+        '<intermediateCatchEvent id="other_timer"><timerEventDefinition>'
+        "<timeDuration>'PT10M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+    )
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        f'<process id="process">{body}</process></definitions>'
+    )
+    if timer_count > 1:
+        with pytest.raises(ApiError, match="gateway 'wait'.*at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)
