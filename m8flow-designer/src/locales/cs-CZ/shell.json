@@ -17,7 +17,7 @@
     "system": "Systém",
     "celery": "Celery",
     "nats": "NATS",
-    "configurationVariables": "Configuration variables"
+    "configurationVariables": "Konfigurační proměnné"
   },
   "locale": {
     "label": "Jazyk",
@@ -73,6 +73,6 @@
     "celery": "Načítání Celery…",
     "apiKeys": "Načítání klíčů API…",
     "invitation": "Načítání pozvánky…",
-    "namedValues": "Loading configuration variables…"
+    "namedValues": "Načítání konfiguračních proměnných…"
   }
 }
