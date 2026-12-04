@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_customer_eligibility" targetNamespace="https://m8flow.ai/examples/eligibility-check-child">
+  <bpmn:process id="Process_customer_eligibility" name="Reusable customer eligibility check" isExecutable="true">
+    <bpmn:ioSpecification>
+      <bpmn:dataInput id="applicantName" name="applicantName" />
+      <bpmn:dataOutput id="decision" name="decision" />
+      <bpmn:inputSet id="childInputs"><bpmn:dataInputRefs>applicantName</bpmn:dataInputRefs></bpmn:inputSet>
+      <bpmn:outputSet id="childOutputs"><bpmn:dataOutputRefs>decision</bpmn:dataOutputRefs></bpmn:outputSet>
+    </bpmn:ioSpecification>
+    <bpmn:startEvent id="childStart" name="Check requested" />
+    <bpmn:scriptTask id="checkEligibility" name="Evaluate applicant" scriptFormat="python">
+      <bpmn:ioSpecification>
+        <bpmn:dataInput id="taskApplicantName" name="applicantName" />
+        <bpmn:dataOutput id="taskDecision" name="decision" />
+      </bpmn:ioSpecification>
+      <bpmn:script>if applicantName != 'Ada Lovelace': raise Exception('Mapped applicant name was not received')&#10;try:&#10;    customerName&#10;except NameError:&#10;    pass&#10;else:&#10;    raise Exception('Parent variable name leaked into the child')&#10;try:&#10;    privateMemo&#10;except NameError:&#10;    pass&#10;else:&#10;    raise Exception('Parent-only memo leaked into the child')&#10;decision = 'approved'&#10;childAuditCode = 'checked'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="childEnd" name="Eligibility decided" />
+    <bpmn:sequenceFlow id="childFlow1" sourceRef="childStart" targetRef="checkEligibility" />
+    <bpmn:sequenceFlow id="childFlow2" sourceRef="checkEligibility" targetRef="childEnd" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="ChildDiagram"><bpmndi:BPMNPlane id="ChildPlane" bpmnElement="Process_customer_eligibility">
+    <bpmndi:BPMNShape id="childStart_di" bpmnElement="childStart"><dc:Bounds x="100" y="330" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="checkEligibility_di" bpmnElement="checkEligibility"><dc:Bounds x="200" y="308" width="140" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="childEnd_di" bpmnElement="childEnd"><dc:Bounds x="400" y="330" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="childFlow1_di" bpmnElement="childFlow1"><di:waypoint x="136" y="348" /><di:waypoint x="200" y="348" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="childFlow2_di" bpmnElement="childFlow2"><di:waypoint x="340" y="348" /><di:waypoint x="400" y="348" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>

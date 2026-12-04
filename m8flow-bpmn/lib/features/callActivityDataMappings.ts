@@ -9,6 +9,8 @@ import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { is } from 'bpmn-js/lib/util/ModelUtil';
 // @ts-expect-error missing type declarations
+import { ListGroup } from '@bpmn-io/properties-panel';
+// @ts-expect-error missing type declarations
 import { useService } from 'bpmn-js-properties-panel';
 import { insertGroupAfter } from './propertiesPanelGroups';
 import {
@@ -26,6 +28,36 @@ const LOW_PRIORITY = 500;
 const CALLED_ELEMENT_GROUP_ID = 'called_element';
 export const CALL_ACTIVITY_PROCESS_IO_REQUESTED = 'm8flow.callactivity.process_io.requested';
 export const CALL_ACTIVITY_PROCESS_IO_RETURNED = 'm8flow.callactivity.process_io.returned';
+
+function MappingField(props: any) {
+  const { field, index, mapping, onUpdate, label, childOptions, childField, processIo, translate } = props;
+  const isChildField = field === childField;
+  if (isChildField) {
+    const currentValue = mapping[field];
+    const hasCurrentOption = childOptions.some((option: any) => option.name === currentValue);
+    return h('label', { class: 'bio-properties-panel-label' }, label,
+      h('select', {
+        class: 'bio-properties-panel-input',
+        value: currentValue,
+        disabled: processIo === null,
+        onChange: (event: any) => onUpdate(index, field, event.currentTarget.value),
+        'aria-label': `${label} ${index + 1}`,
+      },
+      h('option', { value: '' }, processIo === null ? translate('Loading called process…') : translate('Select a declared value')),
+      !hasCurrentOption && currentValue ? h('option', { value: currentValue }, `${currentValue} (${translate('not declared')})`) : null,
+      childOptions.map((option: any) => h('option', { value: option.name, key: option.id || option.name }, option.name)),
+      ),
+    );
+  }
+  return h('label', { class: 'bio-properties-panel-label' }, label,
+    h('input', {
+      class: 'bio-properties-panel-input',
+      value: mapping[field],
+      onInput: (event: any) => onUpdate(index, field, event.currentTarget.value),
+      'aria-label': `${label} ${index + 1}`,
+    }),
+  );
+}
 
 function MappingList(props: any) {
   const { element, direction, moddle, commandStack, translate } = props;
@@ -74,122 +106,108 @@ function MappingList(props: any) {
 
   const childOptions = direction === 'input' ? processIo?.inputs ?? [] : processIo?.outputs ?? [];
   const childField = direction === 'input' ? 'target' : 'source';
-
   const update = (index: number, field: 'source' | 'target', value: string) => {
-    const next = mappings.map((mapping, mappingIndex) =>
+    setDrafts(mappings.map((mapping, mappingIndex) =>
       mappingIndex === index ? { ...mapping, [field]: value } : mapping,
-    );
-    setDrafts(next);
+    ));
   };
-
-  const save = () => {
-    if (mappings.some((mapping) => validateMappingReferences(mapping, direction, definitions, processIo).length > 0)) return;
-    writeMappings(element, direction, mappings, moddle, commandStack);
-    setDrafts(null);
-  };
-
-  const entries = mappings.map((mapping, index) => h(
-    'div',
-    { class: 'm8flow-call-mapping-row', key: `${direction}-${index}` },
-    ...(['source', 'target'] as const).map((field) => {
-      const isChildField = field === childField;
-      const label = field === 'source' ? sourceLabel : targetLabel;
-      if (isChildField) {
-        const currentValue = mapping[field];
-        const hasCurrentOption = childOptions.some((option: any) => option.name === currentValue);
-        return h('label', { key: field }, label,
-          h('select', {
-            class: 'bio-properties-panel-input',
-            value: currentValue,
-            disabled: processIo === null,
-            onChange: (event: any) => update(index, field, event.currentTarget.value),
-            'aria-label': `${label} ${index + 1}`,
-          },
-          h('option', { value: '' }, processIo === null ? translate('Loading called process…') : translate('Select a declared value')),
-          !hasCurrentOption && currentValue ? h('option', { value: currentValue }, `${currentValue} (${translate('not declared')})`) : null,
-          childOptions.map((option: any) => h('option', { value: option.name, key: option.id || option.name }, option.name)),
-          ),
-        );
-      }
-      return h('label', { key: field }, label,
-        h('input', {
-          class: 'bio-properties-panel-input',
-          value: mapping[field],
-          onInput: (event: any) => update(index, field, event.currentTarget.value),
-          'aria-label': `${label} ${index + 1}`,
-        }),
-      );
-    }),
-    h('button', {
-      type: 'button',
-      class: 'bio-properties-panel-button m8flow-call-mapping-remove',
-      onClick: () => {
-        const next = mappings.filter((_item, mappingIndex) => mappingIndex !== index);
-        if (drafts === null || next.length === 0) {
-          writeMappings(element, direction, [], moddle, commandStack);
-        } else if (next.length && next.every((item) => item.source.trim() && item.target.trim())) {
-          const referencesAreValid = next.every((item) =>
-            validateMappingReferences(item, direction, definitions, processIo).length === 0,
-          );
-          if (referencesAreValid) {
-            writeMappings(element, direction, next, moddle, commandStack);
-            setDrafts(null);
-          } else {
-            setDrafts(next);
-          }
-        } else {
-          setDrafts(next);
-        }
-      },
-    }, translate('Remove')),
-  ));
-
   const mappingErrors = mappings.flatMap((mapping) =>
     validateMappingReferences(mapping, direction, definitions, processIo),
   );
   const canSave = mappings.length > 0 && mappingErrors.length === 0;
+  const save = () => {
+    if (!canSave) return;
+    writeMappings(element, direction, mappings, moddle, commandStack);
+    setDrafts(null);
+  };
+  const remove = (index: number) => (event: any) => {
+    event?.stopPropagation?.();
+    const next = mappings.filter((_item, mappingIndex) => mappingIndex !== index);
+    if (drafts === null || next.length === 0) {
+      writeMappings(element, direction, [], moddle, commandStack);
+      setDrafts(null);
+    } else if (next.length && next.every((item) => item.source.trim() && item.target.trim()) && next.every((item) =>
+      validateMappingReferences(item, direction, definitions, processIo).length === 0,
+    )) {
+      writeMappings(element, direction, next, moddle, commandStack);
+      setDrafts(null);
+    } else {
+      setDrafts(next);
+    }
+  };
 
+  const items = mappings.map((mapping, index) => {
+    const summary = direction === 'input'
+      ? `${mapping.source || translate('Parent value')} → ${mapping.target || translate('Child input')}`
+      : `${mapping.source || translate('Child output')} → ${mapping.target || translate('Parent value')}`;
+    return {
+      id: `${direction}-mapping-${index}`,
+      label: summary,
+      autoOpen: drafts !== null && index === mappings.length - 1,
+      remove: remove(index),
+      entries: [
+        { id: `${direction}-mapping-source-${index}`, component: MappingField, element, field: 'source', index, mapping, onUpdate: update, label: sourceLabel, childOptions, childField, processIo, translate },
+        { id: `${direction}-mapping-target-${index}`, component: MappingField, element, field: 'target', index, mapping, onUpdate: update, label: targetLabel, childOptions, childField, processIo, translate },
+      ],
+    };
+  });
+
+  const canAdd = Boolean(processId && processIo && childOptions.length > 0);
   return h('div', { class: 'm8flow-call-mapping-list' },
-    ...entries,
+    h(ListGroup, {
+      id: `call_activity_${direction}_mappings`,
+      element,
+      items,
+      label: translate(direction === 'input' ? 'Input mappings' : 'Output mappings'),
+      shouldOpen: true,
+      translate,
+      add: canAdd ? (event: any) => {
+        event?.stopPropagation?.();
+        setDrafts([...mappings, { source: '', target: '' }]);
+      } : undefined,
+    }),
     ioError ? h('p', { class: 'bio-properties-panel-description', role: 'alert' }, ioError) : null,
     !processId ? h('p', { class: 'bio-properties-panel-description' }, translate('Select a called process to configure mappings.')) : null,
     processIo && childOptions.length === 0
       ? h('p', { class: 'bio-properties-panel-description' }, translate('The called process has no declared values for this mapping direction.'))
       : null,
-    h('div', { class: 'm8flow-call-mapping-actions' },
-      h('button', {
+    drafts !== null && canSave
+      ? h('button', {
         type: 'button',
-        class: 'bio-properties-panel-button',
-        disabled: !processId || processIo === null || childOptions.length === 0,
-        onClick: () => setDrafts([...mappings, { source: '', target: '' }]),
-      }, translate('Add mapping')),
-      drafts !== null && canSave
-        ? h('button', {
-          type: 'button',
-          class: 'bio-properties-panel-button',
-          onClick: save,
-        }, translate('Save mappings'))
-        : null,
-    ),
+        class: 'bio-properties-panel-button spiffworkflow-properties-panel-button',
+        onClick: save,
+      }, translate('Save mappings'))
+      : null,
     mappings.length > 0 && mappingErrors.length > 0
       ? h('p', { class: 'bio-properties-panel-description', role: 'alert' }, mappingErrors.join(' '))
       : null,
   );
 }
 
-function createMappingGroup(element: any, direction: 'input' | 'output', translate: any, moddle: any, commandStack: any) {
+function createMappingGroup(element: any, translate: any, moddle: any, commandStack: any) {
   return {
-    id: direction === 'input' ? 'call_activity_input_mappings' : 'call_activity_output_mappings',
-    label: translate(direction === 'input' ? 'Input mappings' : 'Output mappings'),
-    entries: [{
-      id: `${direction}_mapping_list`,
-      element,
-      direction,
-      moddle,
-      commandStack,
-      translate,
-      component: MappingList,
-    }],
+    id: 'call_activity_data_mappings',
+    label: translate('Input/Output mappings'),
+    entries: [
+      {
+        id: 'call_activity_input_mappings',
+        element,
+        direction: 'input',
+        moddle,
+        commandStack,
+        translate,
+        component: MappingList,
+      },
+      {
+        id: 'call_activity_output_mappings',
+        element,
+        direction: 'output',
+        moddle,
+        commandStack,
+        translate,
+        component: MappingList,
+      },
+    ],
   };
 }
 
@@ -197,9 +215,7 @@ export function CallActivityDataMappingsProvider(this: any, propertiesPanel: any
   this.getGroups = function (element: any) {
     return function (groups: any[]) {
       if (is(element, 'bpmn:CallActivity')) {
-        insertGroupAfter(groups, createMappingGroup(element, 'input', translate, moddle, commandStack), CALLED_ELEMENT_GROUP_ID);
-        const inputIndex = groups.findIndex((group) => group.id === 'call_activity_input_mappings');
-        groups.splice(inputIndex + 1, 0, createMappingGroup(element, 'output', translate, moddle, commandStack));
+        insertGroupAfter(groups, createMappingGroup(element, translate, moddle, commandStack), CALLED_ELEMENT_GROUP_ID);
       }
       return groups;
     };
@@ -213,4 +229,3 @@ export const callActivityDataMappingsModule = {
   __init__: ['callActivityDataMappingsProvider'],
   callActivityDataMappingsProvider: ['type', CallActivityDataMappingsProvider],
 };
-

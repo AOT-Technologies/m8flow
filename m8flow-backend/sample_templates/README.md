@@ -14,7 +14,8 @@ Pre-built workflow templates that can be loaded into the database on startup.
 | [`PostgreSQL Table Lifecycle Management.zip`](#template-6) | PostgreSQL Table Lifecycle Management |
 | [`Expense Claim with DMN and SMTP Connector.zip`](#template-7) | Expense claim approval combining a form, DMN auto-approval routing, and SMTP email notifications |
 | [`Recurring Timer Start Verification.zip`](#template-8) | Verifies that a published recurring timer start creates independent process instances automatically |
-| [`Call Activity Data Mapping.zip`](#template-9) | Shows renamed child-process input/output mappings and keeps unmapped data private |
+| [`Eligibility Check Child.zip`](#template-9) | Reusable child process for the call-activity mapping example |
+| [`Call Activity Data Mapping.zip`](#template-10) | Shows renamed child-process input/output mappings and keeps unmapped data private |
 
 
 
@@ -274,12 +275,22 @@ The editable BPMN source is [`Recurring Timer Start Verification.bpmn`](Recurrin
 
 <a id="template-9"></a>
 
-#### 9. `Call Activity Data Mapping.zip`
+#### 9. `Eligibility Check Child.zip`
 
-This customer-intake example contains its parent and called eligibility process in one BPMN collaboration. The parent maps `customerName` to the child's `applicantName` input, then maps the child's `decision` output to the parent's `eligibilityResult`. It checks that the parent's `privateMemo` remains unchanged and the child's unmapped `childAuditCode` does not leak back.
+This reusable child process declares an `applicantName` input and a `decision` output in the process-level `ioSpecification`. The **Evaluate applicant** script task also displays task-level I/O declarations with those names. The process-level declarations are the values used by the Call Activity mapping and the child script. Import and publish this child before configuring the **Call Activity Data Mapping** parent template. If you edit the process-level declarations, keep their IDs and names aligned with `applicantName` and `decision`, then republish the child and reselect it in the parent.
 
-Import this template and create a process model. Select **Check customer eligibility** and use **Launch Editor** to open the child process diagram in the same file; no Search or separate child model is needed.
+The editable BPMN source is [`Eligibility Check Child.bpmn`](Eligibility%20Check%20Child.bpmn), and the in-template guide is [`Eligibility Check Child.md`](Eligibility%20Check%20Child.md).
 
-Publish the model, start the **Customer intake** collaboration participant, and let its Call Activity invoke the eligibility process. The example completes automatically when the associations work; script tasks fail the process if a mapping or data-isolation assertion fails. The modeler does not yet provide dedicated controls for these associations. They can be inspected in **View XML** and authored there or in another BPMN editor. See [BPMN support](../../docs/reference/bpmn-support.md#call-activities) for the supported mapping subset and compatibility behavior.
+---
+
+<a id="template-10"></a>
+
+#### 10. `Call Activity Data Mapping.zip`
+
+This customer-intake example contains one executable parent process. The separately published **Eligibility Check Child** is invoked by the Call Activity. The parent maps `customerName` to the child's `applicantName` input, then maps the child's `decision` output to the parent's `eligibilityResult`. It checks that the parent's `privateMemo` remains unchanged and the child's unmapped `childAuditCode` does not leak back.
+
+Import **Eligibility Check Child.zip** first, create a process model from it, and publish it. Then import this template and create the parent model. Select **Check customer eligibility**, use **Search** in Called Element to choose the published child model, and create the input/output mappings.
+
+Publish and start the parent process directly. Since it has one executable process and no collaboration, starting it does not ask for an executable pool or correlation key. The example completes automatically when the associations work; script tasks fail the process if a mapping or data-isolation assertion fails. See [BPMN support](../../docs/reference/bpmn-support.md#call-activities) for the supported mapping subset and compatibility behavior.
 
 The editable BPMN source is [`Call Activity Data Mapping.bpmn`](Call%20Activity%20Data%20Mapping.bpmn), and the in-template guide is [`Call Activity Data Mapping.md`](Call%20Activity%20Data%20Mapping.md).

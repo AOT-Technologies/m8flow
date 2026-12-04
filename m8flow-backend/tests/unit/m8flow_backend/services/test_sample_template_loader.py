@@ -12,7 +12,8 @@ from m8flow_backend.services import sample_template_loader as loader
 def test_version_is_v3():
     assert loader.VERSION == "V3"
     assert loader._template_version("recurring-timer-start-verification") == "V4"
-    assert loader._template_version("call-activity-data-mapping") == "V6"
+    assert loader._template_version("call-activity-data-mapping") == "V7"
+    assert loader._template_version("eligibility-check-child") == "V4"
     assert loader._template_version("other-sample") == "V3"
 
 
@@ -39,32 +40,76 @@ def test_recurring_timer_verification_template_has_reviewer_pool():
     assert lane.findtext("bpmn:flowNodeRef", namespaces=ns) == "Task_inspect_occurrence"
 
 
-def test_call_activity_mapping_template_contains_parent_and_called_child_in_one_collaboration():
+def test_call_activity_mapping_templates_use_a_separate_child_model_without_collaboration():
     import xml.etree.ElementTree as ET
     import zipfile
     from pathlib import Path
 
     sample_dir = Path(loader._SAMPLE_TEMPLATES_DIR)
-    bpmn_name = "Call Activity Data Mapping.bpmn"
-    bpmn_source = (sample_dir / bpmn_name).read_bytes()
+    parent_name = "Call Activity Data Mapping.bpmn"
+    child_name = "Eligibility Check Child.bpmn"
+    parent_source = (sample_dir / parent_name).read_bytes()
+    child_source = (sample_dir / child_name).read_bytes()
     with zipfile.ZipFile(sample_dir / "Call Activity Data Mapping.zip") as archive:
-        packaged_bpmn = archive.read(bpmn_name)
+        packaged_parent = archive.read(parent_name)
+    with zipfile.ZipFile(sample_dir / "Eligibility Check Child.zip") as archive:
+        packaged_child = archive.read(child_name)
 
-    assert packaged_bpmn == bpmn_source
+    assert packaged_parent == parent_source
+    assert packaged_child == child_source
     ns = {"bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL"}
-    root = ET.fromstring(packaged_bpmn)
-    process_ids = {p.get("id") for p in root.findall("bpmn:process", ns)}
-    call = root.find(".//bpmn:callActivity", ns)
-    participants = root.findall("bpmn:collaboration/bpmn:participant", ns)
+    parent_root = ET.fromstring(packaged_parent)
+    child_root = ET.fromstring(packaged_child)
+    parent_processes = parent_root.findall("bpmn:process", ns)
+    child_processes = child_root.findall("bpmn:process", ns)
+    call = parent_root.find(".//bpmn:callActivity", ns)
 
-    assert process_ids == {"Process_customer_intake", "Process_customer_eligibility"}
+    assert len(parent_processes) == 1
+    assert parent_processes[0].get("id") == "Process_customer_intake"
+    assert parent_root.find("bpmn:collaboration", ns) is None
+    assert len(child_processes) == 1
+    assert child_processes[0].get("id") == "Process_customer_eligibility"
     assert call is not None
     assert call.get("calledElement") == "Process_customer_eligibility"
-    assert {participant.get("processRef") for participant in participants} == process_ids
-    assert root.find(".//bpmn:dataInputAssociation/bpmn:sourceRef", ns).text == "customerName"
-    assert root.find(".//bpmn:dataOutputAssociation/bpmn:targetRef", ns).text == "eligibilityResult"
-    assert root.find(".//bpmn:process[@id='Process_customer_eligibility']//bpmn:dataInput[@name='applicantName']", ns) is not None
-    assert root.find(".//bpmn:process[@id='Process_customer_eligibility']//bpmn:dataOutput[@name='decision']", ns) is not None
+    assert parent_root.find(".//bpmn:dataInputAssociation/bpmn:sourceRef", ns).text == "customerName"
+    assert parent_root.find(".//bpmn:dataOutputAssociation/bpmn:targetRef", ns).text == "eligibilityResult"
+    child_input = child_root.find(".//bpmn:dataInput[@name='applicantName']", ns)
+    child_output = child_root.find(".//bpmn:dataOutput[@name='decision']", ns)
+    assert child_input is not None
+    assert child_input.get("id") == "applicantName"
+    assert child_output is not None
+    assert child_output.get("id") == "decision"
+    assert child_root.findtext(".//bpmn:inputSet/bpmn:dataInputRefs", namespaces=ns) == "applicantName"
+    assert child_root.findtext(".//bpmn:outputSet/bpmn:dataOutputRefs", namespaces=ns) == "decision"
+    child_script = child_root.findtext(".//bpmn:scriptTask/bpmn:script", namespaces=ns)
+    assert child_script is not None
+    assert "applicantName" in child_script
+    assert "decision = 'approved'" in child_script
+    task_input = child_root.find(".//bpmn:scriptTask/bpmn:ioSpecification/bpmn:dataInput", ns)
+    task_output = child_root.find(".//bpmn:scriptTask/bpmn:ioSpecification/bpmn:dataOutput", ns)
+    assert task_input is not None and task_input.get("name") == "applicantName"
+    assert task_output is not None and task_output.get("name") == "decision"
+
+
+def test_child_mapping_names_survive_template_process_id_remapping():
+    import xml.etree.ElementTree as ET
+    from pathlib import Path
+
+    from m8flow_backend.services.template_service import TemplateService
+
+    sample_dir = Path(loader._SAMPLE_TEMPLATES_DIR)
+    source = (sample_dir / "Eligibility Check Child.bpmn").read_bytes()
+    transformed, _ = TemplateService._transform_bpmn_content(source, "eligibility-child-import")
+
+    root = ET.fromstring(transformed)
+    ns = {"bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL"}
+    child_input = root.find(".//bpmn:dataInput[@name='applicantName']", ns)
+    child_output = root.find(".//bpmn:dataOutput[@name='decision']", ns)
+
+    assert child_input is not None and child_input.get("id") == "applicantName"
+    assert child_output is not None and child_output.get("id") == "decision"
+    assert root.findtext(".//bpmn:inputSet/bpmn:dataInputRefs", namespaces=ns) == "applicantName"
+    assert root.findtext(".//bpmn:outputSet/bpmn:dataOutputRefs", namespaces=ns) == "decision"
 
 
 class _Query:

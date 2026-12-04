@@ -81,7 +81,7 @@ dedicated controls for authoring these input/output associations. The editable
 **View XML** dialog is the in-app authoring path; mappings can also be authored
 in an external BPMN editor. The browser regression test covers preservation
 when a mapped diagram is imported, saved, and reloaded.
-The [Call Activity Data Mapping sample template](../../m8flow-backend/sample_templates/README.md#template-9)
+The [Call Activity Data Mapping sample template](../../m8flow-backend/sample_templates/README.md#template-10)
 demonstrates a renamed input, a mapped output, and data that remains private to
 each process.
 

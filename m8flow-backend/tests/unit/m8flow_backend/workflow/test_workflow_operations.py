@@ -336,6 +336,10 @@ CALL_ACTIVITY_MAPPED_CHILD_BPMN = """\
     </bpmn:ioSpecification>
     <bpmn:startEvent id="childStart" />
     <bpmn:scriptTask id="calculate" scriptFormat="python">
+      <bpmn:ioSpecification>
+        <bpmn:dataInput id="taskPatientName" name="patientName" />
+        <bpmn:dataOutput id="taskAnswer" name="answer" />
+      </bpmn:ioSpecification>
       <bpmn:script>if patientName != 'Ada': raise Exception('Renamed input was not passed')
 try:
     customerName

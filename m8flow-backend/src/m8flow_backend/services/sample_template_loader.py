@@ -35,7 +35,8 @@ VERSION = "V3"
 # Template versions are immutable storage keys. This exception lets the timer
 # verification template ship its BPMN update without re-versioning every sample.
 _TEMPLATE_VERSION_OVERRIDES = {
-    "call-activity-data-mapping": "V6",
+    "call-activity-data-mapping": "V7",
+    "eligibility-check-child": "V4",
     "recurring-timer-start-verification": "V4",
 }
 UNIQUE_TEMPLATE_CONSTRAINT = "uq_template_key_version_tenant"

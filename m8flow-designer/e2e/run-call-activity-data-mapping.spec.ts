@@ -3,19 +3,24 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 import { editorCredentials, useSession } from './helpers/auth';
-import { newStamp, setModelStatus, setPrimaryFile, startMockInstance, useActiveCatalog } from './helpers/mockCatalog';
+import { newStamp, setModelStatus, setPrimaryFile, useActiveCatalog } from './helpers/mockCatalog';
 import { openPropertiesPanelGroup, selectElement } from './helpers/diagram';
 import { readProcessModelFile, seedProcessModelFile } from './helpers/seedFixture';
-import { waitForStatus } from './helpers/processFlow';
+import { waitForInstancePage, waitForStatus } from './helpers/processFlow';
 
 const groupId = `e2e-call-mapping-${newStamp()}`;
 const modelId = 'customer-intake';
+const childModelId = 'eligibility-check';
 const modelRoute = `${groupId}:${modelId}`;
+const childModelRoute = `${groupId}:${childModelId}`;
 
 const catalog = useActiveCatalog(
   test,
   { id: groupId, name: `E2E Call Activity Mapping ${newStamp()}` },
-  [{ id: modelId, name: 'Customer Intake Mapping', status: 'draft', files: false, instance: false }],
+  [
+    { id: childModelId, name: 'Eligibility Check Child', status: 'draft', files: false, instance: false },
+    { id: modelId, name: 'Customer Intake Mapping', status: 'draft', files: false, instance: false },
+  ],
 );
 
 test('Call Activity mapping sample workflow passes only its mapped data and completes', async ({ page }) => {
@@ -23,6 +28,11 @@ test('Call Activity mapping sample workflow passes only its mapped data and comp
   await useSession(page, editorCredentials());
 
   const bpmnFileName = 'Call Activity Data Mapping.bpmn';
+  const childFileName = 'Eligibility Check Child.bpmn';
+  const childBpmn = readFileSync(
+    new URL('../../m8flow-backend/sample_templates/Eligibility Check Child.bpmn', import.meta.url),
+    'utf-8',
+  );
   const bpmn = readFileSync(
     new URL('../../m8flow-backend/sample_templates/Call Activity Data Mapping.bpmn', import.meta.url),
     'utf-8',
@@ -32,26 +42,48 @@ test('Call Activity mapping sample workflow passes only its mapped data and comp
   const unmappedBpmn = bpmn.replace(
     /(<bpmn:callActivity id="eligibilityCall"[\s\S]*?>)[\s\S]*?(<\/bpmn:callActivity>)/,
     '$1$2',
-  );
+  ).replace('calledElement="Process_customer_eligibility"', 'calledElement=""');
   expect(unmappedBpmn).not.toContain('id="mapCustomerName"');
   expect(unmappedBpmn).not.toContain('id="mapEligibilityResult"');
+  await seedProcessModelFile(page, childFileName, childBpmn, childModelRoute);
+  await setPrimaryFile(page, childModelRoute, childFileName);
+
+  // The child template should arrive with its task-level Input/Output
+  // Management rows already named to match the parent mapping contract.
+  await page.goto(`/processes/${childModelRoute}/modeler/${encodeURIComponent(childFileName)}`);
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await selectElement(page, 'checkEligibility');
+  const childIo = await openPropertiesPanelGroup(page, 'ioProperties');
+  await childIo.getByText('Inputs', { exact: true }).click();
+  await expect(childIo.getByText('applicantName', { exact: true })).toBeVisible();
+  await childIo.getByText('Outputs', { exact: true }).click();
+  await expect(childIo.getByText('decision', { exact: true })).toBeVisible();
+
+  await setModelStatus(page, childModelRoute, 'published');
   await seedProcessModelFile(page, bpmnFileName, unmappedBpmn, modelRoute);
   await setPrimaryFile(page, modelRoute, bpmnFileName);
 
-  // Both related processes live in the same BPMN file, so the editor reads
-  // the child declarations directly and offers them in the mapping controls.
+  // The child is a separately published model, so the editor resolves its
+  // declared inputs and outputs through the Called Element process search.
   await page.goto(`/processes/${modelRoute}/modeler/${encodeURIComponent(bpmnFileName)}`);
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await selectElement(page, 'eligibilityCall');
 
+  const calledElement = await openPropertiesPanelGroup(page, 'called_element');
+  await calledElement.getByRole('button', { name: 'Search', exact: true }).click();
+  const processSearch = page.getByRole('dialog', { name: 'Search process models' });
+  await processSearch.getByText('Eligibility Check Child', { exact: true }).click();
+
+  await openPropertiesPanelGroup(page, 'call_activity_data_mappings');
   const inputMappings = await openPropertiesPanelGroup(page, 'call_activity_input_mappings');
-  await inputMappings.getByRole('button', { name: 'Add mapping', exact: true }).click();
+  await expect(inputMappings.getByTitle('Create new list item')).toBeEnabled();
+  await inputMappings.getByTitle('Create new list item').click();
   await inputMappings.getByLabel('Parent value ID 1').fill('customerName');
   await inputMappings.getByLabel('Child input name 1').selectOption({ label: 'applicantName' });
   await inputMappings.getByRole('button', { name: 'Save mappings', exact: true }).click();
 
   const outputMappings = await openPropertiesPanelGroup(page, 'call_activity_output_mappings');
-  await outputMappings.getByRole('button', { name: 'Add mapping', exact: true }).click();
+  await outputMappings.getByTitle('Create new list item').click();
   await outputMappings.getByLabel('Child output name 1').selectOption({ label: 'decision' });
   await outputMappings.getByLabel('Parent value ID 1').fill('eligibilityResult');
   await outputMappings.getByRole('button', { name: 'Save mappings', exact: true }).click();
@@ -75,10 +107,11 @@ test('Call Activity mapping sample workflow passes only its mapped data and comp
   expect(savedBpmn).toContain('<bpmn:targetRef>eligibilityResult</bpmn:targetRef>');
 
   await setModelStatus(page, modelRoute, 'published');
-
-  const instanceId = await startMockInstance(page, modelRoute, {
-    bpmn_process_id: 'Process_customer_intake',
-  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start process', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Start process', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Start a collaboration participant' })).toHaveCount(0);
+  const instanceId = await waitForInstancePage(page);
   catalog.instances.push(instanceId);
   const completed = await waitForStatus(page, instanceId, 'complete');
 
