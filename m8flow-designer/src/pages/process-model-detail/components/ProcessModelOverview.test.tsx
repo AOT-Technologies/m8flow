@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -137,11 +137,14 @@ describe('ProcessModelOverview', () => {
     expect(screen.getByText('invoice-approval.bpmn')).toBeInTheDocument();
     expect(screen.getByText('Primary')).toBeInTheDocument();
     const groupLinks = screen.getAllByRole('link', { name: /Finance/ });
-    expect(groupLinks).toHaveLength(2);
+    expect(groupLinks).toHaveLength(3);
     for (const link of groupLinks) {
       expect(link).toHaveAttribute('href', '/processes?group=finance');
     }
-    expect(screen.getByRole('button', { name: 'All processes' })).toBeInTheDocument();
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(breadcrumbs.getByRole('link', { name: 'Process Groups' })).toHaveAttribute('href', '/processes');
+    expect(breadcrumbs.getByRole('link', { name: 'Finance' })).toHaveAttribute('href', '/processes?group=finance');
+    expect(breadcrumbs.getByText(DETAIL.display_name)).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows active timer-start schedule times for a published model', () => {
@@ -169,7 +172,7 @@ describe('ProcessModelOverview', () => {
     expect(screen.queryByText('1 active schedule')).not.toBeInTheDocument();
   });
 
-  it('navigates back to the process list from the button', async () => {
+  it('navigates back to the process list from the breadcrumb', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={['/processes/finance:invoice-approval']}>
@@ -188,7 +191,7 @@ describe('ProcessModelOverview', () => {
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByRole('button', { name: 'All processes' }));
+    await user.click(screen.getByRole('link', { name: 'Process Groups' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/processes');
   });
 

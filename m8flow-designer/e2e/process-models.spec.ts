@@ -461,7 +461,13 @@ test.describe('Process model page for a tenant with data', () => {
     // Organization-wide data (owners, run stats) is tenant-admin only.
     await useSession(page, tenantAdminCredentials());
     await page.goto(`/processes/${route(M.live)}`);
-    await expect(page.getByRole('button', { name: 'All processes' })).toBeEnabled();
+    const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(breadcrumbs.getByRole('link', { name: 'Process Groups' })).toHaveAttribute('href', '/processes');
+    await expect(breadcrumbs.getByRole('link', { name: active.groupName, exact: true })).toHaveAttribute(
+      'href',
+      `/processes?group=${encodeURIComponent(active.groupId)}`,
+    );
+    await expect(breadcrumbs.getByText(M.live.name, { exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: M.live.name, exact: true })).toBeVisible();
     const status = page.getByTestId('process-model-status');
     await expect(status).toContainText('Published');
@@ -506,13 +512,13 @@ test.describe('Process model page for a tenant with data', () => {
     await expect(tests.getByRole('heading', { name: 'Script unit tests' })).toBeVisible();
     await expect(tests.getByRole('button', { name: 'Create script unit test' })).toBeEnabled();
 
-    await page.getByRole('button', { name: 'All processes' }).click();
+    await breadcrumbs.getByRole('link', { name: 'Process Groups' }).click();
     await expect(page).toHaveURL(/\/processes$/);
 
     logResult('PRC-33', {
       scenario: 'Labels and controls of a published process model page',
-      actions: ['Open the model page', 'Check header, numbers, facts, sections, file tooltips', 'Click "All processes"'],
-      expected: 'All labels, sections and enabled buttons shown; file buttons have tooltips; primary file has no Delete; "All processes" goes back',
+      actions: ['Open the model page', 'Check header, numbers, facts, sections, file tooltips', 'Click the "Process Groups" breadcrumb'],
+      expected: 'Breadcrumb shows Process Groups › group › model; all labels, sections and enabled buttons shown; file buttons have tooltips; primary file has no Delete; "Process Groups" goes back',
       actual: 'All labels, column headers and tooltips matched; primary file has no Delete or Set as primary; back to Processes',
       messages: ['Live. New instances can be started.', 'BPMN, form schema and UI schema'],
     });
