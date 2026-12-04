@@ -1,3 +1,9 @@
+<#--
+SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <#import "template.ftl" as layout>
 <@layout.registrationLayout displayMessage=!messagesPerField.existsError('password','password-confirm'); section>
     <#if section = "header">

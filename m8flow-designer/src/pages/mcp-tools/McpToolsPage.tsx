@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { ChevronDown, ChevronRight, RefreshCw, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The PostgreSQL schema Alembic builds must match the pinned core ORM.
 
 A new core wheel that adds a column, table, index, or constraint, or changes a

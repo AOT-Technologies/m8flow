@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """``AuthService``: the concrete orchestrator that owns the auth *flows* on top
 of any ``AuthProvider`` (authProvider-analysis combined design, section 3.3).
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 import pytest
 
 from m8flow_backend.services.tenant_service import INVALID_TENANT_NAME_MESSAGE, TenantService

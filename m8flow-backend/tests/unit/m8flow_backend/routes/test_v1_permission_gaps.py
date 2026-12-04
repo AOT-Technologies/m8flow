@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for closing the v1.py routes that authenticated but
 never checked permission (architecture review follow-up to the
 `@require_permission` decorator introduced in authorization/decorators.py).

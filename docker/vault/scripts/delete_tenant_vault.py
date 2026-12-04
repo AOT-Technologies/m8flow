@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Operator-controlled cleanup of one deleted tenant's Vault data and identity."""
 
 from __future__ import annotations

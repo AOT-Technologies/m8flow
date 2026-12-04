@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for token resolution in :mod:`src.utils.context`.
 
 Focus: the per-request forwarded ``Authorization`` bearer token. The m8flow-backend

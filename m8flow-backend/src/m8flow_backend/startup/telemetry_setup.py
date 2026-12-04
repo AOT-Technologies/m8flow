@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Wire m8flow-backend into the shared OTel bootstrap (m8flow_telemetry).
 
 Same call shape as m8flow-nats-consumer: opt-in via

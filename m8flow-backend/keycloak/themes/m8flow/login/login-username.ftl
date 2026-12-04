@@ -1,3 +1,9 @@
+<#--
+SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <#import "template.ftl" as layout>
 <@layout.registrationLayout displayMessage=false displayInfo=false; section>
     <#if section = "header">

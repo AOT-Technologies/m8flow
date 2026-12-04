@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * URL checks for expect(page).toHaveURL(...). They compare plain strings, so
  * no RegExp is built from variables (ids, file names).

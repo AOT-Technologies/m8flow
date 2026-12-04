@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # m8flow-backend/src/m8flow_backend/routes/login_controller.py
 """Browser-redirect Keycloak login/logout.
 

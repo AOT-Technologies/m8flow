@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Test stub for `@monaco-editor/react`. vite.config's `test.alias` points the
 // package here so tests render a plain, controlled <textarea> instead of the
 // real Monaco editor (which needs a browser). Mirrors the props EditorDialog

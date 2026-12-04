@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Node 24 on Debian Trixie with Debian's fixed ACL, attr, and zlib releases.
 FROM node:24.22.1-trixie-slim
 

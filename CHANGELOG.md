@@ -12,6 +12,8 @@ after you upgrade.
 
 ### Changed
 
+* Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
+
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed

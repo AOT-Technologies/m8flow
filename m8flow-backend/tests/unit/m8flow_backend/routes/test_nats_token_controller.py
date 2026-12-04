@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """POST /m8flow/nats-tokens stores keys under the canonical tenant row id.
 
 Regression: ``require_tenant_id`` returns the raw ``m8flow_selected_tenant`` cookie,

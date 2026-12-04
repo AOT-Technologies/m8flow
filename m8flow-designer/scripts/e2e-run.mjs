@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Runs the Playwright e2e suite and saves the results as a new run folder:
 //   e2e/reports/<YYYY-MM-DD_HH-mm-ss>/report.html         report of this run
 //   e2e/reports/<YYYY-MM-DD_HH-mm-ss>/results.json        every test's result + errors

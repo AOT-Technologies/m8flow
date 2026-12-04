@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # ── m8flow shared Python/Ubuntu base image ───────────────────────────────────
 # Reusable base for m8flow backend-related images (API, Celery worker, flower).
 # It carries the OS toolchain + Python + uv so service builds don't reinstall them

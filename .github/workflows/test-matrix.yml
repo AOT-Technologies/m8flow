@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs the backend and designer unit tests across the supported Python and
 # Node.js versions and operating systems. The per-component DevX CI builds and
 # scans the images on Linux; this workflow checks that development and tests

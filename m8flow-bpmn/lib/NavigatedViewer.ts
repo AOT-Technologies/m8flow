@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // @ts-nocheck
 /**
  * M8Flow process instance NavigatedViewer — camunda-bpmn-js shaped.

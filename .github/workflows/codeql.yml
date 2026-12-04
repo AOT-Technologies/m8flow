@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # CodeQL static analysis for the Python services and the TypeScript designer.
 # Complements the Semgrep and SonarQube scans that each component's DevX CI
 # runs. Results appear under Security → Code scanning.

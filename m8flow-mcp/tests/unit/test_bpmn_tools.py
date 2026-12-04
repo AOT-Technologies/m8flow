@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """BPMN/file tools against the next-gen file routes (raw bytes in and out)."""
 
 from __future__ import annotations

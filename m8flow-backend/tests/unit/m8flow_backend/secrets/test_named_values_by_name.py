@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reading a configuration variable's value by name (used by the NATS notification worker).
 
 Values come from the default database secret provider here; with Vault enabled the same

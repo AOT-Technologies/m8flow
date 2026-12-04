@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """CORS at the Connexion ASGI edge + served-object / entrypoint checks.
 
 Preflight OPTIONS and Connexion-layer errors never reach Flask, so CORS must

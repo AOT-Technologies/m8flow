@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """URL helpers for safely embedding user-supplied values in request paths."""
 
 from __future__ import annotations

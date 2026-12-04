@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Build realm-info-mapper provider JAR (Keycloak 26; JDK 25 LTS compiling to Java 17 bytecode).
 FROM eclipse-temurin:25-jdk AS builder
 ARG MAVEN_VERSION=3.9.9

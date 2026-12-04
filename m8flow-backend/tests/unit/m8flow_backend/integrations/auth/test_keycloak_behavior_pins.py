@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Characterization pins for the Keycloak auth provider (authProvider-analysis
 redesign, Phase 0).
 

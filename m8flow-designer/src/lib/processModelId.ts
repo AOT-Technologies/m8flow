@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Process model identifiers use `/` on disk and in API `id` fields.
  * React Router path segments and the backend detail route use `:` instead.

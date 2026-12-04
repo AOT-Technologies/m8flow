@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Low-level SMTP send. The one place "connect and send an email" logic
 lives -- config resolution (env-based global settings vs. per-tenant
 encrypted secrets) stays with each caller, since those are deliberately

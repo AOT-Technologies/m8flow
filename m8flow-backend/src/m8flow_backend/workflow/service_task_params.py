@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Service-task parameter values are Python expressions.
 
 The properties panel writes URL fields as raw strings (``https://…``), which

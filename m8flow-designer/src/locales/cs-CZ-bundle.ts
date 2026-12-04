@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Translation } from '.';
 import acceptInvitation from './cs-CZ/acceptInvitation.json';
 import apiKeys from './cs-CZ/apiKeys.json';

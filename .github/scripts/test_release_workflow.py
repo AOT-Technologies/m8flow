@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Behaviour tests for the release workflows' own shell logic.
 
 These run the real `run:` blocks out of the workflow files, so the gating a

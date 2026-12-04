@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from datetime import datetime, timezone
 
 from m8flow_backend.authorization.decorators import require_permission

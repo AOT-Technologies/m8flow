@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 package com.m8flow.keycloak.mapper;
 
 import org.keycloak.models.ClientSessionContext;

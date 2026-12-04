@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Load sample template ZIP files into the database at startup.
 
 Controlled by the M8FLOW_LOAD_SAMPLE_TEMPLATES environment variable.

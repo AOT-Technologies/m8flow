@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Pure geometry + color decisions behind the process modeler / process
  * instance viewer's custom BPMN icon set. `customRenderer.ts` owns the

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """InMemoryAuthProvider runs the AuthProvider conformance suite. See ``testing/conformance.py`` for the
 contract itself and ``test_keycloak_conformance.py`` for the second
 implementation running the identical suite.

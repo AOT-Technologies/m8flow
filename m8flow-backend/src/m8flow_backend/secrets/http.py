@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """HashiCorp Vault KV v2 + AppRole HTTP adapter.
 
 Talks to Vault over ``requests``. Tests inject in-memory stores instead of this

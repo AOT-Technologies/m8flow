@@ -1,4 +1,9 @@
 #!/bin/bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Usage:
 #   ./run_m8flow_alembic.sh upgrade head
 #   ./run_m8flow_alembic.sh current

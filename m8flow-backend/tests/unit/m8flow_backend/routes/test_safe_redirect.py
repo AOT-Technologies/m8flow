@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Open-redirect guard for post-login / post-logout destinations."""
 
 from __future__ import annotations

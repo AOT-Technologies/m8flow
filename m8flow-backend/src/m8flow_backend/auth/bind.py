@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Request-time tenant binding and PostgreSQL RLS session settings.
 
 Resolves the active tenant once per request into flask.g and the tenant

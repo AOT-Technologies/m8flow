@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from m8flow_telemetry.bootstrap import (
     get_meter,
     instrument_asgi_app,

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Realm/issuer-string helpers derived from a persisted ``UserModel.service``
 column -- not from a raw token payload.
 

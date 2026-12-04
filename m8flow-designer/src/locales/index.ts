@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import enCommon from './en-US/common.json';
 import enHome from './en-US/home.json';
 import enShell from './en-US/shell.json';

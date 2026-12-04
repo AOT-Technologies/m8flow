@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP resources for m8flow workflow management.
 
 Resources allow AI to "read" workflows like documents without executing tools.

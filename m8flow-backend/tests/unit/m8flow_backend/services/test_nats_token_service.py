@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """NatsTokenService against the real ORM schema.
 
 Regression: the model on this branch was a placeholder (``key_hash``/``name``), so
