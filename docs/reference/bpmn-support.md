@@ -52,6 +52,11 @@ receipts in the application database. A failed attempt remains retryable, and
 committed delivery does not consume the same occurrence twice. Later catchers
 do not receive old occurrences.
 
+Each poll reserves capacity for signal deliveries even when due timer or
+message jobs fill the scheduler queue. Unused capacity is available to the
+other queue. A custom positive batch limit of one permits one item from each
+queue, up to two total; larger limits keep their total batch cap.
+
 Publishing or resuming a model enables its current release's Signal Starts.
 Pausing, unpublishing or deleting it disables new Signal Start subscriptions;
 already captured deliveries retain their release. Existing running instances

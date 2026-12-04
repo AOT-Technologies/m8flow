@@ -2,7 +2,12 @@
 
 import pytest
 
-from .signal_broadcast_support import exercise_broadcast, exercise_multifile_start_release, exercise_start_lifecycle
+from .signal_broadcast_support import (
+    exercise_broadcast,
+    exercise_multifile_start_release,
+    exercise_saturated_scheduler,
+    exercise_start_lifecycle,
+)
 
 
 pytestmark = pytest.mark.usefixtures("host_db")
@@ -25,3 +30,9 @@ def test_signal_starts_follow_model_lifecycle(status):
 
 def test_signal_starts_follow_all_published_files_and_captured_release():
     exercise_multifile_start_release()
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3])
+@pytest.mark.parametrize("use_celery", [False, True])
+def test_busy_scheduler_cannot_starve_signal_deliveries(limit, use_celery):
+    exercise_saturated_scheduler(limit=limit, use_celery=use_celery)

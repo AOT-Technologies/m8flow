@@ -4074,6 +4074,32 @@ def run_due(
 ) -> int:
     """Poll due scheduler jobs and durable signal deliveries for an explicit tenant.
 
+    Reserve one slot for signals so a busy scheduler cannot starve them. A
+    positive limit of one allows one item from each queue (at most two total).
+    With no explicit tenant, only scheduler jobs run and the limit is unchanged.
+    """
+    return _run_due_bounded(
+        session, now=now, limit=2 if tenant_id is not None and limit == 1 else limit,
+        worker_id=worker_id, tenant_id=tenant_id,
+        queue_limit=1 if limit == 1 else None,
+    )
+
+
+def _run_due_bounded(
+    session: Session,
+    *,
+    now: datetime | None = None,
+    limit: int = 100,
+    worker_id: str = "inline",
+    tenant_id: str | None = None,
+    queue_limit: int | None = None,
+) -> int:
+    """Drain both queues within the caller's remaining aggregate budget.
+
+    ``queue_limit`` caps each queue separately for a public singleton poll.
+    A final single remaining slot goes to signals first, then scheduler jobs
+    if no signal is ready. It must not expand the caller's aggregate budget.
+
     The single-process timer-start, intermediate-timer, and
     process-retry job paths handled here call into m8flow_core
     (services/workflow_runtime.py) with autonomous_failure_state_persistence
@@ -4095,20 +4121,39 @@ def run_due(
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
     try:
-        processed = api.run_due_scheduler_jobs(
-            session,
-            now=now,
-            limit=limit,
-            worker_id=worker_id,
-            tenant_id=tenant_id,
-        )
+        if limit <= 0:
+            # Preserve core's validation and the host's existing error mapping.
+            return api.run_due_scheduler_jobs(
+                session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        scheduler_limit = limit if tenant_id is None else limit - 1
+        if queue_limit is not None:
+            scheduler_limit = min(scheduler_limit, queue_limit)
+        scheduler_processed = 0
+        if scheduler_limit > 0:
+            scheduler_processed = api.run_due_scheduler_jobs(
+                session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        processed = scheduler_processed
         # Core's timer/message scheduler does not drain the signal registry.
         # The caller commits workflow advancement and consumption together.
         if tenant_id is not None and processed < limit:
+            signal_limit = limit - processed
+            if queue_limit is not None:
+                signal_limit = min(signal_limit, queue_limit)
             processed += len(api.execute_command(
                 session,
-                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=limit - processed),
+                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=signal_limit),
             ))
+        # Reuse the signal reservation when it was not needed, but do not
+        # repoll a scheduler queue that already returned an underfilled batch.
+        scheduler_remaining = limit - processed
+        if queue_limit is not None:
+            scheduler_remaining = min(scheduler_remaining, queue_limit - scheduler_processed)
+        if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
+            processed += api.run_due_scheduler_jobs(
+                session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
+            )
         return processed
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
