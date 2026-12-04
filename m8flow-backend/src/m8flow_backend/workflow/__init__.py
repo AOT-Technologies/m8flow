@@ -245,7 +245,7 @@ def _reject_in_app_completion_of_external_form_task(
         return
 
     # Block only while a secure link can still finish the task. With none open, blocking
-    # would strand it with no way to complete (M8F-574).
+    # would strand it with no way to complete.
     from m8flow_backend.models.external_form_request import OPEN_STATUSES, ExternalFormRequestModel
 
     link_open = (
@@ -635,7 +635,7 @@ def disable_model_timers(session: Session, *, tenant_id: str, model_id: str) -> 
 
 
 def _require_startable_status(*, tenant_id: str, process_model_identifier: str) -> None:
-    """Only published models start instances (M8F-508).
+    """Only published models start instances.
 
     Guarding here rather than in the route means the designer Start button,
     the thin POST /v1.0/process-instances, and MCP all hit the same rule.
@@ -681,7 +681,7 @@ def _emit_external_form_requests(
 def _cancel_external_form_requests(
     session: Session, *, tenant_id: str, process_instance_id: int
 ) -> None:
-    """Retire the instance's open secure links once it is terminated (M8F-575).
+    """Retire the instance's open secure links once it is terminated.
 
     Best-effort like `_emit_external_form_requests`: a failure must not undo the
     terminate, and the links are refused anyway because the external-form endpoints
@@ -1662,7 +1662,7 @@ def _task_data(session: Session, *, tenant_id: str, task_guid: str | None) -> di
 
 # Spiff keeps BPMN data objects in workflow.data["data_objects"]. That is engine
 # state, not a process variable: never show it in a form and never accept it from
-# one, or it replaces the engine's store (M8F-680).
+# one, or it replaces the engine's store.
 _ENGINE_DATA_KEYS = frozenset({"data_objects"})
 
 
@@ -1812,7 +1812,7 @@ def _failure_messages(
 ) -> tuple[dict[int, str | None], str | None]:
     """The recorded failure message for each ``task_failed`` and
     ``process_instance_error`` event, taken from that event's own execution
-    attempt, and the message of the latest Error (M8F-675 review). A caught
+    attempt, and the message of the latest Error. A caught
     connector error has a row but no ``task_failed`` event, so it never
     becomes an Error's message, and an attempt with no failure message of its
     own never reaches back to an earlier one."""
@@ -2289,7 +2289,7 @@ def _assigned_to(user_id: int) -> Any:
 
 
 def instance_scope_clause(user_id: int, scope: str | None = None) -> Any:
-    """Instances a user started, has a task assigned in, or both (M8F-653).
+    """Instances a user started, has a task assigned in, or both.
 
     ``scope`` "started"/"assigned" narrows to one side; anything else is "mine" (both).
     """
@@ -2701,7 +2701,7 @@ def list_instances_for_designer(
     an allowlisted key (see `_INSTANCE_SORTS`) — never a raw column name —
     defaulting to newest-first when unset/unknown.
 
-    ``viewer_id`` narrows to that user's instances (``scope``, M8F-653); ``user_id``
+    ``viewer_id`` narrows to that user's instances (``scope``); ``user_id``
     adds the caller's ``started_by_me``/``assigned_to_me`` to each row.
     """
     from m8flow_core.models.user import UserModel
@@ -2928,7 +2928,7 @@ _BPMN_LOGIC_TEXT_TAGS = frozenset(
 
 def diagram_only_bpmn_xml(xml: str) -> str | None:
     """`xml` reduced to what bpmn-js draws, for instance readers without model-file
-    read (M8F-651): shapes, ids, names and DI stay, so task-state markers still
+    read: shapes, ids, names and DI stay, so task-state markers still
     apply. Elements and attributes outside `_DIAGRAM_NAMESPACES` (wherever they
     sit, not only in `extensionElements`), comments and script/expression bodies
     go. Logic elements stay, emptied, so e.g. conditional-flow markers still
@@ -2963,6 +2963,62 @@ def diagram_only_bpmn_xml(xml: str) -> str | None:
             element.text = None
     etree.cleanup_namespaces(root, keep_ns_prefixes=list(reference_prefixes))
     return etree.tostring(root, encoding="unicode")
+
+
+_BPMN_MODEL_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
+# Containers whose steps run in their own sub-workflow (event sub-processes are
+# `subProcess triggeredByEvent="true"`; multi-instance is a child element).
+# Not adHocSubProcess: Spiff 3's ad-hoc runtime fails as it starts
+# (`data_objects` KeyError in BpmnProcessSpec.path_complete), so it never
+# leaves steps to map.
+_EMBEDDED_CONTAINER_TAGS = frozenset({"subProcess", "transaction"})
+_COMPENSATION_HELPER_PREFIX = "__m8f_compensation_"
+
+
+def _diagram_task_scopes(xml: str | None) -> set[str]:
+    """Task-id prefixes core gives steps drawn in `xml` that run in their own
+    sub-workflow: each embedded container's id, and each compensation handler's
+    helper process. Empty if `xml` doesn't parse (those steps then show as not
+    reached)."""
+    if not xml:
+        return set()
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True)
+    try:
+        root = etree.fromstring(xml.encode("utf-8"), parser)
+    except etree.LxmlError:
+        return set()
+    scopes = {
+        element.get("id")
+        for tag in _EMBEDDED_CONTAINER_TAGS
+        for element in root.iter(f"{{{_BPMN_MODEL_NS}}}{tag}")
+        if element.get("id")
+    }
+    # Core's compensation_parser names a handler's helper process
+    # `__m8f_compensation_<handler id>` (suffixed, see `_in_scopes`). Both XML
+    # boolean spellings mark a handler, as in core and the catalog.
+    scopes.update(
+        f"{_COMPENSATION_HELPER_PREFIX}{element.get('id')}"
+        for element in root.iter(etree.Element)
+        if element.get("isForCompensation") in {"true", "1"} and element.get("id")
+    )
+    return scopes
+
+
+def _in_scopes(head: str, scopes: set[str]) -> bool:
+    """Whether `head` is one of `scopes`. Core appends `_<n>` to a compensation
+    helper's name when one of its generated ids is already taken, so a helper
+    also matches with that suffix. Matching the wrong handler is harmless: the
+    part after `::` is the real element id either way."""
+    if head in scopes:
+        return True
+    base, _, suffix = head.rpartition("_")
+    return base.startswith(_COMPENSATION_HELPER_PREFIX) and suffix.isdigit() and base in scopes
+
+
+def _unqualified_identifier(identifier: str, scopes: set[str]) -> str:
+    """`<scope>::<element id>` -> `<element id>` when `<scope>` is in `scopes`."""
+    head, separator, rest = identifier.partition("::")
+    return rest if separator and _in_scopes(head, scopes) else identifier
 
 
 def get_instance_detail_for_designer(
@@ -3002,6 +3058,12 @@ def get_instance_detail_for_designer(
     detail is that child's: its BPMN XML and its tasks under their own element
     ids, plus `called_process`. Only a process this instance called is served
     (404 otherwise), so this can't read other models' BPMN.
+
+    Containers: steps inside an embedded / transaction / event /
+    multi-instance sub-process are stored as `<container id>::<element id>`,
+    and a compensation handler's as `__m8f_compensation_<handler id>[_<n>]::...`.
+    Both are returned under their element ids when that scope is drawn in the
+    served diagram (see `_diagram_task_scopes`).
     """
     from m8flow_core.errors import CallActivityResolutionError
     from m8flow_core.services.call_activities import CallActivityContext
@@ -3147,11 +3209,22 @@ def get_instance_detail_for_designer(
             "bpmn_process_identifier": bpmn_process_identifier,
             "process_model_identifier": child_model_id,
         }
-        prefix = f"{bpmn_process_identifier}::"
+        # The called process's own rows, plus the rows of its own embedded
+        # containers (qualified by the container, not by the called process).
+        child_scopes = _diagram_task_scopes(bpmn_xml) | {bpmn_process_identifier}
         tasks = [
-            {**task, "bpmn_identifier": task["bpmn_identifier"][len(prefix):]}
+            {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], child_scopes)}
             for task in tasks
-            if task["bpmn_identifier"].startswith(prefix)
+            if _in_scopes(task["bpmn_identifier"].partition("::")[0], child_scopes)
+        ]
+    else:
+        # Steps inside an embedded / transaction / event / multi-instance
+        # sub-process or a compensation handler: core names them
+        # `<scope>::<element id>`; the diagram knows them by element id.
+        scopes = _diagram_task_scopes(bpmn_xml)
+        tasks = [
+            {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], scopes)}
+            for task in tasks
         ]
 
     error_message = None
@@ -4125,9 +4198,9 @@ def _definition_id_for_start(
     must run that same file -- as the pre-next-gen host did, recording the BPMN
     version as part of creating the instance. Resolving from the database alone
     broke Start whenever the two diverged: a clean rebuild (`down -v`) wipes the
-    database but keeps the bind-mounted spec dir (M8F-566), and a definition
+    database but keeps the bind-mounted spec dir, and a definition
     stored with a DMN other than the one the BPMN calls failed "No DMN Diagram
-    available" (M8F-657).
+    available".
 
     Imports only when this model has not yet been imported with this exact XML:
     import re-syncs timer-start jobs, so importing on every Start would keep

@@ -708,7 +708,7 @@ test.describe('Processes for a tenant with data', () => {
   test('PRC-08: The Owner filter shows only process models with instances started by that user', async ({
     page,
   }) => {
-    // Organization-wide data (owners, run stats) is tenant-admin only since M8F-627.
+    // Organization-wide data (owners, run stats) is tenant-admin only.
     await useSession(page, tenantAdminCredentials());
     const owners = (await backendFetch(page, '/v1.0/m8flow/process-instances/owners')).body as {
       owner_options?: OwnerOption[];
@@ -744,7 +744,7 @@ test.describe('Processes for a tenant with data', () => {
   test('PRC-09: Sorting by Newest first and Oldest first orders process models by their last run', async ({
     page,
   }) => {
-    // Organization-wide data (owners, run stats) is tenant-admin only since M8F-627.
+    // Organization-wide data (owners, run stats) is tenant-admin only.
     await useSession(page, tenantAdminCredentials());
     await page.goto(groupPage);
     await expect(page.getByRole('button', { name: 'Sort: Newest first' })).toBeVisible();
@@ -1183,7 +1183,7 @@ test.describe('Processes for a tenant with data', () => {
   // ---------------- Page text and controls ----------------
 
   test('PRC-32: The Processes page with data shows its labels, columns and row buttons', async ({ page }) => {
-    // Organization-wide data (owners, run stats) is tenant-admin only since M8F-627.
+    // Organization-wide data (owners, run stats) is tenant-admin only.
     await useSession(page, tenantAdminCredentials());
     const models = await apiList<ModelItem>(page, groupModelsApi);
     await page.goto(groupPage);
@@ -1195,7 +1195,6 @@ test.describe('Processes for a tenant with data', () => {
     for (const header of ['Process model', 'Status', 'Runs 30d', 'Last run', 'Actions']) {
       await expect(page.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
     }
-    await expect(page.getByText('Rows per page: 25')).toBeVisible();
     await expect(page.getByText(`1–${models.length}`, { exact: true })).toBeVisible();
 
     const live = modelRow(page, M.live.name);
@@ -1216,7 +1215,6 @@ test.describe('Processes for a tenant with data', () => {
       actions: ['Open the mock group', 'Check toolbar, columns, footer and row buttons', 'Click a group name under a model'],
       expected: 'Toolbar, column headers and footer shown; row buttons enabled; group name filters the list',
       actual: `${countLabel(models.length, 'model')}; all labels and buttons shown; group link filtered to "${active.groupName}"`,
-      messages: ['Rows per page: 25'],
     });
   });
 
@@ -1308,7 +1306,7 @@ test.describe('Processes for a tenant with data', () => {
   test('PRC-43: Status, Owner and search can be combined, and an empty combination shows a message', async ({
     page,
   }) => {
-    // Organization-wide data (owners, run stats) is tenant-admin only since M8F-627.
+    // Organization-wide data (owners, run stats) is tenant-admin only.
     await useSession(page, tenantAdminCredentials());
     await page.goto(groupPage);
     const checks: string[] = [];
@@ -1391,15 +1389,13 @@ test.describe('Processes for a tenant with data', () => {
     await page.goto(`/processes?group=${encodeURIComponent(big.id)}`);
     await expect(modelRows(page)).toHaveCount(total);
     await expect(page.getByText(countLabel(total, 'model'), { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Rows per page: 25')).toBeVisible();
     await expect(page.getByText(`1–${total}`, { exact: true })).toBeVisible();
 
     logResult('PRC-45', {
       scenario: 'Group with more models than one page',
       actions: [`Create ${total} models`, 'Open the group'],
       expected: 'Every model can be reached',
-      actual: `${total} rows listed; footer shows "Rows per page: 25" and "1–${total}" (all rows on one page, no page buttons)`,
-      messages: ['Rows per page: 25'],
+      actual: `${total} rows listed; footer shows "1–${total}" (all rows on one page)`,
     });
   });
 

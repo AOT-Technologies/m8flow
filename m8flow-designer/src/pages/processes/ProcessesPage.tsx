@@ -36,8 +36,9 @@ const EMPTY_GROUPS: ProcessGroupListItem[] = [];
 const EMPTY_MODELS: ProcessModelListItem[] = [];
 
 /**
- * Processes models list — wired to GET /v1.0/m8flow/process-models.
- * All-Tenants reads retain each model's owning tenant.
+ * Process model catalog. The shared API client supplies the configured API
+ * version. All-Tenants reads retain each model's owning tenant, while writes
+ * remain scoped to a concrete tenant.
  */
 export default function ProcessesPage() {
   const { t } = useTranslation();
@@ -54,7 +55,7 @@ export default function ProcessesPage() {
     canUpdateProcessGroups,
     canDeleteProcessGroups,
   } = useCapabilities();
-  // M8F-479: super-admin may write catalog when a concrete tenant is selected.
+  // super-admin may write catalog when a concrete tenant is selected.
   // Catalog writes must target one tenant, so they stay disabled under
   // All Tenants even though the list itself renders.
   const canCreateModel = canCreateProcessModels && !needsTenantForWrite;
@@ -66,6 +67,18 @@ export default function ProcessesPage() {
   const navigate = useNavigate();
 
   const groupFilter = searchParams.get('group');
+  // Lives in the URL with the list's other filters (see ProcessesModelsList's useListParams).
+  const ownerFilter = searchParams.get('owner') ?? 'all';
+  const setOwnerFilter = (value: string) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === 'all') next.delete('owner');
+        else next.set('owner', value);
+        return next;
+      },
+      { replace: true },
+    );
   const groupTenantId = allTenants && groupFilter ? searchParams.get('groupTenantId') || null : null;
 
   const [modelsState, setModelsState] = useState<{
@@ -112,7 +125,6 @@ export default function ProcessesPage() {
   // after every status change until the check returns.
   const currentActions = allowedModelActions?.tenantId === scopedTenantId ? allowedModelActions : undefined;
   const [owners, setOwners] = useState<ProcessInstanceOwnerOption[]>([]);
-  const [ownerFilter, setOwnerFilter] = useState('all');
   const [startPending, setStartPending] = useState(false);
 
   const [groupsOpen, setGroupsOpen] = useState(false);
@@ -181,7 +193,6 @@ export default function ProcessesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setOwnerFilter('all');
 
     fetchProcessInstanceOwnerOptions(scopedTenantId)
       .then((rows) => {

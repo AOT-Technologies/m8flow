@@ -24,6 +24,7 @@ import {
   type NatsApiKey,
   type NatsApiKeyExpiryDays,
 } from '@/lib/natsTokensApi';
+import { useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 
 const MAX_LABEL_LENGTH = 255;
@@ -76,6 +77,7 @@ function ApiKeysBody() {
   const { canManageNatsApiKeys, canRevokeNatsApiKeys } = useCapabilities();
   const [rows, setRows] = useState<NatsApiKey[]>([]);
   const [loading, setLoading] = useState(true);
+  useRestoreScroll(!loading);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [reloadKey, setReloadKey] = useState(0);

@@ -78,9 +78,10 @@ ENV PYTHONUNBUFFERED=1 \
 # runtime layer does not retain the vulnerable base version.
 RUN /usr/local/bin/pip install --no-cache-dir --root-user-action=ignore --upgrade pip setuptools
 
-# Upgrade only zlib1g, to the trixie-security fix (DSA-6613-1) the pinned base
-# predates, so every other package stays as the base pins it. Drop this once a
-# Dependabot base bump ships zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1 or later.
+# Upgrade only the packages with trixie fixes the pinned base predates, so every
+# other package stays as the base pins it: zlib1g (DSA-6613-1), OpenSSL to
+# 3.5.9-1~deb13u1 and libzstd1 to 1.5.7+dfsg-1+deb13u1. Drop each once a
+# Dependabot base bump ships that version or later.
 # Then purge util-linux (with the libraries it alone needs), perl-base, the
 # ncurses packages bash does not need, apt itself (with libapt-pkg and sqv)
 # and libsqlite3-0 (only Python's unused sqlite3 module links it): the base
@@ -88,6 +89,7 @@ RUN /usr/local/bin/pip install --no-cache-dir --root-user-action=ignore --upgrad
 # apt or dpkg runs after this, so the missing Essential packages do not matter.
 RUN apt-get update \
     && apt-get install -y -q --no-install-recommends --only-upgrade zlib1g \
+    libssl3t64 openssl openssl-provider-legacy libzstd1 \
     && apt-get purge -y --allow-remove-essential util-linux bsdutils mount login libmount1 \
     libsmartcols1 libblkid1 libuuid1 liblastlog2-2 perl-base ncurses-bin ncurses-base libncursesw6 \
     libsqlite3-0 apt libapt-pkg7.0 sqv \

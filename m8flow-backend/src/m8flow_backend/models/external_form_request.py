@@ -9,6 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from m8flow_backend.models.host_base import HostBase
 
+# Every reference ID is secrets.token_urlsafe(32): 43 URL-safe characters
+# (ExternalFormService.generate_reference_id). The public external-form CORS match
+# in app.py relies on this format.
+REFERENCE_ID_PATTERN = "[A-Za-z0-9_-]{43}"
+
 
 class ExternalFormRequestStatus(str, enum.Enum):
     pending = "pending"
@@ -34,7 +39,7 @@ class ExternalFormRequestStatus(str, enum.Enum):
     smtp_unconfigured = "smtp_unconfigured"
     # The task this link was issued for closed without it -- its process instance was
     # terminated, or the task was cancelled -- so the link can never complete it. Terminal,
-    # like superseded. See ExternalFormService.cancel_if_task_closed (M8F-575).
+    # like superseded. See ExternalFormService.cancel_if_task_closed.
     cancelled = "cancelled"
 
 
@@ -147,5 +152,6 @@ __all__ = [
     "ACTIONABLE_STATUSES",
     "OPEN_STATUSES",
     "LAST_ERROR_MAX_LENGTH",
+    "REFERENCE_ID_PATTERN",
     "truncate_last_error",
 ]

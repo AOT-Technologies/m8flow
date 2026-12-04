@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import {
   addTenantGroupMember,
   addTenantMember,
@@ -66,7 +67,7 @@ export type TenantAdminPanelProps = {
   /**
    * Alias/status for the header — carried from `TenantsPage`'s registry row
    * via router state (super-admin only; see `TenantManagementPage.tsx`).
-   * `undefined` on the tenant-admin's own-tenant path: `/v1.0/m8flow/tenants`
+   * `undefined` on the tenant-admin's own-tenant path: `/m8flow/tenants`
    * is registry-scoped, so there's no second fetch to fall back to. The
    * header omits whichever piece it doesn't have rather than fabricating one.
    */
@@ -86,7 +87,7 @@ export type TenantAdminPanelProps = {
 };
 
 /** Adapter passed to `Breadcrumbs`' `LinkComponent` for client-side
- * navigation (component-adoption map, ticket 12). */
+ * navigation. */
 function RouterBreadcrumbLink({ href, className, children }: BreadcrumbLinkProps) {
   return (
     <Link to={href} className={className}>
@@ -119,10 +120,15 @@ export default function TenantAdminPanel({
 }: TenantAdminPanelProps) {
   const { t } = useTranslation();
   const [tenantName, setTenantName] = useState(initialTenantName);
-  const [tab, setTab] = useState<TenantAdminTab>('users');
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
+  const { params, update, setPage, clear } = useListParams({ keys: LIST_QUERY_KEYS['/tenant-management'], keep: ['tab'] });
+  const tabParam = params.get('tab');
+  const tab: TenantAdminTab = tabParam === 'groups' || tabParam === 'invitations' ? tabParam : 'users';
+  const searchInput = params.get('search') ?? '';
+  const search = searchInput.trim();
+  // The URL page is 1-based like every other list; the members API pages by offset from 0.
+  const page = Math.max(1, Number(params.get('page')) || 1) - 1;
+  // Clear resets the Users view (search and paging), while keeping the selected tab.
+  const hasMemberListState = Boolean(searchInput) || page > 0;
   const [members, setMembers] = useState<TenantMember[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -163,29 +169,19 @@ export default function TenantAdminPanel({
   const [groupsError, setGroupsError] = useState<string | null>(null);
   const [groupSaveNotice, setGroupSaveNotice] = useState<string | null>(null);
 
-  const skipSearchDebounce = useRef(true);
-
   useEffect(() => {
     setTenantName(initialTenantName);
   }, [initialTenantName]);
 
-  useEffect(() => {
-    if (skipSearchDebounce.current) {
-      skipSearchDebounce.current = false;
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      setSearch(searchInput.trim());
-      setPage(0);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
+  // Only a search edit waits for the debounce; paging fetches straight away.
+  const lastSearch = useRef(search);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetchTenantMembers(tenantId, {
+    const delay = search === lastSearch.current ? 0 : SEARCH_DEBOUNCE_MS;
+    lastSearch.current = search;
+    const timer = setTimeout(() => fetchTenantMembers(tenantId, {
       search,
       offset: page * MEMBERS_PAGE_SIZE,
       limit: MEMBERS_PAGE_SIZE,
@@ -206,12 +202,15 @@ export default function TenantAdminPanel({
         if (!cancelled) {
           setLoading(false);
         }
-      });
+      }), delay);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [tenantId, search, page, reloadKey]);
+
+  useRestoreScroll(!loading);
 
   useEffect(() => {
     let cancelled = false;
@@ -740,7 +739,9 @@ export default function TenantAdminPanel({
           counts come from state already fetched at this level, not from
           the panel component itself), so those two use the plain unmount-
           on-switch conditional like the rest of the app. */}
-      <Tabs value={tab} onValueChange={(value) => setTab(value as TenantAdminTab)}>
+      {/* `page` and `search` belong to the Users list (Groups pages itself), so switching tabs keeps
+          them together and returning to Users shows the same page; any search edit drops `page`. */}
+      <Tabs value={tab} onValueChange={(value) => update({ tab: value === 'users' ? null : value }, { resetPage: false })}>
         <TabsList className="mb-5 gap-7">
           <TabsTrigger value="users" className="gap-1.5">
             {t('tenantManagement.panel.tabs.users')}
@@ -779,13 +780,18 @@ export default function TenantAdminPanel({
             >
               <SearchBar
                 value={searchInput}
-                onChange={setSearchInput}
+                onChange={(value) => update({ search: value })}
                 placeholder={t('tenantManagement.panel.members.searchPlaceholder')}
                 aria-label={t('tenantManagement.panel.members.searchLabel')}
                 data-testid="tenant-member-search-input"
                 className="min-w-0 flex-1"
               />
               <div className="flex flex-wrap items-center gap-2">
+                {hasMemberListState ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={clear}>
+                    {t('common.clearFilters')}
+                  </Button>
+                ) : null}
                 {canAddMembers ? <Button
                   type="button"
                   variant="pill-dark"
@@ -821,7 +827,7 @@ export default function TenantAdminPanel({
             <div className="px-[22px] py-3">
               <Pagination
                 page={page + 1}
-                onPageChange={(nextPage) => setPage(nextPage - 1)}
+                onPageChange={setPage}
                 hasMore={hasMore}
               />
             </div>

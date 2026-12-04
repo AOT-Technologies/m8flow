@@ -61,7 +61,8 @@ def test_signal_gateway_guard_respects_exact_ids_and_scoped_qnames(gateway, catc
     ],
     ids=["standard-form", "single-quotes-and-attribute-order", "alternate-prefix-and-xml-boolean-1"],
 )
-def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespace_declarations):
+def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespace_declarations, monkeypatch):
+    monkeypatch.setattr(catalog, "_core_runs_event_subprocess_start_variants", lambda: False)
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"'
         f"{namespace_declarations}>"
@@ -73,7 +74,7 @@ def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespa
         _reject_unsupported_constructs(xml)
 
     assert error.value.error_code == "unsupported_bpmn"
-    assert error.value.message == "Only error, escalation and non-interrupting timer event subprocesses are supported"
+    assert error.value.message == "Only error, escalation, signal and non-interrupting timer event subprocesses are supported"
 
 
 @pytest.mark.parametrize("value", ["false", "0", ""])
@@ -87,7 +88,7 @@ def test_regular_subprocess_is_not_rejected(value):
     _reject_unsupported_constructs(xml)
 
 
-@pytest.mark.parametrize("core_supports", [True, False], ids=["core-with-m8f-640", "core-1.0.0b3"])
+@pytest.mark.parametrize("core_supports", [True, False], ids=["core-with-multi-instance-runtime", "core-1.0.0b3"])
 @pytest.mark.parametrize(
     ("value", "parallel"),
     [
@@ -103,7 +104,7 @@ def test_regular_subprocess_is_not_rejected(value):
 def test_multi_instance_completion_condition_needs_core_support_when_parallel(
     value, parallel, core_supports, monkeypatch
 ):
-    """Core evaluates the condition after each iteration of either loop kind (M8F-640),
+    """Core evaluates the condition after each iteration of either loop kind,
     but a core without that release can't stop a parallel loop early."""
     monkeypatch.setattr(catalog, "_core_runs_parallel_completion_conditions", lambda: core_supports)
     attribute = "" if value is None else f' isSequential="{value}"'
@@ -124,7 +125,7 @@ def test_multi_instance_completion_condition_needs_core_support_when_parallel(
 
 
 def test_pinned_core_1_0_0b3_has_no_parallel_completion_conditions():
-    """The pinned 1.0.0b3 predates M8F-640, so the catalog must keep rejecting them on it."""
+    """The pinned 1.0.0b3 predates iteration-local runtime support, so the catalog must keep rejecting them on it."""
     supported = catalog._core_runs_parallel_completion_conditions()
     assert supported is (importlib.metadata.version("m8flow-core") != "1.0.0b3")
 

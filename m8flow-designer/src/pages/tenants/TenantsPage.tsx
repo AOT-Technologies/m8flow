@@ -25,6 +25,7 @@ import {
   type Tenant,
   type TenantStatus,
 } from '@/lib/tenantsApi';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { cn } from '@/lib/utils';
 
 type SearchField = 'name' | 'slug';
@@ -64,11 +65,13 @@ export default function TenantsPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchField, setSearchField] = useState<SearchField>('name');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [sortField, setSortField] = useState<SortField>('name');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const { params, update, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/tenants'] });
+  const searchQuery = params.get('search') ?? '';
+  const searchField: SearchField = params.get('field') === 'slug' ? 'slug' : 'name';
+  const statusParam = params.get('status');
+  const statusFilter: StatusFilter = statusParam === 'ACTIVE' || statusParam === 'INACTIVE' ? statusParam : 'all';
+  const sortField: SortField = params.get('sort') === 'slug' ? 'slug' : 'name';
+  const sortDirection: SortDirection = params.get('dir') === 'desc' ? 'desc' : 'asc';
 
   const [createOpen, setCreateOpen] = useState(false);
   const [dialogName, setDialogName] = useState('');
@@ -131,13 +134,11 @@ export default function TenantsPage() {
   }, [rows, searchQuery, searchField, statusFilter, sortField, sortDirection]);
 
   function toggleSort(field: SortField) {
-    if (sortField === field) {
-      setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'));
-      return;
-    }
-    setSortField(field);
-    setSortDirection('asc');
+    const dir = sortField === field && sortDirection === 'asc' ? 'desc' : null;
+    update({ sort: field === 'name' ? null : field, dir });
   }
+
+  useRestoreScroll(!loading);
 
   function openCreate() {
     setCreateOpen(true);
@@ -307,12 +308,12 @@ export default function TenantsPage() {
           label={t('tenants.searchBy')}
           options={SEARCH_FIELD_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
           value={searchField}
-          onChange={(value) => setSearchField(value as SearchField)}
+          onChange={(value) => update({ field: value === 'slug' ? value : null })}
           className="min-w-0"
         />
         <SearchBar
           value={searchQuery}
-          onChange={setSearchQuery}
+          onChange={(value) => update({ search: value })}
           placeholder={searchPlaceholder}
           aria-label={searchPlaceholder}
           data-testid="tenant-search-input"
@@ -322,9 +323,15 @@ export default function TenantsPage() {
           label={t('common.status')}
           options={STATUS_FILTER_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
           value={statusFilter}
-          onChange={(value) => setStatusFilter(value as StatusFilter)}
+          onChange={(value) => update({ status: value === 'all' ? null : value })}
           className="min-w-0"
         />
+        {isFiltered && (
+          <Button type="button" variant="ghost" size="sm" onClick={clear}>
+            {t('common.clearFilters')}
+          </Button>
+        )}
+
         <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">
           {loading
             ? t('common.loading')

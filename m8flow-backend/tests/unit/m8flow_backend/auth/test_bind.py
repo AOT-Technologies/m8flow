@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from flask import g
+from flask import g, request
 
 from m8flow_backend.auth import encode_auth_token
 from m8flow_backend.identity import ensure_membership, ensure_tenant, ensure_user, sync_groups
@@ -412,8 +412,7 @@ def test_cookie_wins_over_jwt_claim_for_multi_org_membership(app, db_session):
     user = SimpleNamespace(
         groups=[SimpleNamespace(identifier="org-b:reviewer")], service_id=None, username=None
     )
-    # VerifiedClaims is the contract resolve_request_tenant reads (auth-
-    # provider-seam wayfinder map, ticket 10) -- active_tenant_ref carries
+    # VerifiedClaims is the contract resolve_request_tenant reads  -- active_tenant_ref carries
     # the explicit m8flow_tenant_id claim (org-a) and memberships carries
     # every organization (org-a, org-b), mirroring the raw payload this test
     # used to poke g.decoded_token with directly.
@@ -516,27 +515,21 @@ def test_non_postgres_does_nothing():
     assert connection.calls == []
 
 
-def test_postgres_super_admin_without_tenant_sets_bypass_only(app, monkeypatch):
+def test_postgres_super_admin_without_tenant_sets_bypass_only(app):
     connection = _FakeConnection("postgresql")
-    monkeypatch.setattr(
-        "m8flow_backend.auth.bind.is_super_admin_request",
-        lambda: True,
-    )
     with app.test_request_context("/v1.0/onboarding"):
-        g._m8flow_tenant_context_exempt_request = True
+        request.environ["m8flow.rls_super_admin"] = True
+        request.environ["m8flow.rls_tenant_exempt"] = True
         apply_postgres_rls(connection)
     assert connection.calls == [
         ("SELECT set_config(%s, %s, true)", ("app.bypass_rls", "on")),
     ]
 
 
-def test_postgres_super_admin_with_tenant_sets_bypass_and_current(app, monkeypatch):
+def test_postgres_super_admin_with_tenant_sets_bypass_and_current(app):
     connection = _FakeConnection("postgresql")
-    monkeypatch.setattr(
-        "m8flow_backend.auth.bind.is_super_admin_request",
-        lambda: True,
-    )
     with app.test_request_context("/v1.0/onboarding"):
+        request.environ["m8flow.rls_super_admin"] = True
         g.m8flow_tenant_id = "t2"
         apply_postgres_rls(connection)
     assert connection.calls == [
@@ -548,7 +541,8 @@ def test_postgres_super_admin_with_tenant_sets_bypass_and_current(app, monkeypat
 def test_postgres_exempt_non_super_admin_skips_session_flags(app):
     connection = _FakeConnection("postgresql")
     with app.test_request_context("/v1.0/status"):
-        g._m8flow_tenant_context_exempt_request = True
+        request.environ["m8flow.rls_tenant_exempt"] = True
+        g.m8flow_tenant_id = "tenant-a"
         apply_postgres_rls(connection)
     assert connection.calls == []
 

@@ -23,7 +23,6 @@
     "modelCount_many": "{{count}} modelos",
     "modelCount_other": "{{count}} modelos",
     "loadingModels": "Carregando modelos de processo…",
-    "rowsPerPage": "Linhas por página: {{size}}",
     "statusUpdateFailed": "Falha ao atualizar o status",
     "columns": {
       "tenant": "Locatário",

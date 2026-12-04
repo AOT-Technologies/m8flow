@@ -13,6 +13,7 @@ from urllib.parse import urlunsplit
 
 from sqlalchemy import and_
 from sqlalchemy import or_
+from sqlalchemy import select
 from sqlalchemy import update as sa_update
 
 from m8flow_backend.db import db
@@ -36,7 +37,7 @@ CLAIMABLE_STATUSES = (
     ExternalFormRequestStatus.failed,
 )
 
-# TODO(M8F-575): once the designer has a Resend button for external-form links, remove this
+# TODO: once the designer has a Resend button for external-form links, remove this
 # automatic re-send (the 'sending' branch of _claimable) and leave crashed sends to an admin
 # resend, which already accepts a 'sending' row past the lease.
 
@@ -115,7 +116,7 @@ class ExternalFormNotificationService:
                 status=ExternalFormRequestStatus.sending,
                 notified_at_in_seconds=now,
                 # The link's lifetime starts when it is sent, not when the row was created: a
-                # request parked or failing past its TTL would otherwise expire unread (M8F-575).
+                # request parked or failing past its TTL would otherwise expire unread.
                 expires_at_in_seconds=now + external_form_link_ttl_seconds(),
                 attempts=ExternalFormRequestModel.attempts + 1,
                 updated_at=datetime.fromtimestamp(now, timezone.utc),
@@ -411,22 +412,33 @@ class ExternalFormNotificationService:
         }
 
     @classmethod
-    def mark_smtp_unconfigured(cls, request_ids: list[int], reason: str) -> int:
-        """Park requests that cannot be emailed because the tenant has no usable SMTP config.
+    def mark_smtp_unconfigured(cls, request_ids: list[int], reason: str) -> list[int]:
+        """Park requests that cannot be emailed because the tenant has no usable SMTP config,
+        returning the ids actually parked.
 
         'smtp_unconfigured' is outside CLAIMABLE_STATUSES, so the sweep stops considering
         these rows entirely -- this is what ends the indefinite retry loop. The status
         guard mirrors release_failed(): a row the recipient just submitted, or one another
         worker already claimed, is left alone."""
         if not request_ids:
-            return 0
+            return []
         now = int(time.time())
-        result = db.session.execute(
-            sa_update(ExternalFormRequestModel)
-            .where(
-                ExternalFormRequestModel.id.in_(request_ids),
-                _claimable(now),
+        # Lock the eligible rows, then update exactly those: portable where UPDATE ...
+        # RETURNING is not (MySQL), and the lock keeps a concurrent claim from slipping in
+        # between the two statements on databases that support it.
+        parked = list(
+            db.session.scalars(
+                select(ExternalFormRequestModel.id)
+                .where(ExternalFormRequestModel.id.in_(request_ids), _claimable(now))
+                .with_for_update()
             )
+        )
+        if not parked:
+            db.session.commit()
+            return []
+        db.session.execute(
+            sa_update(ExternalFormRequestModel)
+            .where(ExternalFormRequestModel.id.in_(parked))
             .values(
                 status=ExternalFormRequestStatus.smtp_unconfigured.value,
                 notified_at_in_seconds=None,
@@ -436,7 +448,7 @@ class ExternalFormNotificationService:
             .execution_options(synchronize_session=False)
         )
         db.session.commit()
-        return result.rowcount
+        return parked
 
     @classmethod
     def revive_smtp_unconfigured(cls, tenant_id: str) -> int:
@@ -524,7 +536,7 @@ class ExternalFormNotificationService:
             LOGGER.warning(
                 "external-form-notify: could not read the task for instance=%s", row.process_instance_id, exc_info=True
             )
-        # Never email a link that can no longer complete its task (M8F-575).
+        # Never email a link that can no longer complete its task.
         if ExternalFormService.cancel_if_task_closed(row, human_task):
             return "skipped:task_closed"
 

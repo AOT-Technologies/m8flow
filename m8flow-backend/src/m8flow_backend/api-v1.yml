@@ -1775,7 +1775,7 @@ paths:
         tenants. Callers without process-model list permission get an
         empty list (200), not a 403. Optional group filters to models
         under that process-group path (unknown group → []). Does not
-        replace thin GET /v1.0/process-models.
+        replace the thin process-model endpoint.
       operationId: m8flow_backend.routes.processes_controller.list_process_models
       tags:
         - Processes
@@ -1821,8 +1821,8 @@ paths:
         Creates a process model under an existing process group and writes a
         default startable BPMN (`{leaf}.bpmn`). `id` is optional: when omitted,
         the leaf is slugified from `display_name` (same as the previous create
-        form). Super-admin is always 403. Distinct from thin POST
-        /v1.0/process-models `{path, xml}`.
+        form). Super-admin is always 403. Distinct from the thin
+        process-model import endpoint, which accepts `{path, xml}`.
       operationId: m8flow_backend.routes.processes_controller.create_process_model
       tags:
         - Processes
@@ -2137,8 +2137,7 @@ paths:
           description: >-
             Result ordering: newest, oldest, recent_start, or status. Unknown
             values fall back to newest-first (the controller degrades gracefully,
-            so no enum constraint is enforced here — ticket 03 owns any decision
-            to tighten this into a validated enum).
+            so no enum constraint is enforced here).
         - name: page
           in: query
           schema:
@@ -9201,6 +9200,30 @@ components:
           nullable: true
         expires_at_in_seconds:
           type: integer
+          nullable: true
+        effective_status:
+          type: string
+          description: >
+            status as the admin should read it: "expired" for a delivered (notified or
+            failed) link whose expires_at_in_seconds is earlier than now (the link still works
+            during its expiry second, as the public link check does), and "cancelled" for an
+            open link whose task has already closed (e.g. by a boundary event). The stored
+            status only catches up once the recipient opens the link or a resend is tried.
+            Otherwise equal to status. The status filter matches stored status for the
+            closed-task case.
+        stuck_sending:
+          type: boolean
+          description: True when the row has been "sending" for longer than the send lease.
+        resendable:
+          type: boolean
+          description: >
+            Whether POST .../resend would currently be accepted on status alone. The
+            resend call still re-checks the task and answers 409 when it has closed.
+        task_name:
+          type: string
+          nullable: true
+        task_title:
+          type: string
           nullable: true
 
     ExternalFormNotificationListResponse:

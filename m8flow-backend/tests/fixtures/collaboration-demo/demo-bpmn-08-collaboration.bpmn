@@ -1,0 +1,168 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" id="demo-bpmn-08-collaboration-definitions" name="demo-bpmn-08-collaboration" targetNamespace="urn:m8flow:demo-bpmn-08-collaboration">
+  <bpmn:message id="open_message" name="Open fulfilment"/>
+  <bpmn:message id="release_message" name="Release fulfilment"/>
+  <bpmn:collaboration id="demo-bpmn-08-collaboration" name="demo-bpmn-08-collaboration">
+    <bpmn:documentation>Start Order with an explicit collaboration correlation key. Complete Approve order and run due scheduler jobs to start Fulfilment. Complete Release order and run the scheduler again to unblock Dispatch order for the matching key. Repeat with a different key to observe isolation.</bpmn:documentation>
+    <bpmn:participant id="Order_pool" name="Order" processRef="Order"/>
+    <bpmn:participant id="Fulfilment_pool" name="Fulfilment" processRef="Fulfilment"/>
+    <bpmn:messageFlow id="message_open" sourceRef="send_open" targetRef="receive_open" messageRef="open_message"/>
+    <bpmn:messageFlow id="message_release" sourceRef="send_release" targetRef="receive_release" messageRef="release_message"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Order" name="Order" isExecutable="true">
+    <bpmn:startEvent id="order_start" name="Order received">
+      <bpmn:outgoing>flow_order_start_approve_order</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="approve_order" name="Approve order">
+      <bpmn:extensionElements>
+        <spiffworkflow:properties>
+          <spiffworkflow:property name="formJsonSchemaFilename" value="approve_order-schema.json"/>
+          <spiffworkflow:property name="formUiSchemaFilename" value="approve_order-uischema.json"/>
+        </spiffworkflow:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_order_start_approve_order</bpmn:incoming>
+      <bpmn:outgoing>flow_approve_order_send_open</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:intermediateThrowEvent id="send_open" name="Open fulfilment">
+      <bpmn:incoming>flow_approve_order_send_open</bpmn:incoming>
+      <bpmn:outgoing>flow_send_open_release_order</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="send_open_definition" messageRef="open_message"/>
+    </bpmn:intermediateThrowEvent>
+    <bpmn:userTask id="release_order" name="Release order">
+      <bpmn:extensionElements>
+        <spiffworkflow:properties>
+          <spiffworkflow:property name="formJsonSchemaFilename" value="release_order-schema.json"/>
+          <spiffworkflow:property name="formUiSchemaFilename" value="release_order-uischema.json"/>
+        </spiffworkflow:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_send_open_release_order</bpmn:incoming>
+      <bpmn:outgoing>flow_release_order_send_release</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="send_release" name="Send release">
+      <bpmn:incoming>flow_release_order_send_release</bpmn:incoming>
+      <bpmn:messageEventDefinition id="send_release_definition" messageRef="release_message"/>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_order_start_approve_order" sourceRef="order_start" targetRef="approve_order"/>
+    <bpmn:sequenceFlow id="flow_approve_order_send_open" sourceRef="approve_order" targetRef="send_open"/>
+    <bpmn:sequenceFlow id="flow_send_open_release_order" sourceRef="send_open" targetRef="release_order"/>
+    <bpmn:sequenceFlow id="flow_release_order_send_release" sourceRef="release_order" targetRef="send_release"/>
+  </bpmn:process>
+  <bpmn:process id="Fulfilment" name="Fulfilment" isExecutable="true">
+    <bpmn:startEvent id="receive_open" name="Fulfilment requested">
+      <bpmn:outgoing>flow_receive_open_receive_release</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="receive_open_definition" messageRef="open_message"/>
+    </bpmn:startEvent>
+    <bpmn:intermediateCatchEvent id="receive_release" name="Wait for release">
+      <bpmn:incoming>flow_receive_open_receive_release</bpmn:incoming>
+      <bpmn:outgoing>flow_receive_release_dispatch_order</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="receive_release_definition" messageRef="release_message"/>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="dispatch_order" name="Dispatch order">
+      <bpmn:extensionElements>
+        <spiffworkflow:properties>
+          <spiffworkflow:property name="formJsonSchemaFilename" value="dispatch_order-schema.json"/>
+          <spiffworkflow:property name="formUiSchemaFilename" value="dispatch_order-uischema.json"/>
+        </spiffworkflow:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_receive_release_dispatch_order</bpmn:incoming>
+      <bpmn:outgoing>flow_dispatch_order_order_dispatched</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="order_dispatched" name="Order dispatched">
+      <bpmn:incoming>flow_dispatch_order_order_dispatched</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_receive_open_receive_release" sourceRef="receive_open" targetRef="receive_release"/>
+    <bpmn:sequenceFlow id="flow_receive_release_dispatch_order" sourceRef="receive_release" targetRef="dispatch_order"/>
+    <bpmn:sequenceFlow id="flow_dispatch_order_order_dispatched" sourceRef="dispatch_order" targetRef="order_dispatched"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="demo-bpmn-08-collaboration">
+      <bpmndi:BPMNShape id="shape_Order_pool" bpmnElement="Order_pool" isHorizontal="true">
+        <dc:Bounds x="50" y="60" width="1040" height="205"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_Fulfilment_pool" bpmnElement="Fulfilment_pool" isHorizontal="true">
+        <dc:Bounds x="50" y="345" width="1040" height="205"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_order_start" bpmnElement="order_start">
+        <dc:Bounds x="130" y="132" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="94" y="175" width="108" height="36"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_approve_order" bpmnElement="approve_order">
+        <dc:Bounds x="245" y="110" width="132" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_send_open" bpmnElement="send_open">
+        <dc:Bounds x="470" y="132" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="435" y="102" width="106" height="36"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_release_order" bpmnElement="release_order">
+        <dc:Bounds x="574" y="110" width="132" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_send_release" bpmnElement="send_release">
+        <dc:Bounds x="762" y="132" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="732" y="102" width="96" height="36"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_receive_open" bpmnElement="receive_open">
+        <dc:Bounds x="470" y="432" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="428" y="475" width="120" height="36"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_receive_release" bpmnElement="receive_release">
+        <dc:Bounds x="762" y="432" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="725" y="475" width="110" height="36"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_dispatch_order" bpmnElement="dispatch_order">
+        <dc:Bounds x="835" y="410" width="124" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_order_dispatched" bpmnElement="order_dispatched">
+        <dc:Bounds x="1010" y="432" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="973" y="475" width="110" height="36"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="edge_message_open" bpmnElement="message_open">
+        <di:waypoint x="488" y="168"/>
+        <di:waypoint x="488" y="432"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_message_release" bpmnElement="message_release">
+        <di:waypoint x="780" y="168"/>
+        <di:waypoint x="780" y="432"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_order_start_approve_order" bpmnElement="flow_order_start_approve_order">
+        <di:waypoint x="166" y="150"/>
+        <di:waypoint x="245" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_approve_order_send_open" bpmnElement="flow_approve_order_send_open">
+        <di:waypoint x="377" y="150"/>
+        <di:waypoint x="470" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_send_open_release_order" bpmnElement="flow_send_open_release_order">
+        <di:waypoint x="506" y="150"/>
+        <di:waypoint x="574" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_release_order_send_release" bpmnElement="flow_release_order_send_release">
+        <di:waypoint x="706" y="150"/>
+        <di:waypoint x="762" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_receive_open_receive_release" bpmnElement="flow_receive_open_receive_release">
+        <di:waypoint x="506" y="450"/>
+        <di:waypoint x="762" y="450"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_receive_release_dispatch_order" bpmnElement="flow_receive_release_dispatch_order">
+        <di:waypoint x="798" y="450"/>
+        <di:waypoint x="835" y="450"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_flow_dispatch_order_order_dispatched" bpmnElement="flow_dispatch_order_order_dispatched">
+        <di:waypoint x="959" y="450"/>
+        <di:waypoint x="1010" y="450"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

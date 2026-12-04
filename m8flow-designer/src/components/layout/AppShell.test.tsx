@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, Navigate, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryRouter, Navigate, RouterProvider, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GLOBAL_TENANT_STORAGE_KEY } from '@/lib/selectedTenant';
 import { NetworkError } from '@/lib/networkErrors';
@@ -9,6 +9,19 @@ import { chooseOption } from '@/test/chooseOption';
 import { SessionProvider } from '@/components/session/SessionProvider';
 import { AppShell } from './AppShell';
 import { NamedValuesGate } from '@/pages/configuration/NamedValuesGate';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
+
+function ListOutlet() {
+  useListParams({ keys: LIST_QUERY_KEYS['/processes'] });
+  useRestoreScroll(true);
+  const { search } = useLocation();
+  return <div>processes-outlet<output data-testid="list-query">{search}</output></div>;
+}
+
+function DetailOutlet() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="detail-location">{pathname}{search}</output>;
+}
 
 const mockGetCurrentUser = vi.fn();
 const mockLogout = vi.fn();
@@ -67,7 +80,8 @@ async function renderShell(initialPath = '/', waitForReady = true) {
         ),
         children: [
           { index: true, element: <div>home-outlet</div> },
-          { path: 'processes', element: <div>processes-outlet</div> },
+          { path: 'processes', element: <ListOutlet /> },
+          { path: 'process-instances/:instanceId', element: <DetailOutlet /> },
           { path: 'templates', element: <div>restricted-outlet</div> },
           { path: 'task-review', element: <div>restricted-outlet</div> },
           { path: 'task-review/:taskId', element: <div>task-outlet</div> },
@@ -99,6 +113,10 @@ async function renderShell(initialPath = '/', waitForReady = true) {
 }
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
   it.each([
     '/configuration', '/configuration/named-values',
     '/configuration/named-values/new', '/configuration/named-values/var-1',
@@ -200,7 +218,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('Setup')).not.toBeInTheDocument();
   });
 
-  it('shows Task Review when the backend permits the inbox read even without task-work rights (M8F-570)', async () => {
+  it('shows Task Review when the backend permits the inbox read even without task-work rights', async () => {
     mockIsSuperAdmin.mockReturnValue(true);
     mockFetchCapabilities.mockResolvedValue({ can_review_tasks: false });
     mockCheckPermissions.mockResolvedValue({
@@ -238,7 +256,7 @@ describe('AppShell', () => {
     ['/task-review//', 'home-outlet'],
     ['/task-review/42', 'task-outlet'],
     ['/task-review/42/', 'task-outlet'],
-  ])('keeps the Task Review inbox from Editors but opens a task they can submit: %s (M8F-647)', async (path, outlet) => {
+  ])('keeps the Task Review inbox from Editors but opens a task they can submit: %s', async (path, outlet) => {
     mockCheckPermissions.mockResolvedValue({
       '/process-models': { GET: true, POST: false },
       '/process-instances': { GET: true },
@@ -341,7 +359,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('System')).not.toBeInTheDocument();
   });
 
-  it('shows System → NATS only when the backend grants NATS monitoring (M8F-700)', async () => {
+  it('shows System → NATS only when the backend grants NATS monitoring', async () => {
     // Tenant-admin: the backend denies NATS monitoring.
     mockCheckPermissions.mockResolvedValue({
       '/process-models': { GET: true },
@@ -362,6 +380,7 @@ describe('AppShell', () => {
     expect(screen.getByText('restricted-outlet')).toBeInTheDocument();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     mockIsSuperAdmin.mockReturnValue(false);
     mockGetActiveTenantDisplayLabel.mockReturnValue(null);
@@ -599,6 +618,58 @@ describe('AppShell', () => {
     await chooseOption(select, 'All tenants');
     expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBeNull();
     expect(select).toHaveTextContent('All tenants');
+  });
+
+  it('clears remembered list queries and scroll offsets when switching tenant', async () => {
+    mockGetCurrentUser.mockReturnValue({ username: 'super-admin', email: null });
+    mockIsSuperAdmin.mockReturnValue(true);
+    mockFetchTenants.mockResolvedValue([{ id: 't1', name: 'Tenant One' }]);
+    sessionStorage.setItem('m8flow_list_state:q:/processes', '?search=previous&page=3');
+    sessionStorage.setItem('m8flow_list_state:q:/templates', '?search=private');
+    sessionStorage.setItem('m8flow_list_state:y:/processes?search=previous&page=3', '800');
+    sessionStorage.setItem('unrelated', 'keep');
+
+    await renderShell('/processes');
+    await waitFor(() => expect(screen.getByTestId('list-query')).toHaveTextContent('?search=previous&page=3'));
+    await chooseOption(await screen.findByRole('combobox', { name: /Tenant/ }), 'Tenant One');
+
+    await waitFor(() => expect(screen.getByTestId('list-query')).toBeEmptyDOMElement());
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('m8flow_list_state:'))).toEqual([]);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(sessionStorage.getItem('unrelated')).toBe('keep');
+    sessionStorage.removeItem('unrelated');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Processes' }));
+    expect(await screen.findByTestId('list-query')).toBeEmptyDOMElement();
+  });
+
+  it('switches tenant and clears the URL when access to sessionStorage throws', async () => {
+    mockGetCurrentUser.mockReturnValue({ username: 'super-admin', email: null });
+    mockIsSuperAdmin.mockReturnValue(true);
+    mockFetchTenants.mockResolvedValue([{ id: 't1', name: 'Tenant One' }]);
+    await renderShell('/processes?search=private&page=3');
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+
+    await chooseOption(await screen.findByRole('combobox', { name: /Tenant/ }), 'Tenant One');
+
+    await waitFor(() => expect(screen.getByTestId('list-query')).toBeEmptyDOMElement());
+    expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBe('t1');
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('preserves instance-detail task navigation when switching tenant', async () => {
+    mockGetCurrentUser.mockReturnValue({ username: 'super-admin', email: null });
+    mockIsSuperAdmin.mockReturnValue(true);
+    mockFetchTenants.mockResolvedValue([{ id: 't1', name: 'Tenant One' }]);
+    await renderShell('/process-instances/42?to_task_guid=task');
+
+    await chooseOption(await screen.findByRole('combobox', { name: /Tenant/ }), 'Tenant One');
+
+    expect(await screen.findByTestId('detail-location')).toHaveTextContent('/process-instances/42?to_task_guid=task');
+    expect(localStorage.getItem(GLOBAL_TENANT_STORAGE_KEY)).toBe('t1');
   });
 
   it('calls logout from the Profile popout menu', async () => {

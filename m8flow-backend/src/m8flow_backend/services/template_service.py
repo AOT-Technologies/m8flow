@@ -64,10 +64,10 @@ class TemplateService:
             m8f_tenant_id=tenant_id
         )
         rows = query.all()
-        
+
         if not rows:
             return "V1"
-        
+
         latest = max(rows, key=lambda r: cls._version_key(r.version))
         latest_version = (latest.version or "").strip()
 
@@ -260,6 +260,13 @@ class TemplateService:
                     TemplateModel.visibility == TemplateVisibility.public.value,
                 )
             )
+        if not is_super_admin and (include_deleted or deleted_only):
+            # Deleted templates are listed only inside their own tenant.
+            query = query.filter(
+                or_(TemplateModel.is_deleted.is_(False), TemplateModel.m8f_tenant_id == tenant)
+                if tenant
+                else TemplateModel.is_deleted.is_(False)
+            )
 
         # Super-admin tenant filter: mirror regular tenant scoping (tenant-owned OR PUBLIC).
         if is_super_admin and filter_tenant_id:
@@ -273,13 +280,13 @@ class TemplateService:
         # Apply filters
         if category:
             query = query.filter(TemplateModel.category == category)
-        
+
         if owner:
             query = query.filter(TemplateModel.created_by == owner)
-        
+
         if visibility:
             query = query.filter(TemplateModel.visibility == visibility)
-        
+
         if template_key:
             query = query.filter(TemplateModel.template_key == template_key)
 
@@ -297,7 +304,7 @@ class TemplateService:
             )
 
         results: list[TemplateModel] = query.all()
-        
+
         # Filter by tags if provided (after query execution for JSON array compatibility)
         if tag:
             tag_list = [t.strip() for t in tag.split(",") if t.strip()]
@@ -313,7 +320,7 @@ class TemplateService:
                         if any(t in str(row.tags) for t in tag_list):
                             filtered_results.append(row)
                 results = filtered_results
-        
+
         if latest_only:
             # Scope latest versions by tenant + template_key combination
             latest_per_tenant_key: dict[tuple[str, str], TemplateModel] = {}
@@ -370,7 +377,7 @@ class TemplateService:
 
         if not include_deleted:
             query = query.filter(TemplateModel.is_deleted.is_(False))
-        
+
         if not suppress_visibility:
             query = TemplateAuthorizationService.filter_query_by_visibility(query, user=user)
 
@@ -397,10 +404,10 @@ class TemplateService:
         template = query.first()
         if template is None:
             return None
-        
+
         if not TemplateAuthorizationService.can_view(template, user):
             return None
-        
+
         return template
 
     @classmethod
@@ -524,7 +531,7 @@ class TemplateService:
         existing_template = cls.get_template_by_id(template_id, user=user)
         if existing_template is None:
             raise ApiError("not_found", "Template not found", status_code=404)
-        
+
         if not TemplateAuthorizationService.can_edit(existing_template, user):
             raise ApiError("forbidden", "You cannot edit this template", status_code=403)
 
@@ -536,7 +543,7 @@ class TemplateService:
         username_str = username.username if username and hasattr(username, "username") else None
         if username_str is None:
             raise ApiError("unauthorized", "User username not found in request context", status_code=403)
-        
+
         tenant = existing_template.m8f_tenant_id
         key = existing_template.template_key
         version = existing_template.version
@@ -657,7 +664,9 @@ class TemplateService:
         if template.is_deleted:
             raise ApiError("not_found", "Template not found", status_code=404)
 
-        is_template_admin = TemplateAuthorizationService.has_admin_permission(user, "delete")
+        is_template_admin = TemplateAuthorizationService.can_admin_template(
+            template, user, "delete"
+        ) or TemplateAuthorizationService.is_private_owner(template, user)
         username = user.username if user and hasattr(user, "username") else None
 
         if template.is_published:
@@ -673,9 +682,7 @@ class TemplateService:
             db.session.flush()
             return
 
-        can_hard_delete_draft = bool(
-            (username is not None and template.created_by == username) or is_template_admin
-        )
+        can_hard_delete_draft = TemplateAuthorizationService.is_owner(template, user) or is_template_admin
         if not can_hard_delete_draft:
             raise ApiError("forbidden", "You cannot delete this template", status_code=403)
 
@@ -712,7 +719,9 @@ class TemplateService:
         template_id: int,
         user: UserModel | None,
     ) -> TemplateModel:
-        """Restore a previously soft-deleted template (tenant-admin only)."""
+        """Restore a previously soft-deleted template (tenant-admin, or the creator of a private template)."""
+        if is_super_admin_request():
+            raise ApiError("forbidden", SUPER_ADMIN_READ_ONLY_MESSAGE, status_code=403)
         template = cls.get_template_by_id(template_id, user=user, include_deleted=True)
         if template is None:
             raise ApiError("not_found", "Template not found", status_code=404)
@@ -720,7 +729,10 @@ class TemplateService:
         if not template.is_deleted:
             raise ApiError("invalid_state", "Template is not deleted", status_code=400)
 
-        if not TemplateAuthorizationService.has_admin_permission(user, "update"):
+        if not (
+            TemplateAuthorizationService.can_admin_template(template, user, "update")
+            or TemplateAuthorizationService.is_private_owner(template, user)
+        ):
             raise ApiError("forbidden", "Insufficient permissions to restore templates", status_code=403)
 
         # Expected soft-delete format: <name>_deleted_YYYYMMDDHHMMSS
@@ -783,6 +795,8 @@ class TemplateService:
         """
         if is_super_admin_request():
             raise ApiError("forbidden", SUPER_ADMIN_READ_ONLY_MESSAGE, status_code=403)
+        if not TemplateAuthorizationService.can_edit(template, user):
+            raise ApiError("forbidden", "You cannot edit this template", status_code=403)
         # Find the file in the template
         found = None
         for e in template.files or []:
@@ -834,6 +848,8 @@ class TemplateService:
         """
         if is_super_admin_request():
             raise ApiError("forbidden", SUPER_ADMIN_READ_ONLY_MESSAGE, status_code=403)
+        if not TemplateAuthorizationService.can_edit(template, user):
+            raise ApiError("forbidden", "You cannot edit this template", status_code=403)
         # Validate the file exists in the template
         files_list = list(template.files or [])
         if not files_list:
@@ -1027,7 +1043,7 @@ class TemplateService:
 
         # Read every template file before creating anything on disk: a file
         # missing from template storage must not leave an empty model
-        # directory behind that blocks a retry with the same id (M8F-650).
+        # directory behind that blocks a retry with the same id.
         contents: dict[str, bytes] = {}
         for file_entry in template.files:
             file_name = file_entry.get("file_name")

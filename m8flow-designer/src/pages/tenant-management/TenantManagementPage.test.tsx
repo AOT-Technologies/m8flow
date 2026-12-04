@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
@@ -88,6 +89,10 @@ vi.mock('@/lib/invitationManagementApi', async () => {
   };
 });
 
+function LocationProbe() {
+  return <output data-testid="list-query">{useLocation().search}</output>;
+}
+
 function renderWithOutlet(
   context: Partial<SessionFixtureContext> = {},
   path = '/tenant-management',
@@ -110,6 +115,7 @@ function renderWithOutlet(
   mockUseTenantRegistry.mockReturnValue(tenantRegistryFromContext(full));
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <LocationProbe />
       <Routes>
         <Route element={<Outlet context={full} />}>
           <Route path="/tenants" element={<div data-testid="tenants-registry">tenants-list</div>} />
@@ -283,7 +289,7 @@ describe('TenantManagementPage', () => {
     );
     await screen.findByText('Ed Itor');
 
-    // Invite User lives in the header row next to Edit Tenant (M8F-530 #2),
+    // Invite User lives in the header row next to Edit Tenant,
     // not in a per-tab toolbar, so exactly one exists and it survives a tab
     // switch away from Users.
     expect(screen.getAllByTestId('tenant-invite-user-button')).toHaveLength(1);
@@ -310,6 +316,75 @@ describe('TenantManagementPage', () => {
       },
       { timeout: 1000 },
     );
+  });
+
+  it('resets the URL page and member offset when a search changes on page 3', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?page=3');
+    await screen.findByText('Ed Itor');
+    expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ offset: 20 }),
+    );
+
+    fireEvent.change(screen.getByTestId('tenant-member-search-input'), { target: { value: 'ed' } });
+
+    await waitFor(() => expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ search: 'ed', offset: 0 }),
+    ));
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?search=ed');
+    expect(screen.getByTestId('list-query')).not.toHaveTextContent('page=');
+  });
+
+  it('preserves the users search and page when visiting the Groups tab and returning', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?tab=users&page=4&search=ed');
+    await screen.findByText('Ed Itor');
+
+    await userEvent.click(screen.getByRole('tab', { name: /^Groups/ }));
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?tab=groups&page=4&search=ed');
+    await userEvent.click(screen.getByRole('tab', { name: /^Users/ }));
+
+    expect(await screen.findByTestId('tenant-member-search-input')).toHaveValue('ed');
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?page=4&search=ed');
+    expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ search: 'ed', offset: 30 }),
+    );
+  });
+
+  it.each(['', '&search=ed', '&page=3'])(
+    'keeps the Groups tab independent from the remembered Users state %s', async (state) => {
+      renderWithOutlet({ canManageTenant: true }, `/tenant-management?tab=groups${state}`);
+      expect(await screen.findByRole('tab', { name: /^Groups/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('tab', { name: /^Users/ }));
+      await screen.findByTestId('tenant-member-search-input');
+      if (state) {
+        await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+        await waitFor(() => expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+          't1', expect.objectContaining({ search: '', offset: 0 }),
+        ));
+      }
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('list-query')).toBeEmptyDOMElement();
+    },
+  );
+
+  it('clears member search and page while preserving an explicit Users tab', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?tab=users&search=ed&page=3');
+    await screen.findByText('Ed Itor');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(screen.getByTestId('list-query')).toHaveTextContent('?tab=users');
+    expect(screen.getByRole('tab', { name: /^Users/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    await waitFor(() => expect(mockFetchTenantMembers).toHaveBeenLastCalledWith(
+      't1', expect.objectContaining({ search: '', offset: 0 }),
+    ));
+  });
+
+  it('does not offer member Clear for unrelated query keys', async () => {
+    renderWithOutlet({ canManageTenant: true }, '/tenant-management?unrelated=value');
+    await screen.findByText('Ed Itor');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
 
   it('pages members with offset', async () => {
@@ -406,7 +481,7 @@ describe('TenantManagementPage', () => {
     const groupsButton = screen.getByTestId('tenant-member-manage-groups-button-editor');
     const removeButton = screen.getByTestId('tenant-member-remove-button-editor');
     // Baseline alignment in a plain text cell pushed the icon-first Groups
-    // button ~3px above Remove (M8F-586); a shared items-center flex row fixes it.
+    // button ~3px above Remove; a shared items-center flex row fixes it.
     expect(removeButton.parentElement).toBe(groupsButton.parentElement);
     expect(removeButton.parentElement).toHaveClass('flex', 'items-center');
     expect(removeButton).toHaveAttribute('data-variant', 'ghost-destructive');
