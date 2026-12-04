@@ -116,23 +116,15 @@ if [[ -n "$resolved_bpmn_spec_dir" ]]; then
   export M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="$resolved_bpmn_spec_dir"
 fi
 
-# Bridge: upstream spiffworkflow-backend reads SPIFFWORKFLOW_BACKEND_* env vars — map from M8FLOW_ names.
-export SPIFFWORKFLOW_BACKEND_DATABASE_URI="${M8FLOW_BACKEND_DATABASE_URI}"
-export SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="${M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR}"
-
 export M8FLOW_BACKEND_CELERY_ENABLED=true
-export SPIFFWORKFLOW_BACKEND_CELERY_ENABLED=true
 export M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP=false
-export SPIFFWORKFLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP=false
 # Only the API container should run schema migrations on startup.
 export M8FLOW_BACKEND_UPGRADE_DB=false
 export M8FLOW_BACKEND_SW_UPGRADE_DB=false
 if [[ "$mode" == "worker" ]]; then
   export M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER=true
-  export SPIFFWORKFLOW_BACKEND_RUNNING_IN_CELERY_WORKER=true
 else
   export M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER=false
-  export SPIFFWORKFLOW_BACKEND_RUNNING_IN_CELERY_WORKER=false
 fi
 
 if [[ "${M8FLOW_BACKEND_SW_UPGRADE_DB:-}" == "true" ]]; then

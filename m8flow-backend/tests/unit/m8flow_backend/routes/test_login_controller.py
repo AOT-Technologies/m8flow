@@ -63,7 +63,7 @@ def test_v2_login_keeps_callback_and_nonce_cookie_on_v2_path(client):
 def test_v2_login_preserves_configured_wsgi_prefix_in_callback_and_nonce_cookie(
     client, monkeypatch
 ):
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api/")
+    monkeypatch.setenv("M8FLOW_BACKEND_WSGI_PATH_PREFIX", "/api/")
 
     response = client.get("/v2.0/login", query_string={"redirect_url": "http://localhost:6853/"})
     assert response.status_code == 302
@@ -84,7 +84,7 @@ def test_login_callback_prefers_request_script_root_to_configured_prefix(monkeyp
 
     from m8flow_backend.routes.login_controller import _login_return_path
 
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api")
+    monkeypatch.setenv("M8FLOW_BACKEND_WSGI_PATH_PREFIX", "/api")
     app = Flask(__name__)
     with app.test_request_context(
         "/v2.0/login",

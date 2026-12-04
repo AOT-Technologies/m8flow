@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Source (do not execute) this to populate the env vars the m8flow backend reads
 # for a local dev run:  `source bin/local_development_environment_setup [keycloak] [acceptance] [process_model_dir]`.
-# The SPIFFWORKFLOW_BACKEND_* names are the backend's config contract (kept as-is);
+# The M8FLOW_BACKEND_* names are the backend's config contract;
 # everything below is m8flow's own layout.
 
 if [ "${BASH_SOURCE[0]}" -ef "$0" ]; then
@@ -12,7 +12,7 @@ fi
 set -o errexit -o errtrace -o nounset -o pipefail
 trap 'echo >&2 "failed (exit $?) at line $LINENO of ${BASH_SOURCE[0]}"' ERR
 
-_port="${SPIFFWORKFLOW_BACKEND_PORT:-6840}"
+_port="${M8FLOW_BACKEND_PORT:-6840}"
 _use_builtin_openid="true"
 _acceptance="false"
 
@@ -27,35 +27,35 @@ for _arg in "$@"; do
 done
 
 : "${_model_dir:=}"
-if [[ -z "${SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR:-}" ]]; then
+if [[ -z "${M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR:-}" ]]; then
   if [[ -n "$_model_dir" ]]; then
-    export SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="$_model_dir"
+    export M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="$_model_dir"
   else
-    export SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="$(./bin/find_sample_process_models)"
+    export M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="$(./bin/find_sample_process_models)"
   fi
 fi
 
 if [[ "$_acceptance" == "true" ]]; then
-  export SPIFFWORKFLOW_BACKEND_LOAD_FIXTURE_DATA=true
-  export SPIFFWORKFLOW_BACKEND_PERMISSIONS_FILE_NAME=acceptance_tests.yml
+  export M8FLOW_BACKEND_LOAD_FIXTURE_DATA=true
+  export M8FLOW_BACKEND_PERMISSIONS_FILE_NAME=acceptance_tests.yml
 fi
 
 # Single place for the disposable local client-secret default (also baked into the dev realm export).
 export M8FLOW_KEYCLOAK_MASTER_CLIENT_SECRET="${M8FLOW_KEYCLOAK_MASTER_CLIENT_SECRET:-LVgI4qRzf1iB7CAnjHXHQgdbjwurfJPG}"
 
 if [[ "$_use_builtin_openid" == "true" ]]; then
-  _base_url="${SPIFFWORKFLOW_BACKEND_URL:-http://localhost:$_port}"
-  export SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__identifier="default"
-  export SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label="internal openid"
-  export SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__uri="${_base_url}/openid"
-  export SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__additional_valid_issuers__0="http://host.docker.internal:6840/openid"
-  export SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__client_id="m8flow-backend"
-  export SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__client_secret="$M8FLOW_KEYCLOAK_MASTER_CLIENT_SECRET"
+  _base_url="${M8FLOW_BACKEND_URL:-http://localhost:$_port}"
+  export M8FLOW_BACKEND_AUTH_CONFIGS__0__identifier="default"
+  export M8FLOW_BACKEND_AUTH_CONFIGS__0__label="internal openid"
+  export M8FLOW_BACKEND_AUTH_CONFIGS__0__uri="${_base_url}/openid"
+  export M8FLOW_BACKEND_AUTH_CONFIGS__0__additional_valid_issuers__0="http://host.docker.internal:6840/openid"
+  export M8FLOW_BACKEND_AUTH_CONFIGS__0__client_id="m8flow-backend"
+  export M8FLOW_BACKEND_AUTH_CONFIGS__0__client_secret="$M8FLOW_KEYCLOAK_MASTER_CLIENT_SECRET"
 fi
 
-export SPIFFWORKFLOW_BACKEND_ENV="${SPIFFWORKFLOW_BACKEND_ENV:-local_development}"
-export SPIFFWORKFLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP="${SPIFFWORKFLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP:-true}"
-export SPIFFWORKFLOW_BACKEND_FAIL_ON_INVALID_PROCESS_MODELS="${SPIFFWORKFLOW_BACKEND_FAIL_ON_INVALID_PROCESS_MODELS:-false}"
+export M8FLOW_BACKEND_ENV="${M8FLOW_BACKEND_ENV:-local_development}"
+export M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP="${M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP:-true}"
+export M8FLOW_BACKEND_FAIL_ON_INVALID_PROCESS_MODELS="${M8FLOW_BACKEND_FAIL_ON_INVALID_PROCESS_MODELS:-false}"
 # Local disposable defaults only when unset — do not overwrite values from .env.
 # Outside unit-testing the backend requires these explicitly (no code fallback).
 export FLASK_SESSION_SECRET_KEY="${FLASK_SESSION_SECRET_KEY:-e7711a3ba96c46c68e084a86952de16f}"

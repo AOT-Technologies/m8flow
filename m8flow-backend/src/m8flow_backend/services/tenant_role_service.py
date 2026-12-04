@@ -703,7 +703,7 @@ def _clear_local_tenant_assignments(user: Any, tenant_id: str) -> None:
             for role_name in VALID_TENANT_ROLE_NAMES
         }
         default_group_identifier = qualified_config_group_identifier(
-            "SPIFFWORKFLOW_BACKEND_DEFAULT_USER_GROUP",
+            "M8FLOW_BACKEND_DEFAULT_USER_GROUP",
             tenant_id=tenant_id,
         )
         if default_group_identifier:

@@ -15,7 +15,6 @@ def _unit_testing_env(monkeypatch):
     Individual tests may override via their own ``monkeypatch.setenv``.
     """
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "unit_testing")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "unit_testing")
     monkeypatch.setenv("FLASK_SESSION_SECRET_KEY", "unit-test-secret-key-32bytes-min")
     # Trigger signing refuses an unset, published, or short (<32 chars) salt.
     monkeypatch.setenv("M8FLOW_NATS_TOKEN_SALT", "unit-test-nats-salt-at-least-32-chars")
@@ -160,7 +159,6 @@ def db_engine(tmp_path, monkeypatch):
     db_path = tmp_path / "test.db"
     monkeypatch.setenv("M8FLOW_BACKEND_DATABASE_URI", f"sqlite:///{db_path}")
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "unit_testing")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "unit_testing")
     monkeypatch.setenv("FLASK_SESSION_SECRET_KEY", "unit-test-secret-key-32bytes-min")
     monkeypatch.setenv("M8FLOW_CREATE_ALL_SCHEMA", "1")
     from m8flow_backend.db import create_all, get_engine, reset_engine

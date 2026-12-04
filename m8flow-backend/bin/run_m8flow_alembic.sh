@@ -28,9 +28,6 @@ if [[ -f ".env" ]]; then
   set +a
 fi
 
-# Bridge: upstream spiffworkflow-backend reads SPIFFWORKFLOW_BACKEND_* env vars — map from M8FLOW_ names.
-export SPIFFWORKFLOW_BACKEND_DATABASE_URI="${M8FLOW_BACKEND_DATABASE_URI}"
-export SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="${M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR}"
 export PYTHONPATH="$repo_root/m8flow-backend/src:${PYTHONPATH:-}"
 
 alembic_ini="$repo_root/m8flow-backend/migrations/alembic.ini"
