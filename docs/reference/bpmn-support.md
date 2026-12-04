@@ -37,6 +37,10 @@ The engine runs the following elements:
 
 ### Signal races after event-based gateways
 
+Each event-based gateway supports at most one timer catch branch; saving a model
+with multiple timer branches on the same gateway is rejected. Separate gateways
+may each have their own timer.
+
 An exclusive event-based gateway can wait for a signal and a timer, or a signal
 and a modeled cross-pool message. The first event consumed by the runtime wins.
 The losing branch cannot execute: signal listeners are retired and gateway timer

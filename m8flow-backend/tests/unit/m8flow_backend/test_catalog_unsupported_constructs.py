@@ -215,3 +215,37 @@ def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
         _reject_unsupported_constructs(xml)
 
     assert validated == []
+
+
+@pytest.mark.parametrize("qualified", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("timer_count", [0, 1, 2])
+def test_gateway_timer_limit_is_per_gateway(qualified, nested, timer_count):
+    prefix = "local:" if qualified else ""
+    body = '<eventBasedGateway id="wait"/>'
+    for index in range(timer_count):
+        body += (
+            f'<sequenceFlow id="flow_{index}" sourceRef="{prefix}wait" targetRef="{prefix}timer_{index}"/>'
+            f'<intermediateCatchEvent id="timer_{index}"><timerEventDefinition>'
+            "<timeDuration>'PT5M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+        )
+    if nested:
+        body = f'<subProcess id="sub">{body}</subProcess>'
+    # A separate gateway's timer must not count toward the first gateway's limit.
+    body += (
+        '<eventBasedGateway id="other"/><sequenceFlow id="other_flow" sourceRef="other" targetRef="other_timer"/>'
+        '<intermediateCatchEvent id="other_timer"><timerEventDefinition>'
+        "<timeDuration>'PT10M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+    )
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        f'<process id="process">{body}</process></definitions>'
+    )
+    if timer_count > 1:
+        with pytest.raises(ApiError, match="gateway 'wait'.*at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)

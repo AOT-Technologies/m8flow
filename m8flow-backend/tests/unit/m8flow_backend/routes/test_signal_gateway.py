@@ -49,3 +49,51 @@ def test_gateway_save_publish_and_winner_only_inbox(client, legacy, winner):
     complete(tenant_id, user_id, pending(tenant_id, user_id)[expected])
     with tenant_session(tenant_id) as session:
         assert session.get(ProcessInstanceModel, instance_id).status == "complete"
+
+
+@pytest.mark.parametrize("operation", ["legacy_save", "versioned_create", "versioned_publish"])
+def test_gateway_save_and_publish_reject_multiple_timer_branches(client, operation):
+    from xml.etree import ElementTree
+
+    from integration.support import FIXTURES
+
+    from m8flow_backend import catalog
+    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.errors import ApiError
+
+    valid_xml = (FIXTURES / "signal_timer_gateway.bpmn").read_text(encoding="utf-8")
+    # Add a second timer on the existing gateway.
+    root = ElementTree.fromstring(valid_xml)
+    bpmn = "{http://www.omg.org/spec/BPMN/20100524/MODEL}"
+    process = root.find(bpmn + "process")
+    gateway = process.find(bpmn + "eventBasedGateway")
+    ElementTree.SubElement(process, bpmn + "sequenceFlow", {
+        "id": "extra_flow", "sourceRef": gateway.get("id"), "targetRef": "extra_timer",
+    })
+    event = ElementTree.SubElement(process, bpmn + "intermediateCatchEvent", {"id": "extra_timer"})
+    timer = ElementTree.SubElement(event, bpmn + "timerEventDefinition")
+    ElementTree.SubElement(timer, bpmn + "timeDuration").text = "'PT1M'"
+    xml = ElementTree.tostring(root, encoding="unicode")
+    tenant_id = new_tenant_id("invalid-timer-gateway")
+    with tenant_session(tenant_id) as session:
+        user = provision_member(session, tenant_id=tenant_id, role="editor")
+        if operation == "versioned_publish":
+            model = versioned.create(
+                session, tenant_id, "events/invalid", name="Invalid race", files={"race.bpmn": valid_xml.encode()}
+            )
+            # Emulate an unsupported draft saved before this validation existed.
+            versions.replace_working(model, versions.snapshot({"race.bpmn": xml.encode()}))
+        with pytest.raises(ApiError, match="at most one timer") as error:
+            if operation == "legacy_save":
+                catalog.save(session, tenant_id=tenant_id, user_id=user.id, path="events/invalid", xml=xml)
+            elif operation == "versioned_create":
+                versioned.create(
+                    session, tenant_id, "events/invalid", name="Invalid race", files={"race.bpmn": xml.encode()}
+                )
+            else:
+                versioned.publish(session, model, user_id=user.id, username=user.username)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+        if operation == "versioned_publish":
+            assert model.status == "draft"
+            assert model.latest_version is None

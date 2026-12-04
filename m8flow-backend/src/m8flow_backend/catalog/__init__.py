@@ -1374,6 +1374,7 @@ def _reject_unsupported_constructs(xml: str) -> Element:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
 
     _validate_multi_instance_features(root)
+    _validate_event_gateway_timers(root)
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
@@ -1449,6 +1450,28 @@ def _reject_unsupported_constructs(xml: str) -> Element:
                 raise ApiError("unsupported_bpmn", str(exc), 400) from exc
             break
     return root
+
+
+def _validate_event_gateway_timers(root: Element) -> None:
+    """Each gateway can schedule at most one timer catch branch."""
+    for scope in root.iter():
+        gateways = scope.findall(BPMN + "eventBasedGateway")
+        for gateway in gateways:
+            targets = {
+                (flow.get("targetRef") or "").rsplit(":", 1)[-1]
+                for flow in scope.findall(BPMN + "sequenceFlow")
+                if (flow.get("sourceRef") or "").rsplit(":", 1)[-1] == gateway.get("id")
+            }
+            timers = [
+                event for event in scope.findall(BPMN + "intermediateCatchEvent")
+                if event.get("id") in targets and event.find(BPMN + "timerEventDefinition") is not None
+            ]
+            if len(timers) > 1:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Event-based gateway {gateway.get('id')!r} supports at most one timer catch branch",
+                    400,
+                )
 
 
 def _xml_boolean_is_true(value: str | None) -> bool:
