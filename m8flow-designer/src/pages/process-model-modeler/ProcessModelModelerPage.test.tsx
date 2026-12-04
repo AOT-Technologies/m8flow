@@ -325,6 +325,17 @@ describe('ProcessModelModelerPage file chrome', () => {
     expect(await screen.findByText('called-child-file')).toBeInTheDocument();
   });
 
+  it('shows an actionable message when Launch Editor cannot resolve the called process', async () => {
+    stubFetch(DETAIL, []);
+    renderModeler(EDITOR_CONTEXT);
+
+    expect(await screen.findByText('canvas-ready')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open called process' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not find a BPMN process');
+    expect(screen.getByRole('alert')).toHaveTextContent('Publish its process model in this tenant');
+  });
+
   it('deletes a non-primary file after confirm and returns to the overview', async () => {
     stubFetch();
     renderModeler(EDITOR_CONTEXT, '/processes/finance:invoice-approval/modeler/notes.md');

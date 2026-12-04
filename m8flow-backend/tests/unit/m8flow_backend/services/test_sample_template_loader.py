@@ -12,6 +12,7 @@ from m8flow_backend.services import sample_template_loader as loader
 def test_version_is_v3():
     assert loader.VERSION == "V3"
     assert loader._template_version("recurring-timer-start-verification") == "V4"
+    assert loader._template_version("call-activity-data-mapping") == "V6"
     assert loader._template_version("other-sample") == "V3"
 
 
@@ -36,6 +37,34 @@ def test_recurring_timer_verification_template_has_reviewer_pool():
     assert participant.attrib["processRef"] == "Process_recurring_timer_start_verification"
     assert lane is not None
     assert lane.findtext("bpmn:flowNodeRef", namespaces=ns) == "Task_inspect_occurrence"
+
+
+def test_call_activity_mapping_template_contains_parent_and_called_child_in_one_collaboration():
+    import xml.etree.ElementTree as ET
+    import zipfile
+    from pathlib import Path
+
+    sample_dir = Path(loader._SAMPLE_TEMPLATES_DIR)
+    bpmn_name = "Call Activity Data Mapping.bpmn"
+    bpmn_source = (sample_dir / bpmn_name).read_bytes()
+    with zipfile.ZipFile(sample_dir / "Call Activity Data Mapping.zip") as archive:
+        packaged_bpmn = archive.read(bpmn_name)
+
+    assert packaged_bpmn == bpmn_source
+    ns = {"bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL"}
+    root = ET.fromstring(packaged_bpmn)
+    process_ids = {p.get("id") for p in root.findall("bpmn:process", ns)}
+    call = root.find(".//bpmn:callActivity", ns)
+    participants = root.findall("bpmn:collaboration/bpmn:participant", ns)
+
+    assert process_ids == {"Process_customer_intake", "Process_customer_eligibility"}
+    assert call is not None
+    assert call.get("calledElement") == "Process_customer_eligibility"
+    assert {participant.get("processRef") for participant in participants} == process_ids
+    assert root.find(".//bpmn:dataInputAssociation/bpmn:sourceRef", ns).text == "customerName"
+    assert root.find(".//bpmn:dataOutputAssociation/bpmn:targetRef", ns).text == "eligibilityResult"
+    assert root.find(".//bpmn:process[@id='Process_customer_eligibility']//bpmn:dataInput[@name='applicantName']", ns) is not None
+    assert root.find(".//bpmn:process[@id='Process_customer_eligibility']//bpmn:dataOutput[@name='decision']", ns) is not None
 
 
 class _Query:

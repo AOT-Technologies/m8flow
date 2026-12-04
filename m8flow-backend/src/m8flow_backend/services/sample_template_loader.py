@@ -34,7 +34,10 @@ SYSTEM_USER = "system"
 VERSION = "V3"
 # Template versions are immutable storage keys. This exception lets the timer
 # verification template ship its BPMN update without re-versioning every sample.
-_TEMPLATE_VERSION_OVERRIDES = {"recurring-timer-start-verification": "V4"}
+_TEMPLATE_VERSION_OVERRIDES = {
+    "call-activity-data-mapping": "V6",
+    "recurring-timer-start-verification": "V4",
+}
 UNIQUE_TEMPLATE_CONSTRAINT = "uq_template_key_version_tenant"
 
 _SAMPLE_TEMPLATES_DIR = os.path.join(

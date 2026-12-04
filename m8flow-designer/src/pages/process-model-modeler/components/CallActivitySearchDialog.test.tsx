@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CallActivitySearchDialog, type CallActivitySearchSession } from './CallActivitySearchDialog';
+import {
+  CallActivitySearchDialog,
+  callActivitySearchInitialQuery,
+  includeCurrentModelProcesses,
+  type CallActivitySearchSession,
+} from './CallActivitySearchDialog';
 
 const SESSION: CallActivitySearchSession = {
   processModels: [
@@ -29,6 +34,43 @@ const SESSION: CallActivitySearchSession = {
 // Verifies the migration didn't regress anything and that the two new
 // dismissal capabilities (Escape, outside-click) it gained actually work.
 describe('CallActivitySearchDialog', () => {
+  it('does not prefilter on a stale called-element ID after template import', () => {
+    expect(callActivitySearchInitialQuery('Process_customer_eligibility', SESSION.processModels)).toBeUndefined();
+  });
+
+  it('keeps a valid called-element ID as the search query', () => {
+    expect(callActivitySearchInitialQuery('Invoice_Approval', SESSION.processModels)).toBe('Invoice_Approval');
+  });
+
+  it('includes processes from the current draft BPMN file in search results', () => {
+    const processes = includeCurrentModelProcesses(
+      SESSION.processModels,
+      {
+        id: 'E2E Seed Catalog/call-mapping',
+        tenantId: 'tenant-a',
+        displayName: 'Call Activity Data Mapping',
+        groupDisplayName: 'E2E Seed Catalog',
+        fileName: 'Call Activity Data Mapping.bpmn',
+      },
+      [
+        { id: 'Process_customer_intake', fileName: 'Call Activity Data Mapping.bpmn' },
+        { id: 'Process_customer_eligibility', fileName: 'Call Activity Data Mapping.bpmn' },
+      ],
+    );
+    const onSelect = vi.fn();
+
+    render(
+      <CallActivitySearchDialog
+        session={{ ...SESSION, processModels: processes, initialQuery: 'Process_customer_eligibility', onSelect }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Call Activity Data Mapping')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Call Activity Data Mapping/ }));
+    expect(onSelect).toHaveBeenCalledWith('Process_customer_eligibility');
+  });
+
   it('lists process models and selects one', () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();

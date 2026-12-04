@@ -14,6 +14,7 @@ Pre-built workflow templates that can be loaded into the database on startup.
 | [`PostgreSQL Table Lifecycle Management.zip`](#template-6) | PostgreSQL Table Lifecycle Management |
 | [`Expense Claim with DMN and SMTP Connector.zip`](#template-7) | Expense claim approval combining a form, DMN auto-approval routing, and SMTP email notifications |
 | [`Recurring Timer Start Verification.zip`](#template-8) | Verifies that a published recurring timer start creates independent process instances automatically |
+| [`Call Activity Data Mapping.zip`](#template-9) | Shows renamed child-process input/output mappings and keeps unmapped data private |
 
 
 
@@ -268,3 +269,17 @@ The inspection task is assigned to the `reviewer` lane. The default `reviewer` a
 If no instance appears after two minutes, check that the model is published, the Celery Beat and worker services are healthy, and only one timer polling owner is enabled. In Compose, the API's in-process background scheduler should remain disabled when Celery Beat is running.
 
 The editable BPMN source is [`Recurring Timer Start Verification.bpmn`](Recurring%20Timer%20Start%20Verification.bpmn).
+
+---
+
+<a id="template-9"></a>
+
+#### 9. `Call Activity Data Mapping.zip`
+
+This customer-intake example contains its parent and called eligibility process in one BPMN collaboration. The parent maps `customerName` to the child's `applicantName` input, then maps the child's `decision` output to the parent's `eligibilityResult`. It checks that the parent's `privateMemo` remains unchanged and the child's unmapped `childAuditCode` does not leak back.
+
+Import this template and create a process model. Select **Check customer eligibility** and use **Launch Editor** to open the child process diagram in the same file; no Search or separate child model is needed.
+
+Publish the model, start the **Customer intake** collaboration participant, and let its Call Activity invoke the eligibility process. The example completes automatically when the associations work; script tasks fail the process if a mapping or data-isolation assertion fails. The modeler does not yet provide dedicated controls for these associations. They can be inspected in **View XML** and authored there or in another BPMN editor. See [BPMN support](../../docs/reference/bpmn-support.md#call-activities) for the supported mapping subset and compatibility behavior.
+
+The editable BPMN source is [`Call Activity Data Mapping.bpmn`](Call%20Activity%20Data%20Mapping.bpmn), and the in-template guide is [`Call Activity Data Mapping.md`](Call%20Activity%20Data%20Mapping.md).

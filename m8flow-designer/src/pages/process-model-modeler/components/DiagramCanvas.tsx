@@ -1,7 +1,7 @@
 import { forwardRef, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { BpmnCanvasFile, BpmnCanvasConnectorProfilePicker, BpmnCanvasServiceTaskOperator } from './BpmnCanvas';
+import type { BpmnCanvasFile, BpmnCanvasConnectorProfilePicker, BpmnCanvasProps, BpmnCanvasServiceTaskOperator } from './BpmnCanvas';
 import type { CallActivitySearchProcessModel } from './CallActivitySearchDialog';
 import { isFormSchemaFile } from './formSchemaFiles';
 import type { DiagramCanvasHandle } from './DiagramCanvasHandle';
@@ -58,7 +58,10 @@ export type DiagramCanvasProps = {
   onFilesChanged?: () => void;
   onLaunchDmnEditor?: (fileName: string) => void;
   processModels?: CallActivitySearchProcessModel[];
-  onLaunchCallActivityEditor?: (processId: string) => void;
+  currentProcessModel?: BpmnCanvasProps['currentProcessModel'];
+  onLaunchCallActivityEditor?: BpmnCanvasProps['onLaunchCallActivityEditor'];
+  onFetchCallActivityProcessIo?: BpmnCanvasProps['onFetchCallActivityProcessIo'];
+  initialProcessId?: string | null;
   onFetchServiceTaskOperators?: () => Promise<BpmnCanvasServiceTaskOperator[]>;
   onFetchConnectorProfiles?: (connectorType: string) => Promise<BpmnCanvasConnectorProfilePicker>;
   onRunScriptUnitTest?: (input: {
@@ -83,7 +86,10 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
       onFilesChanged,
       onLaunchDmnEditor,
       processModels,
+      currentProcessModel,
       onLaunchCallActivityEditor,
+      onFetchCallActivityProcessIo,
+      initialProcessId,
       onFetchServiceTaskOperators,
       onFetchConnectorProfiles,
       onRunScriptUnitTest,
@@ -109,7 +115,10 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
               onFilesChanged={onFilesChanged}
               onLaunchDmnEditor={onLaunchDmnEditor}
               processModels={processModels}
+              currentProcessModel={currentProcessModel}
               onLaunchCallActivityEditor={onLaunchCallActivityEditor}
+              onFetchCallActivityProcessIo={onFetchCallActivityProcessIo}
+              initialProcessId={initialProcessId}
               onFetchServiceTaskOperators={onFetchServiceTaskOperators}
               onFetchConnectorProfiles={onFetchConnectorProfiles}
               onRunScriptUnitTest={onRunScriptUnitTest}
@@ -149,7 +158,10 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
             onFilesChanged={onFilesChanged}
             onLaunchDmnEditor={onLaunchDmnEditor}
             processModels={processModels}
+            currentProcessModel={currentProcessModel}
             onLaunchCallActivityEditor={onLaunchCallActivityEditor}
+            onFetchCallActivityProcessIo={onFetchCallActivityProcessIo}
+            initialProcessId={initialProcessId}
             onFetchServiceTaskOperators={onFetchServiceTaskOperators}
             onFetchConnectorProfiles={onFetchConnectorProfiles}
             onRunScriptUnitTest={onRunScriptUnitTest}
