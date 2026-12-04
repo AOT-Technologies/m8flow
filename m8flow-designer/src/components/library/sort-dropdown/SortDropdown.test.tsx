@@ -129,4 +129,22 @@ describe('SortDropdown', () => {
     await user.type(await screen.findByRole('searchbox'), 'zzz');
     expect(screen.getByText('No matching groups')).toBeInTheDocument();
   });
+
+  it('caps the panel width and exposes long labels via title', async () => {
+    const user = userEvent.setup();
+    const long = 'Comprehensive End-to-End Business Process Management '.repeat(4).trim();
+    render(
+      <SortDropdown
+        label="Group"
+        options={[{ label: 'All groups', value: '' }, { label: long, value: 'long' }]}
+        value=""
+        onChange={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Group: All groups' }));
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'max-w-[min(22rem,var(--radix-dropdown-menu-content-available-width))]',
+    );
+    expect(screen.getByTitle(long)).toHaveClass('truncate');
+  });
 });
