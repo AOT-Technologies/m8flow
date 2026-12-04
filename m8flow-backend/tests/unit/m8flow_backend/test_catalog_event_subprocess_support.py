@@ -162,7 +162,7 @@ def test_catalog_rejects_unsupported_event_subprocess_start_combinations(new_cor
 def test_catalog_keeps_rejecting_new_event_subprocess_starts_on_an_older_core(
     old_core, attributes: str, definitions: str
 ) -> None:
-    with pytest.raises(ApiError, match="error, escalation, signal and non-interrupting timer"):
+    with pytest.raises(ApiError, match="non-interrupting timer event subprocesses are supported"):
         _reject_unsupported_constructs(event_subprocess(attributes, definitions))
 
 
