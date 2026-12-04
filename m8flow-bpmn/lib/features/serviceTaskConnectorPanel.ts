@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * "Connector" tabs (Action / Config / Parameters) on Service Tasks
  * — ported from `Connector Panel Variations.dc.html`'s "1C · Tabs" mockup.

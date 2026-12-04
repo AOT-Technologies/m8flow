@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Zero-heavy-dependency active-tenant primitives: the request/ContextVar
 plumbing and shared constants.
 

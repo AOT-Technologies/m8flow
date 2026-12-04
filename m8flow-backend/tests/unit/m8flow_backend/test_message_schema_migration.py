@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Ownership and exact FK-layout regressions for the core schema handoff."""
 
 from datetime import UTC, datetime

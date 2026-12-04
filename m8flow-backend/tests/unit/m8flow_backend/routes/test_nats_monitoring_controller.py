@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Scoping and gating tests for the NATS monitoring controller, called directly.
 
 These stub the route-level YAML gate (``allow_uri``) so they exercise the controller's own

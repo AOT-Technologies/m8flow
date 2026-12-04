@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Direct unit tests on the active-tenant SELECTION core (resolve.py).
 
 No Flask, no DB, no Keycloak -- `Directory` and `TenantRepo` are in-memory

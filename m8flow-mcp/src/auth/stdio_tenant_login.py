@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Interactive tenant selection for stdio mode.
 
 stdio has no browser in the request path, so on startup — when the authenticated user

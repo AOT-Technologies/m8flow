@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Preview } from '@storybook/react-vite';
 
 // Pulls in Tailwind + shadcn base layers + the AOT font faces (aot-fonts.css

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """DB-backed tenant-identifier resolution: mapping a claimed id/alias/slug to
 the local canonical M8flowTenantModel row (or the row's slug), and reading
 the active tenant out of the current request/context.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 FROM python:3.12.15-slim-trixie
 
 # Keep the package source immutable. Update this timestamp with the package pins.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Scheduler jobs core creates for timers, run through the host under RLS.
 
 Mirrors ``scheduler.poll_due_jobs``: one tenant bound into the context per

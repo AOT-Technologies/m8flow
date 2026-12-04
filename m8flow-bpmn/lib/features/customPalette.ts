@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Custom BPMN palette: the old bpmn-js set **minus data store**.
  *

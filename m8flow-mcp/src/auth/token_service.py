@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Automatic Keycloak token management via Resource Owner Password Credentials.
 
 Uses the ROPC (password) grant so the resulting JWT carries the real user's

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Load a Grafana alert provisioning file into a running Grafana over its API.
 
 For Grafana instances whose provisioning directory we cannot write to, such as

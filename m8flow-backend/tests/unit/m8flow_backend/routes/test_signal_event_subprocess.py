@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Signal event subprocesses through real host execution and authenticated inboxes."""
 
 from collections import Counter

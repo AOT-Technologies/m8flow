@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from __future__ import annotations
 
 import m8flow_core.api  # noqa: F401  (prime core import order; avoids a

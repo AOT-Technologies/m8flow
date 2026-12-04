@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { defineConfig, devices } from '@playwright/test';
 
 const designerBaseUrl = process.env.M8FLOW_DESIGNER_BASE_URL ?? 'http://localhost:6853';

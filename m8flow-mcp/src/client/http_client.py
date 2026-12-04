@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared HTTP client with connection pooling for m8flow API"""
 
 from http.cookiejar import CookieJar, DefaultCookiePolicy

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression test for provider-agnostic authorization: authorization
 decisions must derive ONLY from ``VerifiedClaims`` + DB state, never a raw
 token payload or a Keycloak import.

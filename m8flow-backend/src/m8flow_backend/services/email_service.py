@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Minimal outbound email sender for m8flow.
 
 Driven entirely by env vars (see :func:`m8flow_backend.config.smtp_settings`). When no

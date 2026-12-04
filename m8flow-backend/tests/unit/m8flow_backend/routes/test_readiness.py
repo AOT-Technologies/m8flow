@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """DB readiness probe: /v1.0/readyz (and /v1.0/status) vs liveness /ping|/healthy."""
 
 from __future__ import annotations

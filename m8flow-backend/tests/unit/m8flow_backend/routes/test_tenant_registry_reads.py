@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tenant registry GETs are YAML-super-admin-only (`/m8flow/tenants*`).
 
 Route checks use `allow_uri(..., group_fallback=False)` so the editor /

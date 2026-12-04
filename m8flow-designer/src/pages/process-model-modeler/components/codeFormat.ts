@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Safe, deterministic auto-format for the "Launch Editor" popup's Format
  * button. Pairs with codeLint.ts — it fixes the whitespace/format-class

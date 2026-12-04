@@ -96,9 +96,12 @@ When a change makes that test fail:
 
 m8flow is licensed under Apache-2.0 and is [REUSE](https://reuse.software/)
 compliant. [`REUSE.toml`](REUSE.toml) declares the copyright and license of
-every file by path, so a new file in an existing folder needs no header. If
-you want an explicit SPDX header in a file, add it with
-`bin/compliance/add-license-headers.sh <file>...`.
+every file by path. Source files (code, scripts, Dockerfiles, templates,
+stylesheets, and YAML/TOML config) must also carry an SPDX header, and CI fails
+when one is missing. Add it with `bin/compliance/add-license-headers.sh <file>...`,
+or run `bin/compliance/add-license-headers.sh --all` to add it everywhere it's
+missing. Migrations already merged are left as they are; new ones get the
+header from `migrations/script.py.mako`.
 
 When you add a file you didn't write, such as a font, an icon set, a copied
 stylesheet, or a vendored library, add an annotation for it to `REUSE.toml`

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Braces, Check, Copy, Globe, Link2, Lock, SquareTerminal } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';

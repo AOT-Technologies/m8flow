@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP tools for m8flow human task management.
 
 Tasks are addressed by their integer human-task id (the ``id`` returned by ``list_tasks``).

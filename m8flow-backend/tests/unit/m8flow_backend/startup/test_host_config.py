@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Host boot config: permissions already load via identity; templates dir and
 SQL echo must be copied from env into the rewrite's own seams (flask config /
 create_engine), not left as never-wired overlay helpers."""

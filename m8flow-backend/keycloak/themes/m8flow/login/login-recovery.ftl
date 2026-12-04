@@ -1,3 +1,9 @@
+<#--
+SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <#-- Shared by username-only and hidden-username challenges. Recovery runs inline;
      these states never depend on downloading a JavaScript module. -->
 <p id="m8f-login-recovery-status" class="instruction" role="status" aria-live="polite">${msg("preparingSignIn")}</p>

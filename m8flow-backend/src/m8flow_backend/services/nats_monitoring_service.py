@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reads live NATS broker state for the monitoring dashboard.
 
 Everything here is read-only and comes from the NATS server's own monitoring endpoints

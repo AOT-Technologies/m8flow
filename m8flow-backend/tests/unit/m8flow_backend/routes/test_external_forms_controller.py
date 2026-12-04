@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Contract tests for the public external-form API routes.
 
 These tests intentionally seed a ``WorkItemModel`` without relying on a legacy

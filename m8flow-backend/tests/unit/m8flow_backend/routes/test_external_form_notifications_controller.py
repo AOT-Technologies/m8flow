@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Admin view of external-form notification delivery, and who may see it.
 
 Until these endpoints existed, a failed notification could only be diagnosed from the

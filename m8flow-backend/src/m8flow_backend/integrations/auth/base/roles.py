@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Canonical neutral role vocabulary for m8flow RBAC.
 
 This is m8flow's own, provider-independent vocabulary. A provider translates

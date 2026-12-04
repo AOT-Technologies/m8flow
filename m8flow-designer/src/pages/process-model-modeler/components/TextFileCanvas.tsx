@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Monaco host for process-modeler files that are not BPMN or DMN — JSON and
  * markdown today. Implements DiagramCanvasHandle so the page-level Save /

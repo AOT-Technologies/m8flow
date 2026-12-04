@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Service tasks run by core through the host registry and a stub connector proxy.
 
 Covers the chain core -> host registry wrappers (connector profiles, secret

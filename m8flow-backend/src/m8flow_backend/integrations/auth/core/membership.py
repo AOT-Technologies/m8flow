@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Membership authority: the single place that decides whether a token's
 membership for the active tenant can be used as-is, or must be enriched from
 the provider's directory (AGENTS.md: "a token listing organizations is not

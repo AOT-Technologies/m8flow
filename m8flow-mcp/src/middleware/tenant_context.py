@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Middleware for resolving the active tenant for each MCP request.
 
 For multi-tenant users the active tenant comes from the tenant they selected during

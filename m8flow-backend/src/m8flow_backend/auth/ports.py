@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Injected collaborator Protocols for the pure resolution core (resolve.py).
 
 Two adapters justify each seam: the provider-backed ``Directory``

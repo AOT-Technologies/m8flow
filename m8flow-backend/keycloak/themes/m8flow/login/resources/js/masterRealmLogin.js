@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 const DEFAULT_MASTER_REALM_IDENTIFIER = 'master';
 const DEFAULT_PLATFORM_ADMIN_PATH = '/tenants';
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The sample-template loader must deliver a new template version to old installs.
 
 The loader used to skip on ``template_key`` alone, so an install that already

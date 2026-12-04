@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak Admin REST transport shared by the directory/tenant/group/provisioning modules.
 
 This owns the plumbing those modules used to each re-implement: the

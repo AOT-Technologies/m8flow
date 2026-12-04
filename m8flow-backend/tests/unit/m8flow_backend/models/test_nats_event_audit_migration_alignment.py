@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Assert the m8flow_nats_event_audit migration and the SQLAlchemy model agree.
 
 The model and the DDL are written by hand in two places, so nothing but a test stops them

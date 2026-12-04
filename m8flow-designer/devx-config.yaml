@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CD Configuration — m8flow-designer
 # EKS deployment for dev, qa and demo. The Deployment is created by the Helm chart
 # (m8flow-charts/charts/m8flow-designer); CD then patches its image.

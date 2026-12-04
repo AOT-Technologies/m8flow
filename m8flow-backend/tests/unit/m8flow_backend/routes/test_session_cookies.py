@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Session cookie Secure flag: QA/prod require it; local HTTP may omit it."""
 
 from __future__ import annotations
