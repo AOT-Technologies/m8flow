@@ -3112,6 +3112,234 @@ paths:
         "404":
           description: Model missing or definition access denied
 
+  /process-models/{modified_process_model_identifier}/facts:
+    parameters:
+      - name: modified_process_model_identifier
+        in: path
+        required: true
+        schema:
+          type: string
+        description: "Process model path with / replaced by :"
+    get:
+      summary: Read the latest facts that the model's conditional start events watch
+      operationId: m8flow_backend.routes.process_model_facts_controller.list_facts
+      tags: [Processes]
+      parameters:
+        - name: key
+          in: query
+          schema:
+            type: string
+          description: Only the facts of this key. The empty key holds facts of a model with no key.
+      responses:
+        "200":
+          description: Facts, one entry per key and name
+        "404":
+          description: Model missing or access denied
+    post:
+      summary: Write facts and start what their change makes true
+      description: >-
+        Facts written together are evaluated together. A conditional start event
+        fires once when its condition turns from false to true for a key, and again
+        only after it has been false. Unchanged values do nothing. Repeating a
+        deliveryId returns the first write's result.
+      operationId: m8flow_backend.routes.process_model_facts_controller.write_facts
+      tags: [Processes]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [facts]
+              properties:
+                facts:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: true
+                  description: Fact names to JSON values.
+                key:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: >-
+                    The item these facts describe, for a start event that declares a key.
+                    Omit for a model whose start events have no key.
+                deliveryId:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+      responses:
+        "200":
+          description: What changed and what each affected start event did
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changed:
+                    type: array
+                    items:
+                      type: string
+                  starts:
+                    type: array
+                    items:
+                      type: object
+                  replayed:
+                    type: boolean
+        "400":
+          description: Invalid facts, or a key that does not match the model's start events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not permitted to start this process model
+        "404":
+          description: Process model not found
+
+  /process-models/{modified_process_model_identifier}/facts/log:
+    parameters:
+      - name: modified_process_model_identifier
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Read the log of fact writes, newest first
+      operationId: m8flow_backend.routes.process_model_facts_controller.list_fact_log
+      tags: [Processes]
+      parameters:
+        - name: key
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Fact writes with their changes and start outcomes
+        "404":
+          description: Model missing or access denied
+
+  /process-models/{modified_process_model_identifier}/conditional-starts:
+    parameters:
+      - name: modified_process_model_identifier
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Read the published conditional start events and their state per key
+      operationId: m8flow_backend.routes.process_model_facts_controller.list_conditional_starts
+      tags: [Processes]
+      responses:
+        "200":
+          description: Conditional start events of the published version
+        "404":
+          description: Model missing or access denied
+
+  /process-models/{modified_process_model_identifier}/fact-sources:
+    parameters:
+      - name: modified_process_model_identifier
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Read the connector reads that fill this model's facts
+      operationId: m8flow_backend.routes.process_model_facts_controller.list_fact_sources
+      tags: [Processes]
+      responses:
+        "200":
+          description: Fact sources with their last run
+        "404":
+          description: Model missing or access denied
+
+  /process-models/{modified_process_model_identifier}/fact-sources/{name}:
+    parameters:
+      - name: modified_process_model_identifier
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 255
+        description: The fact this source fills.
+    put:
+      summary: Create or replace a scheduled connector read that fills one fact
+      operationId: m8flow_backend.routes.process_model_facts_controller.save_fact_source
+      tags: [Processes]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [connector, valuePath, intervalSeconds]
+              properties:
+                connector:
+                  type: string
+                  description: Connector operation as "<connector>/<command>".
+                parameters:
+                  type: object
+                  additionalProperties: true
+                itemsPath:
+                  type: string
+                  description: Dotted path to a list of items, one per key. Needs keyPath.
+                keyPath:
+                  type: string
+                  description: Dotted path to each item's key.
+                valuePath:
+                  type: string
+                  description: Dotted path to the fact's value, inside each item when itemsPath is set.
+                intervalSeconds:
+                  type: integer
+                  minimum: 60
+                enabled:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Saved fact source; its first read runs one interval from now
+        "400":
+          description: Invalid connector, paths or interval
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not permitted to change this process model
+        "404":
+          description: Process model not found
+    delete:
+      summary: Stop and remove a fact source
+      operationId: m8flow_backend.routes.process_model_facts_controller.delete_fact_source
+      tags: [Processes]
+      responses:
+        "200":
+          description: Removed, or already absent
+        "403":
+          description: Not permitted to change this process model
+        "404":
+          description: Process model not found
+
   /process-models/{modified_process_model_identifier}/working-version:
     parameters:
       - $ref: "#/components/parameters/VersionedProcessModelIdentifier"

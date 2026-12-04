@@ -61,6 +61,52 @@ for the incoming JSON and bindings for the waiting workflow. The same key can
 contain several properties. Each accepted delivery advances one matching wait.
 See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
 
+### Conditional start events
+
+A conditional start event placed directly on a process starts an instance when
+its condition becomes true. The condition reads **facts**: named values stored
+per process model, written over HTTP, by a script with `set_fact`, or by a
+scheduled connector read. See
+[process model facts](http-api.md#process-model-facts).
+
+```xml
+<bpmn:startEvent id="StockLow">
+  <bpmn:extensionElements>
+    <m8flow:conditionalStart key="sku" singleActive="true" holdFor="PT10M" />
+  </bpmn:extensionElements>
+  <bpmn:conditionalEventDefinition>
+    <bpmn:condition xsi:type="bpmn:tFormalExpression">stock_level &lt; 50</bpmn:condition>
+  </bpmn:conditionalEventDefinition>
+</bpmn:startEvent>
+```
+
+The `m8flow` prefix is `https://m8flow.io/schema/bpmn/1.0`. All options are
+optional:
+
+- `key` names the item the facts describe, such as a product code. Facts and
+  start decisions are tracked per key, and the instance receives the key as a
+  variable of that name.
+- `singleActive="true"` skips a start while the previous instance for the key
+  is still open.
+- `holdFor` is an ISO 8601 duration. The condition must still be true after it.
+
+An instance starts once each time the condition turns from false to true for a
+key, with the facts it saw as variables. It starts again only after the
+condition has been false. Each start event is tracked on its own, so separate
+thresholds use separate start events. Only the published version watches facts.
+When you publish, every key whose condition is already true starts one
+instance; a new version remembers the previous one's results. A process whose
+only start events are conditional cannot be started by hand.
+
+In a script, `set_fact("inventory/reorder", "stock_level", 40, key="A1")`
+writes a fact of any model in the same tenant. A chain of ten starts that feed
+each other is stopped as a loop.
+
+Put every user task of a conditionally started process in a lane. The
+instance is started by the system, not by a person, so a task with no lane
+goes to the system and nobody can complete it. Timer and signal starts work
+the same way.
+
 ### Call activities
 
 A call activity's `calledElement` names the BPMN process ID of a published
