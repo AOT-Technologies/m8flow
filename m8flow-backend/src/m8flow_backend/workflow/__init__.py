@@ -342,6 +342,61 @@ def correlate_message(
         raise map_bpmn_error(exc) from exc
 
 
+def _core_facts(function: Callable[..., Any], session: Session, **kwargs: Any) -> Any:
+    try:
+        return function(session, **kwargs)
+    except BpmnCoreError as exc:
+        raise map_bpmn_error(exc) from exc
+
+
+def write_process_model_facts(
+    session: Session,
+    *,
+    tenant_id: str,
+    user_id: int,
+    process_model_identifier: str,
+    values: dict[str, Any],
+    key: str | None = None,
+    delivery_id: str | None = None,
+) -> api.FactWriteResult:
+    """Save pushed facts; core queues a start for each condition that turns true."""
+    return _core_facts(
+        api.write_process_model_facts,
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        values=values,
+        key=key,
+        delivery_id=delivery_id,
+        source="push",
+        source_ref=str(user_id),
+    )
+
+
+def list_process_model_facts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_facts, session, **kwargs)
+
+
+def list_process_model_fact_log(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_fact_log, session, **kwargs)
+
+
+def list_conditional_starts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_conditional_starts, session, **kwargs)
+
+
+def list_fact_sources(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_fact_sources, session, **kwargs)
+
+
+def save_fact_source(session: Session, **kwargs: Any):
+    return _core_facts(api.save_fact_source, session, **kwargs)
+
+
+def delete_fact_source(session: Session, **kwargs: Any) -> None:
+    _core_facts(api.delete_fact_source, session, **kwargs)
+
+
 def import_definition(
     session: Session,
     *,
@@ -535,6 +590,16 @@ def reconcile_process_model_timer_starts(
     if not definition_ids:
         return
 
+    # Conditional starts watch facts only for the published definition. Core
+    # starts keys whose condition is already true and keeps per-model memory.
+    published = status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+    api.reconcile_conditional_starts(
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        active_definition_id=active_definition_id if published else None,
+    )
+
     jobs_to_remove = delete(SchedulerJobModel).where(
         SchedulerJobModel.m8f_tenant_id == tenant_id,
         SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
@@ -574,6 +639,7 @@ def deploy_release(
     existing = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
     jobs = _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in existing})
     current_ids = set()
+    ids_by_name: dict[str, int] = {}
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
         versioned.validate_bpmn(xml)
@@ -582,6 +648,7 @@ def deploy_release(
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
         if previous is not None and not resume:
             current_ids.add(previous.id)
+            ids_by_name[name] = previous.id
             continue
         legacy = next((
             row for row in existing
@@ -602,6 +669,7 @@ def deploy_release(
                 raise ApiError("invalid_process_model", f"This process model cannot be published: {exc}", 422) from exc
             raise
         current_ids.add(definition.id)
+        ids_by_name[name] = definition.id
         if legacy is not None:
             old_jobs = {
                 job.job_key.partition("|q:")[2]: job for job in jobs
@@ -619,6 +687,13 @@ def deploy_release(
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
     session.flush()
+    # Only the release's primary BPMN watches facts with its conditional starts.
+    api.reconcile_conditional_starts(
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+        active_definition_id=ids_by_name.get(versions.primary_bpmn(entry.contents, model_id) or ""),
+    )
 
 
 def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
@@ -636,6 +711,10 @@ def disable_model_timers(session: Session, *, tenant_id: str, model_id: str) -> 
     for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}):
         session.delete(job)
     session.flush()
+    # A paused or deleted model stops watching facts and drops queued starts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_id=None,
+    )
 
 
 def _require_startable_status(*, tenant_id: str, process_model_identifier: str) -> None:
