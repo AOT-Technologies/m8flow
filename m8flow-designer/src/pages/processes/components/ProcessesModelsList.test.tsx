@@ -266,4 +266,28 @@ describe('ProcessesModelsList', () => {
     expect(screen.getByText('Published')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1);
   });
+
+  describe('pagination', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...MODELS[0], id: `finance/model-${i}`, display_name: `Model ${i}` }));
+    const rowCount = (container: HTMLElement) => container.querySelectorAll('[data-slot="data-table-row"]').length;
+
+    it('shows exactly 25 rows per page by default and the rest on the next page', () => {
+      const { container } = render(<ProcessesModelsList models={many} />);
+      expect(rowCount(container)).toBe(25);
+      expect(screen.getByText('1–25 of 30')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(rowCount(container)).toBe(5);
+      expect(screen.getByText('26–30 of 30')).toBeInTheDocument();
+    });
+
+    it('honours the rows-per-page choice in the URL', () => {
+      const { container } = rtlRender(
+        <MemoryRouter initialEntries={['/processes?perPage=50']}>
+          <ProcessesModelsList models={many} />
+        </MemoryRouter>,
+      );
+      expect(rowCount(container)).toBe(30);
+    });
+  });
 });

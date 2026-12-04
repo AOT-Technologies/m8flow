@@ -6,12 +6,13 @@ import { useNavigate } from 'react-router-dom';
 import i18n from '@/i18n';
 import { useActiveTenant } from '@/components/session/hooks';
 import { DataTable, type DataTableColumn } from '@/components/library/data-table/DataTable';
+import { ListScrollArea } from '@/components/library/list-scroll-area/ListScrollArea';
 import { Pagination } from '@/components/library/pagination/Pagination';
 import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
+import { DEFAULT_PAGE_SIZE, LIST_QUERY_KEYS, PAGE_SIZE_OPTIONS, readPageSize, useListParams } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import {
   fetchTaskReviewList,
@@ -20,7 +21,6 @@ import {
   type TaskReviewSort,
 } from '@/lib/tasksApi';
 
-const PER_PAGE = 20;
 /** Tasks created within this window get a "New" pill. */
 const NEW_TASK_WINDOW_SECONDS = 60 * 60;
 /** Silent refetch so new tasks surface without a page refresh. */
@@ -51,6 +51,7 @@ export default function TaskReviewInboxPage() {
   const [pagination, setPagination] = useState<TaskReviewPagination | null>(null);
   const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/task-review'] });
   const page = Math.max(1, Number(params.get('page')) || 1);
+  const perPage = readPageSize(params);
   const sort: TaskReviewSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export default function TaskReviewInboxPage() {
     const load = (background: boolean) => {
       if (inFlight) return;
       inFlight = true;
-      fetchTaskReviewList({ page, perPage: PER_PAGE, tenantId: scopedTenantId ?? undefined, sort })
+      fetchTaskReviewList({ page, perPage, tenantId: scopedTenantId ?? undefined, sort })
         .then(({ results, pagination: pg }) => {
           if (!cancelled) {
             setTasks(results);
@@ -97,10 +98,9 @@ export default function TaskReviewInboxPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [scopedTenantId, page, sort]);
+  }, [scopedTenantId, page, perPage, sort]);
 
   const toggleSort = () => update({ sort: sort === 'newest' ? 'oldest' : null });
-  useRestoreScroll(!loading);
   const SortIcon = sort === 'newest' ? ArrowDown : ArrowUp;
 
   const total = pagination?.total ?? tasks.length;
@@ -177,7 +177,7 @@ export default function TaskReviewInboxPage() {
   ];
 
   return (
-    <main className="flex-1 px-11 py-10">
+    <main className="flex h-screen min-w-0 flex-1 flex-col overflow-y-auto px-11 py-10">
       <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-[32px] font-semibold tracking-tight">{t('taskReview.title')}</h1>
@@ -192,40 +192,49 @@ export default function TaskReviewInboxPage() {
         )}
       </div>
 
-      <Card variant="bordered" className="overflow-hidden">
-        <div aria-busy={loading}>
-          {error ? (
-            <p className="px-6 py-4 text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
+      <Card variant="bordered" className="min-h-80 flex-1">
+        <ListScrollArea ready={!loading}>
+          <div aria-busy={loading}>
+            {error ? (
+              <p className="px-6 py-4 text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
 
-          {loading ? (
-            <p className="px-6 py-6 text-sm text-muted-foreground">{t('common.loading')}</p>
-          ) : null}
+            {loading ? (
+              <p className="px-6 py-6 text-sm text-muted-foreground">{t('common.loading')}</p>
+            ) : null}
 
-          {!loading && !error && tasks.length === 0 ? (
-            <p className="px-6 py-6 text-sm text-muted-foreground">{t('taskReview.inbox.empty')}</p>
-          ) : null}
+            {!loading && !error && tasks.length === 0 ? (
+              <p className="px-6 py-6 text-sm text-muted-foreground">{t('taskReview.inbox.empty')}</p>
+            ) : null}
 
-          {!loading && !error && tasks.length > 0 ? (
-            <DataTable
-              columns={columns}
-              rows={tasks}
-              getRowKey={(task) => task.id}
-              onRowClick={(task) => navigate(`/task-review/${task.id}`)}
-              className="text-sm"
-              minWidth="640px"
+            {!loading && !error && tasks.length > 0 ? (
+              <DataTable
+                columns={columns}
+                rows={tasks}
+                getRowKey={(task) => task.id}
+                onRowClick={(task) => navigate(`/task-review/${task.id}`)}
+                className="overflow-visible text-sm"
+                minWidth="640px"
+              />
+            ) : null}
+          </div>
+        </ListScrollArea>
+
+        {!loading && !error && total > 0 ? (
+          <div className="border-t border-border px-[22px] py-3.5">
+            <Pagination
+              page={page}
+              onPageChange={setPage}
+              totalItems={total}
+              pageSize={perPage}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              onPageSizeChange={(value) => update({ perPage: value === DEFAULT_PAGE_SIZE ? null : String(value) })}
             />
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </Card>
-
-      {!loading && !error && total > 0 ? (
-        <div className="mt-4">
-          <Pagination page={page} onPageChange={setPage} totalItems={total} pageSize={PER_PAGE} />
-        </div>
-      ) : null}
     </main>
   );
 }
