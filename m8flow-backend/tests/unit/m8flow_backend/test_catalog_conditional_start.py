@@ -1,7 +1,7 @@
-"""Conditional start events placed directly on a process are rejected on save.
+"""Conditional start events on a process pass catalog validation.
 
-Nothing watches such a condition, so no instance would ever start, and a manual
-start fails evaluating the condition against an empty instance.
+m8flow-core watches the process model's facts and starts an instance when the
+condition becomes true, so the catalog no longer rejects these starts.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import pytest
 
 from m8flow_backend import catalog
 from m8flow_backend.catalog import versioned
-from m8flow_backend.errors import ApiError
 
 CONDITION = (
     '<bpmn:conditionalEventDefinition><bpmn:condition xsi:type="bpmn:tFormalExpression">'
@@ -32,7 +31,7 @@ def _bpmn(body: str) -> str:
     )
 
 
-REJECTED = [
+ACCEPTED = [
     pytest.param(_bpmn(_process(CONDITIONAL_START)), id="single"),
     pytest.param(_bpmn(_process('<bpmn:startEvent id="Manual" />' + CONDITIONAL_START)), id="alongside-none-start"),
     pytest.param(
@@ -54,14 +53,9 @@ REJECTED = [
 
 
 @pytest.mark.parametrize("validate", [catalog._reject_unsupported_constructs, versioned.validate_bpmn])
-@pytest.mark.parametrize("xml", REJECTED)
-def test_conditional_start_on_a_process_is_rejected(xml, validate):
-    with pytest.raises(ApiError) as excinfo:
-        validate(xml)
-    assert excinfo.value.status_code == 400
-    assert excinfo.value.error_code == "unsupported_bpmn"
-    assert "StockLow" in excinfo.value.message
-    assert "Conditional start events on a process are not supported" in excinfo.value.message
+@pytest.mark.parametrize("xml", ACCEPTED)
+def test_conditional_start_on_a_process_is_accepted(xml, validate):
+    validate(xml)
 
 
 @pytest.mark.parametrize("validate", [catalog._reject_unsupported_constructs, versioned.validate_bpmn])
