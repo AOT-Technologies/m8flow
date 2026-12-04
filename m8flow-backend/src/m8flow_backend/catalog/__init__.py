@@ -1435,6 +1435,7 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     unsupported = set(UNSUPPORTED_CONSTRUCTS) | {"messageEventDefinition"} | correlation_constructs
     supported_messages = set()
     if next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
+        routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
         participants = collaboration_participants(xml)
         if participants:
             process_ids = {participant["id"] for participant in participants}
@@ -1443,7 +1444,6 @@ def _reject_unsupported_constructs(xml: str) -> Element:
             # event subprocess. Core routes Message Flows only to these, so
             # the depth is intentional: catches inside any subprocess are not
             # collected and the scan below rejects them.
-            routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
             for process in root.findall(BPMN + "process"):
                 if process.get("id") not in process_ids:
                     continue
@@ -1468,7 +1468,15 @@ def _reject_unsupported_constructs(xml: str) -> Element:
                 api.validate_message_bpmn(xml)
             except ValidationError as exc:
                 raise ApiError("unsupported_bpmn", str(exc), 400) from exc
-            supported_messages.update(root.iter(BPMN + "messageEventDefinition"))
+            # A core that cannot deliver to boundary or event subprocess
+            # catches accepts only intermediate ones; the scan below rejects
+            # the rest even if that core's validator lets them through.
+            supported_messages.update(
+                definition
+                for parent in root.iter()
+                if routes_new_catches or parent.tag == BPMN + "intermediateCatchEvent"
+                for definition in parent.findall(BPMN + "messageEventDefinition")
+            )
             # These elements are supported only by the external-correlation
             # validator. Collaboration delivery has no correlation-key contract.
             for name in correlation_constructs:

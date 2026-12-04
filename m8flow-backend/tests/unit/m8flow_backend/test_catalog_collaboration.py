@@ -228,9 +228,7 @@ CORRELATED_CATCH = """<intermediateCatchEvent id="payment_catch">
     </intermediateCatchEvent>"""
 
 
-@requires_core_delivery
-@pytest.mark.parametrize("interrupting", ["true", "false"])
-@pytest.mark.parametrize(
+NEW_CATCHES = pytest.mark.parametrize(
     "catch",
     [
         '<userTask id="work"/><boundaryEvent id="payment_catch" attachedToRef="work" '
@@ -242,9 +240,31 @@ CORRELATED_CATCH = """<intermediateCatchEvent id="payment_catch">
     ],
     ids=["boundary", "event-subprocess"],
 )
+
+
+@requires_core_delivery
+@pytest.mark.parametrize("interrupting", ["true", "false"])
+@NEW_CATCHES
 def test_external_correlation_accepts_boundary_and_event_subprocess_catches(catch, interrupting):
     xml = (Path(__file__).resolve().parents[2] / "fixtures/message_waiting.bpmn").read_text(encoding="utf-8")
     _reject_unsupported_constructs(xml.replace(CORRELATED_CATCH, catch.format(interrupting=interrupting)))
+
+
+@pytest.mark.parametrize("validator_accepts", [True, False], ids=["permissive-validator", "core-validator"])
+@NEW_CATCHES
+def test_external_correlation_rejects_boundary_and_event_subprocess_catches_on_older_core(
+    catch, validator_accepts, monkeypatch
+):
+    """Core 1.1.0b3 parses these catches but never delivers to them, so they would wait forever."""
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: False)
+    if validator_accepts:
+        monkeypatch.setattr(catalog.api, "validate_message_bpmn", lambda xml: None)
+    xml = (Path(__file__).resolve().parents[2] / "fixtures/message_waiting.bpmn").read_text(encoding="utf-8")
+    with pytest.raises(ApiError) as error:
+        _reject_unsupported_constructs(xml.replace(CORRELATED_CATCH, catch.format(interrupting="true")))
+    assert error.value.error_code == "unsupported_bpmn"
+    # The intermediate catch stays supported on that core.
+    _reject_unsupported_constructs(xml)
 
 
 @requires_core_delivery
