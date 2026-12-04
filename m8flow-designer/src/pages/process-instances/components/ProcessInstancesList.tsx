@@ -13,6 +13,7 @@ import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
 import { SearchBar } from '@/components/library/search-bar/SearchBar';
 import { SortDropdown, type SortDropdownOption } from '@/components/library/sort-dropdown/SortDropdown';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDuration } from '@/pages/process-model-detail/components/ProcessModelOverview';
 import { formatRelativeTime } from '@/lib/relativeTime';
@@ -43,6 +44,8 @@ export type ProcessInstancesListProps = {
   onPerPageChange: (value: number) => void;
   totalCount: number;
   onPageChange: (page: number) => void;
+  /** Resets search/filters/sort/page; omitted when the list is already at its defaults. */
+  onClear?: () => void;
   onOpenInstance?: (instance: ProcessInstanceListItem) => void;
   /** All-Tenants super-admin view: adds a Tenant column so rows from
    * different tenants are distinguishable. */
@@ -78,7 +81,7 @@ const SORT_OPTIONS: { value: ProcessInstanceSort; labelKey: ParseKeys }[] = [
   { value: 'status', labelKey: 'common.status' },
 ];
 
-const PER_PAGE_OPTIONS = [25, 50, 100];
+export const PROCESS_INSTANCE_PAGE_SIZES = [25, 50, 100];
 
 const SCOPE_OPTIONS: { value: ProcessInstanceScope; labelKey: ParseKeys }[] = [
   { value: 'mine', labelKey: 'processInstances.list.scope.mine' },
@@ -109,6 +112,7 @@ export function ProcessInstancesList({
   onPerPageChange,
   totalCount,
   onPageChange,
+  onClear,
   onOpenInstance,
   showTenant = false,
 }: ProcessInstancesListProps) {
@@ -322,6 +326,12 @@ export function ProcessInstancesList({
             </Chip>
           )}
 
+          {onClear && (
+            <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+
           <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">
             {loading ? t('common.loading') : resultCount}
           </div>
@@ -364,7 +374,7 @@ export function ProcessInstancesList({
                 onPageChange={onPageChange}
                 totalItems={totalCount}
                 pageSize={perPage}
-                pageSizeOptions={PER_PAGE_OPTIONS}
+                pageSizeOptions={PROCESS_INSTANCE_PAGE_SIZES}
                 onPageSizeChange={onPerPageChange}
               />
             </div>

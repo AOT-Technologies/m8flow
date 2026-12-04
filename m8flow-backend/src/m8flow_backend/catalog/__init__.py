@@ -1378,11 +1378,7 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
-        raise ApiError(
-            "unsupported_bpmn",
-            "Only error, escalation, signal and non-interrupting timer event subprocesses are supported",
-            400,
-        )
+        raise ApiError("unsupported_bpmn", _event_subprocess_support_message(), 400)
 
     if any(
         event.find(BPMN + "compensateEventDefinition") is not None
@@ -1578,25 +1574,68 @@ def _event_subprocesses_supported(root) -> bool:
     return True
 
 
-def _event_subprocess_start_supported(start) -> bool:
-    """Exactly one error, escalation or signal definition, or a non-interrupting timer."""
-    definitions = [
-        _xml_local_name(child.tag)
-        for child in start
-        if _xml_local_name(child.tag).endswith("EventDefinition")
-    ]
-    if len(definitions) != 1:
+def _core_runs_event_subprocess_start_variants() -> bool:
+    """Whether the installed core runs interrupting timer, conditional, Multiple and
+    Parallel Multiple event subprocess starts.
+
+    Older cores parse them but never fire them (or ignore isInterrupting on a timer).
+    Core runs in this process, so the installed package is the runtime that executes
+    the model: the check imports its runtime module and needs the entry point every
+    workflow run calls. A core that cannot be imported or lacks it counts as an older
+    one (ModuleNotFoundError is an ImportError).
+    ponytail: drop once the pin includes event_subprocess_runtime.
+    """
+    try:
+        # Loaded by name: the pinned core has no such module to import statically.
+        runtime = importlib.import_module("m8flow_core.services.event_subprocess_runtime")
+    except ImportError:
         return False
-    if definitions[0] == "signalEventDefinition":
-        signal = next(child for child in start if _xml_local_name(child.tag) == "signalEventDefinition")
-        # Without a reference, core uses the start-event name as the signal name.
-        return bool((signal.get("signalRef") or "").strip()) or (
-            signal.get("signalRef") is None and bool((start.get("name") or "").strip())
+    return callable(getattr(runtime, "advance_event_subprocesses", None))
+
+
+def _event_subprocess_support_message() -> str:
+    if _core_runs_event_subprocess_start_variants():
+        return (
+            "Event subprocess starts must be error, escalation, signal, timer or conditional, "
+            "or a Multiple / Parallel Multiple of signals with at most one timer and one condition"
         )
-    if definitions[0] in {"errorEventDefinition", "escalationEventDefinition"}:
+    return "Only error, escalation, signal and non-interrupting timer event subprocesses are supported"
+
+
+def _event_subprocess_start_supported(start) -> bool:
+    """One error, escalation, signal, timer or conditional definition, or (core
+    permitting) a Multiple / Parallel Multiple of signals, a timer and a condition."""
+    definitions = [child for child in start if _xml_local_name(child.tag).endswith("EventDefinition")]
+    kinds = [_xml_local_name(child.tag) for child in definitions]
+    variants = _core_runs_event_subprocess_start_variants()
+    if len(kinds) == 1 and kinds[0] == "signalEventDefinition":
+        # Without a reference, core uses the start-event name as the signal name.
+        return bool((definitions[0].get("signalRef") or "").strip()) or (
+            definitions[0].get("signalRef") is None and bool((start.get("name") or "").strip())
+        )
+    if len(kinds) == 1 and kinds[0] in {"errorEventDefinition", "escalationEventDefinition"}:
         return True
-    return definitions[0] == "timerEventDefinition" and not _xml_boolean_is_true(
-        start.get("isInterrupting", "true")
+    if len(kinds) == 1 and kinds[0] == "timerEventDefinition":
+        return variants or not _xml_boolean_is_true(start.get("isInterrupting", "true"))
+    if not variants or not kinds:
+        return False
+    # Core matches a timer by name and a condition by kind, so one of each at most.
+    return (
+        set(kinds) <= {"signalEventDefinition", "timerEventDefinition", "conditionalEventDefinition"}
+        and kinds.count("timerEventDefinition") <= 1
+        and kinds.count("conditionalEventDefinition") <= 1
+        and all(
+            bool((definition.get("signalRef") or "").strip())
+            for definition in definitions
+            if _xml_local_name(definition.tag) == "signalEventDefinition"
+        )
+        and all(
+            # The <condition> text itself: documentation or extension text must not
+            # stand in for an empty condition, which Spiff parses as None.
+            bool((definition.findtext(BPMN + "condition") or "").strip())
+            for definition in definitions
+            if _xml_local_name(definition.tag) == "conditionalEventDefinition"
+        )
     )
 
 

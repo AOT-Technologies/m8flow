@@ -240,6 +240,24 @@ describe('Connectors UI', () => {
     expect(screen.getByTestId('connector-operation-http/GetRequestV2')).toHaveTextContent('url');
   });
 
+  it('keeps the search when leaving the catalog and coming back by a bare link', async () => {
+    mockFetchConnectorsGrouped.mockResolvedValue([HTTP]);
+    const router = renderAt('/connectors', EDITOR);
+
+    fireEvent.change(await screen.findByTestId('connectors-search'), { target: { value: 'smtp' } });
+    await waitFor(() => expect(router.state.location.search).toBe('?search=smtp'));
+
+    await act(() => router.navigate('/configuration/secrets'));
+    await act(() => router.navigate('/connectors'));
+
+    expect(await screen.findByTestId('connectors-search')).toHaveValue('smtp');
+    expect(router.state.location.search).toBe('?search=smtp');
+
+    // The search field's native clear (×) empties it, which drops the query.
+    fireEvent.change(screen.getByTestId('connectors-search'), { target: { value: '' } });
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
   it('keeps HTTP profile configuration available to users with write permission', async () => {
     mockFetchConnectorsGrouped.mockResolvedValue([HTTP]);
     mockFetchConnectorTemplate.mockResolvedValue(TEMPLATE);

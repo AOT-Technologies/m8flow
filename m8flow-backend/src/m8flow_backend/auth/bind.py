@@ -562,7 +562,12 @@ def _set_local_guc(connection, name: str, value: str) -> None:
 
 
 def apply_postgres_rls(connection) -> None:
-    """SET LOCAL RLS GUC values for the current PostgreSQL transaction."""
+    """Apply resolved scalar RLS context without ORM access during ``after_begin``.
+
+    Core may expire every ORM object before opening a savepoint. Resolving
+    permissions here would reload the request user while SQLAlchemy is still
+    provisioning that transaction's connection.
+    """
     dialect = getattr(getattr(connection, "dialect", None), "name", "")
     if dialect != "postgresql":
         return
@@ -570,7 +575,7 @@ def apply_postgres_rls(connection) -> None:
     from m8flow_backend.auth.canonicalize import current_tenant_id_or_none
 
     tenant_id = current_tenant_id_or_none()
-    super_admin = is_super_admin_request()
+    super_admin = has_request_context() and request.environ.get("m8flow.rls_super_admin", False)
 
     if super_admin:
         _set_local_guc(connection, "app.bypass_rls", "on")
@@ -578,7 +583,7 @@ def apply_postgres_rls(connection) -> None:
             _set_local_guc(connection, "app.current_tenant", tenant_id)
         return
 
-    if is_tenant_context_exempt_request():
+    if has_request_context() and request.environ.get("m8flow.rls_tenant_exempt", False):
         return
     if not tenant_id:
         return
@@ -625,7 +630,13 @@ def install_tenant_runtime(app: Flask) -> None:
 
     @app.before_request
     def _bind_request_tenant() -> None:
+        # Resolve authorization outside the transaction callback. Before these
+        # flags are populated, authentication queries receive no RLS bypass.
+        # Use the request environ: flask.g can outlive a request when an app
+        # context is reused, and must not carry a prior actor's RLS bypass.
+        request.environ["m8flow.rls_super_admin"] = is_super_admin_request()
         resolve_request_tenant()
+        request.environ["m8flow.rls_tenant_exempt"] = is_tenant_context_exempt_request()
         apply_postgres_rls_to_request_session()
 
     @app.teardown_request

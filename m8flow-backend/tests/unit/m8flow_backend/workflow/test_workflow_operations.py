@@ -1174,6 +1174,174 @@ def test_instance_detail_drills_into_called_child_process(db_session, tmp_path, 
     assert not_called.value.status_code == 404
 
 
+EMBEDDED_SUBPROCESS_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_embedded_sub" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:subProcess id="sub">
+      <bpmn:startEvent id="sub_start" />
+      <bpmn:scriptTask id="sub_script" scriptFormat="python"><bpmn:script>x = 1</bpmn:script></bpmn:scriptTask>
+      <bpmn:userTask id="sub_user" />
+      <bpmn:endEvent id="sub_end" />
+      <bpmn:sequenceFlow id="s1" sourceRef="sub_start" targetRef="sub_script" />
+      <bpmn:sequenceFlow id="s2" sourceRef="sub_script" targetRef="sub_user" />
+      <bpmn:sequenceFlow id="s3" sourceRef="sub_user" targetRef="sub_end" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="end" />
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="sub" />
+    <bpmn:sequenceFlow id="f2" sourceRef="sub" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+
+def test_instance_detail_reports_steps_inside_an_embedded_subprocess_by_element_id(db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(db_session, path="examples/embedded-sub", xml=EMBEDDED_SUBPROCESS_BPMN, tenant_id=tenant.id, user_id=user.id)
+    instance = workflow.start(
+        db_session, tenant_id=tenant.id, user_id=user.id, process_model_identifier="examples/embedded-sub"
+    )
+
+    detail = workflow.get_instance_detail_for_designer(db_session, tenant_id=tenant.id, process_instance_id=instance.id)
+
+    states = {t["bpmn_identifier"]: t["state"] for t in detail["tasks"]}
+    assert states["sub_start"] == "COMPLETED"
+    assert states["sub_script"] == "COMPLETED"
+    assert states["sub_user"] == "READY"
+    assert "sub" in states
+    assert not any(identifier.startswith("sub::") for identifier in states)
+
+
+EVENT_SUBPROCESS_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:error id="err" errorCode="boom" />
+  <bpmn:process id="Process_event_sub" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:endEvent id="fail"><bpmn:errorEventDefinition errorRef="err" /></bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="fail" />
+    <bpmn:subProcess id="on_error" triggeredByEvent="true">
+      <bpmn:startEvent id="on_error_start"><bpmn:errorEventDefinition errorRef="err" /></bpmn:startEvent>
+      <bpmn:userTask id="on_error_user" />
+      <bpmn:endEvent id="on_error_end" />
+      <bpmn:sequenceFlow id="e1" sourceRef="on_error_start" targetRef="on_error_user" />
+      <bpmn:sequenceFlow id="e2" sourceRef="on_error_user" targetRef="on_error_end" />
+    </bpmn:subProcess>
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+MULTI_INSTANCE_SUBPROCESS_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_mi_sub" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:subProcess id="mi_sub">
+      <bpmn:multiInstanceLoopCharacteristics><bpmn:loopCardinality>2</bpmn:loopCardinality></bpmn:multiInstanceLoopCharacteristics>
+      <bpmn:startEvent id="mi_start" />
+      <bpmn:userTask id="mi_user" />
+      <bpmn:endEvent id="mi_end" />
+      <bpmn:sequenceFlow id="m1" sourceRef="mi_start" targetRef="mi_user" />
+      <bpmn:sequenceFlow id="m2" sourceRef="mi_user" targetRef="mi_end" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="end" />
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="mi_sub" />
+    <bpmn:sequenceFlow id="f2" sourceRef="mi_sub" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+
+@pytest.mark.parametrize(
+    ("xml", "container", "inner_rows"),
+    [
+        (EVENT_SUBPROCESS_BPMN, "on_error", {("on_error_start", "COMPLETED"): 1, ("on_error_user", "READY"): 1}),
+        (MULTI_INSTANCE_SUBPROCESS_BPMN, "mi_sub", {("mi_start", "COMPLETED"): 2, ("mi_user", "READY"): 2}),
+    ],
+    ids=["event-subprocess", "multi-instance-subprocess"],
+)
+def test_instance_detail_reports_steps_inside_event_and_multi_instance_subprocesses(
+    db_session, tmp_path, monkeypatch, xml, container, inner_rows
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(db_session, path="examples/container", xml=xml, tenant_id=tenant.id, user_id=user.id)
+    instance = workflow.start(
+        db_session, tenant_id=tenant.id, user_id=user.id, process_model_identifier="examples/container"
+    )
+
+    detail = workflow.get_instance_detail_for_designer(db_session, tenant_id=tenant.id, process_instance_id=instance.id)
+
+    rows = [(t["bpmn_identifier"], t["state"]) for t in detail["tasks"]]
+    assert {row: rows.count(row) for row in inner_rows} == inner_rows
+    assert not any(identifier.startswith(f"{container}::") for identifier, _ in rows)
+
+
+CALL_CHILD_WITH_SUBPROCESS_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_simple_call_child" isExecutable="true">
+    <bpmn:startEvent id="child_start" />
+    <bpmn:transaction id="child_sub">
+      <bpmn:startEvent id="child_sub_start" />
+      <bpmn:scriptTask id="calculate" scriptFormat="python"><bpmn:script>child_result = number * 2</bpmn:script></bpmn:scriptTask>
+      <bpmn:endEvent id="child_sub_end" />
+      <bpmn:sequenceFlow id="cs1" sourceRef="child_sub_start" targetRef="calculate" />
+      <bpmn:sequenceFlow id="cs2" sourceRef="calculate" targetRef="child_sub_end" />
+    </bpmn:transaction>
+    <bpmn:endEvent id="child_end" />
+    <bpmn:sequenceFlow id="child_f1" sourceRef="child_start" targetRef="child_sub" />
+    <bpmn:sequenceFlow id="child_f2" sourceRef="child_sub" targetRef="child_end" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
+
+
+def test_called_process_detail_keeps_steps_inside_its_own_containers(db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(db_session, path="examples/call-parent", xml=CALL_ACTIVITY_PARENT_BPMN, tenant_id=tenant.id, user_id=user.id)
+    catalog.save(db_session, path="examples/call-child", xml=CALL_CHILD_WITH_SUBPROCESS_BPMN, tenant_id=tenant.id, user_id=user.id)
+    instance = workflow.start(
+        db_session, tenant_id=tenant.id, user_id=user.id, process_model_identifier="examples/call-parent"
+    )
+
+    child = workflow.get_instance_detail_for_designer(
+        db_session,
+        tenant_id=tenant.id,
+        process_instance_id=instance.id,
+        bpmn_process_identifier="Process_simple_call_child",
+    )
+
+    states = {t["bpmn_identifier"]: t["state"] for t in child["tasks"]}
+    assert states["child_sub"] == "COMPLETED"
+    assert states["calculate"] == "COMPLETED"
+    assert {"call", "set", "check"}.isdisjoint(states)
+
+
+@pytest.mark.parametrize(
+    ("value", "is_handler"),
+    [("true", True), ("1", True), ("false", False), ("0", False)],
+)
+def test_compensation_handler_scope_accepts_both_xml_boolean_spellings(value, is_handler):
+    """Core treats isForCompensation "true" and "1" alike, so both must map the
+    handler's helper-process rows back onto the diagram."""
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<bpmn:process id="P"><bpmn:userTask id="undo" isForCompensation="{value}" /></bpmn:process>'
+        "</bpmn:definitions>"
+    )
+
+    scopes = workflow._diagram_task_scopes(xml)
+
+    assert ("__m8f_compensation_undo" in scopes) is is_handler
+    assert workflow._unqualified_identifier("__m8f_compensation_undo::undo", scopes) == (
+        "undo" if is_handler else "__m8f_compensation_undo::undo"
+    )
+
+
 def test_call_activity_selects_latest_revision_when_deduplicating_child_definitions(
     db_session, tmp_path, monkeypatch
 ):

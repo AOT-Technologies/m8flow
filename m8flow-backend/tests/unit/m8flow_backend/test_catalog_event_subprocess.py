@@ -80,11 +80,35 @@ def test_supported_event_subprocess_is_accepted(start_event):
         pytest.param("", id="no-start-event"),
     ],
 )
-def test_other_event_subprocesses_are_rejected(start_event):
+def test_other_event_subprocesses_are_rejected(start_event, monkeypatch):
+    monkeypatch.setattr(catalog, "_core_runs_event_subprocess_start_variants", lambda: False)
     with pytest.raises(ApiError) as excinfo:
         catalog._reject_unsupported_constructs(_bpmn(start_event))
     assert excinfo.value.status_code == 400
     assert "non-interrupting timer" in excinfo.value.message
+
+
+@pytest.mark.parametrize(
+    "start_event",
+    [
+        pytest.param(
+            '<bpmn:startEvent id="EspStart"><bpmn:conditionalEventDefinition /></bpmn:startEvent>',
+            id="conditional-without-condition",
+        ),
+        pytest.param('<bpmn:startEvent id="EspStart" />', id="no-definition"),
+        pytest.param(
+            '<bpmn:startEvent id="EspStart"><bpmn:signalEventDefinition />'
+            '<bpmn:errorEventDefinition /></bpmn:startEvent>', id="multiple-definitions",
+        ),
+        pytest.param("", id="no-start-event"),
+    ],
+)
+def test_invalid_event_subprocesses_are_rejected_on_a_core_with_the_new_starts(start_event, monkeypatch):
+    monkeypatch.setattr(catalog, "_core_runs_event_subprocess_start_variants", lambda: True)
+    with pytest.raises(ApiError) as excinfo:
+        catalog._reject_unsupported_constructs(_bpmn(start_event))
+    assert excinfo.value.status_code == 400
+    assert "Multiple / Parallel Multiple" in excinfo.value.message
 
 
 @pytest.mark.parametrize("flag", ["", ' isInterrupting="true"', ' isInterrupting="false"'])

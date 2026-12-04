@@ -1,4 +1,5 @@
 import { API_VERSION_PREFIX } from './apiVersion';
+import { clearListState, tenantSwitchDestination } from './listState';
 
 /**
  * Login for m8flow-designer piggybacks on the same backend-mediated Keycloak
@@ -284,7 +285,8 @@ export function tenantFinalizationRedirectUrl(): string {
   if (TENANT_FINALIZATION_REDIRECT_EXEMPT_PATHS.has(pathname)) {
     return `${window.location.origin}/`;
   }
-  return `${window.location.origin}${pathname}${window.location.search || ''}`;
+  // List filters belong to the previous tenant; detail-page navigation queries stay intact.
+  return `${window.location.origin}${tenantSwitchDestination(pathname, window.location.search || '')}`;
 }
 
 const POST_LOGOUT_PROMPT_KEY = 'm8flow_post_logout_prompt';
@@ -360,6 +362,7 @@ export function loginAsPlatformAdmin(options?: {
 
 /** Backend hop that sets `m8flow_selected_tenant` for one shared-realm organization. */
 export function finalizeTenantLogin(organization: OrganizationMembership): void {
+  clearListState();
   login({
     authenticationIdentifier: getAuthenticationIdentifier() || undefined,
     tenant: organization.alias,
@@ -388,6 +391,8 @@ export function resumeLoginAfterLogout(): void {
 export function logout(): void {
   const idToken = readCookie('id_token') ?? '';
   const authId = readCookie('authentication_identifier') ?? '';
+  // The next sign-in in this tab may be another user or organization: start every list fresh.
+  clearListState();
   try {
     sessionStorage.setItem(POST_LOGOUT_PROMPT_KEY, '1');
     if (authId) {

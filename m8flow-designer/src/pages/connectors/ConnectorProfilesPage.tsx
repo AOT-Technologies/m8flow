@@ -9,6 +9,7 @@ import { DataTable, type DataTableColumn } from '@/components/library/data-table
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTimeVerbose } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 import {
@@ -43,6 +44,7 @@ function ConnectorProfilesBody() {
   const [template, setTemplate] = useState<ConnectorTemplate | null>(null);
   const [profiles, setProfiles] = useState<ConnectorProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  useRestoreScroll(!loading);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ConnectorProfile | null>(null);

@@ -39,6 +39,8 @@ export type TemplatesGalleryListProps = {
   pageSize: number;
   totalCount: number;
   onPageChange: (page: number) => void;
+  /** Resets search/filters/sort/page; omitted when the list is already at its defaults. */
+  onClear?: () => void;
   onOpenTemplate?: (template: Template) => void;
   /** Opens the create-process-model-from-template dialog. Only enabled for
    * published templates when the caller isn't a super-admin (see this
@@ -92,6 +94,7 @@ export function TemplatesGalleryList({
   pageSize,
   totalCount,
   onPageChange,
+  onClear,
   onOpenTemplate,
   onUseTemplate,
   onExportTemplate,
@@ -211,6 +214,12 @@ export function TemplatesGalleryList({
           >
             {t('templates.gallery.sortUpdated', { arrow: order === 'desc' ? '↓' : '↑' })}
           </button>
+
+          {onClear && (
+            <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
 
           <div className="ml-auto whitespace-nowrap text-[13px] text-muted-foreground">
             {loading ? t('common.loading') : resultCount}

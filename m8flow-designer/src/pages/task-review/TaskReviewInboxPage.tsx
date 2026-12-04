@@ -9,7 +9,9 @@ import { DataTable, type DataTableColumn } from '@/components/library/data-table
 import { Pagination } from '@/components/library/pagination/Pagination';
 import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import {
   fetchTaskReviewList,
@@ -47,8 +49,9 @@ export default function TaskReviewInboxPage() {
 
   const [tasks, setTasks] = useState<TaskReviewListItem[]>([]);
   const [pagination, setPagination] = useState<TaskReviewPagination | null>(null);
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<TaskReviewSort>('newest');
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/task-review'] });
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const sort: TaskReviewSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,10 +99,8 @@ export default function TaskReviewInboxPage() {
     };
   }, [scopedTenantId, page, sort]);
 
-  const toggleSort = () => {
-    setSort((current) => (current === 'newest' ? 'oldest' : 'newest'));
-    setPage(1);
-  };
+  const toggleSort = () => update({ sort: sort === 'newest' ? 'oldest' : null });
+  useRestoreScroll(!loading);
   const SortIcon = sort === 'newest' ? ArrowDown : ArrowUp;
 
   const total = pagination?.total ?? tasks.length;
@@ -177,11 +178,18 @@ export default function TaskReviewInboxPage() {
 
   return (
     <main className="flex-1 px-11 py-10">
-      <div className="mb-7">
-        <h1 className="font-display text-[32px] font-semibold tracking-tight">{t('taskReview.title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('taskReview.inbox.subtitle')}
-        </p>
+      <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[32px] font-semibold tracking-tight">{t('taskReview.title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('taskReview.inbox.subtitle')}
+          </p>
+        </div>
+        {isFiltered && (
+          <Button type="button" variant="ghost" size="sm" onClick={clear}>
+            {t('common.clearFilters')}
+          </Button>
+        )}
       </div>
 
       <Card variant="bordered" className="overflow-hidden">
