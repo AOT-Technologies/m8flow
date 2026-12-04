@@ -61,7 +61,8 @@ def test_signal_gateway_guard_respects_exact_ids_and_scoped_qnames(gateway, catc
     ],
     ids=["standard-form", "single-quotes-and-attribute-order", "alternate-prefix-and-xml-boolean-1"],
 )
-def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespace_declarations):
+def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespace_declarations, monkeypatch):
+    monkeypatch.setattr(catalog, "_core_runs_event_subprocess_start_variants", lambda: False)
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"'
         f"{namespace_declarations}>"
