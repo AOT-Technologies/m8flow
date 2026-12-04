@@ -200,6 +200,26 @@ afterEach(() => {
 });
 
 describe('NatsMonitorPage', () => {
+  it('keeps event filters when paging from a URL on page 2 to page 3', async () => {
+    api.fetchNatsEvents.mockImplementation(async ({ page }: { page: number }) => ({
+      messageInspectionEnabled: true,
+      results: [EVENT],
+      pagination: { page, perPage: 25, total: 100, pages: 4 },
+    }));
+    renderPage('/system/nats?tab=events&tenant=t-1&source=consumer&page=2');
+
+    await vi.waitFor(() => expect(api.fetchNatsEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2, tenantId: 't-1', worker: 'consumer' }),
+    ));
+    await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('tab=events&tenant=t-1&source=consumer&page=3');
+    await vi.waitFor(() => expect(api.fetchNatsEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 3, tenantId: 't-1', worker: 'consumer' }),
+    ));
+    expect(screen.getByRole('button', { name: 'Page 3' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('shows the headline stats above the tabs and opens on Streams & consumers', async () => {
     renderPage();
 

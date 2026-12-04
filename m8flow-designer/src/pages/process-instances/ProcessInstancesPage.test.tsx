@@ -75,6 +75,46 @@ function lastListUrl(fetchMock: ReturnType<typeof vi.fn>) {
 }
 
 describe('ProcessInstancesPage', () => {
+  it.each(['999999', '-25', '0', 'abc', 'Infinity', '25.5', '10'])(
+    'falls back to 25 rows for unsupported perPage=%s', async (perPage) => {
+      const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 200, pages: 8 } });
+      renderWithOutlet(
+        { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+        `/process-instances?perPage=${perPage}`,
+      );
+
+      await screen.findByRole('combobox', { name: 'Rows per page' });
+      expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveTextContent('25');
+      const params = new URL(lastListUrl(fetchMock), window.location.origin).searchParams;
+      expect(params.get('per_page')).toBe('25');
+    },
+  );
+
+  it.each([25, 50, 100])('accepts the supported page size %s from the URL', async (perPage) => {
+    const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 200, pages: 8 } });
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+      `/process-instances?perPage=${perPage}`,
+    );
+
+    expect(await screen.findByRole('combobox', { name: 'Rows per page' })).toHaveTextContent(String(perPage));
+    const params = new URL(lastListUrl(fetchMock), window.location.origin).searchParams;
+    expect(params.get('per_page')).toBe(String(perPage));
+  });
+
+  it('uses default scope and sort for unsupported URL values', async () => {
+    const fetchMock = stubFetch();
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false },
+      '/process-instances?scope=invalid&sort=invalid',
+    );
+
+    await waitFor(() => expect(listCalls(fetchMock)).toHaveLength(1));
+    const params = new URL(lastListUrl(fetchMock), window.location.origin).searchParams;
+    expect(params.has('scope')).toBe(false);
+    expect(params.get('sort')).toBe('newest');
+  });
+
   afterEach(() => {
     // Unmount before restoring: a late fetch would otherwise re-render the page against reset session-hook mocks.
     cleanup();
@@ -325,6 +365,27 @@ describe('ProcessInstancesPage', () => {
 
     expect(screen.getByLabelText('Search process instances')).toHaveValue('Invoice Approval');
     await waitFor(() => expect(lastListUrl(fetchMock)).toContain('search=Invoice+Approval'));
+  });
+
+  it('restores search, sort, page size and page from a shared URL, and Clear resets them', async () => {
+    const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 80, pages: 4 } });
+
+    renderWithOutlet(
+      { scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: true },
+      '/process-instances?search=inv&sort=oldest&perPage=50&page=2',
+    );
+
+    await waitFor(() => expect(listCalls(fetchMock).length).toBe(1));
+    const url = lastListUrl(fetchMock);
+    expect(url).toContain('search=inv');
+    expect(url).toContain('sort=oldest');
+    expect(url).toContain('per_page=50');
+    expect(url).toContain('page=2');
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(lastListUrl(fetchMock)).toContain('sort=newest&page=1&per_page=25'));
+    expect(lastListUrl(fetchMock)).not.toContain('search=');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
 
   it('applies status and completed filters from a Home stat-card deep link', async () => {

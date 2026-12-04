@@ -67,6 +67,18 @@ export default function ProcessesPage() {
   const navigate = useNavigate();
 
   const groupFilter = searchParams.get('group');
+  // Lives in the URL with the list's other filters (see ProcessesModelsList's useListParams).
+  const ownerFilter = searchParams.get('owner') ?? 'all';
+  const setOwnerFilter = (value: string) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === 'all') next.delete('owner');
+        else next.set('owner', value);
+        return next;
+      },
+      { replace: true },
+    );
   const groupTenantId = allTenants && groupFilter ? searchParams.get('groupTenantId') || null : null;
 
   const [modelsState, setModelsState] = useState<{
@@ -113,7 +125,6 @@ export default function ProcessesPage() {
   // after every status change until the check returns.
   const currentActions = allowedModelActions?.tenantId === scopedTenantId ? allowedModelActions : undefined;
   const [owners, setOwners] = useState<ProcessInstanceOwnerOption[]>([]);
-  const [ownerFilter, setOwnerFilter] = useState('all');
   const [startPending, setStartPending] = useState(false);
 
   const [groupsOpen, setGroupsOpen] = useState(false);
@@ -182,7 +193,6 @@ export default function ProcessesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setOwnerFilter('all');
 
     fetchProcessInstanceOwnerOptions(scopedTenantId)
       .then((rows) => {

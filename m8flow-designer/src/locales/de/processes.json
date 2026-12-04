@@ -22,7 +22,6 @@
     "modelCount_one": "{{count}} Modell",
     "modelCount_other": "{{count}} Modelle",
     "loadingModels": "Prozessmodelle werden geladen…",
-    "rowsPerPage": "Zeilen pro Seite: {{size}}",
     "statusUpdateFailed": "Status konnte nicht aktualisiert werden",
     "columns": {
       "tenant": "Mandant",
