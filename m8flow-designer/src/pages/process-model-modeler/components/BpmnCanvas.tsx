@@ -16,8 +16,8 @@ import {
 import {
   CALL_ACTIVITY_PROCESS_IO_REQUESTED,
   CALL_ACTIVITY_PROCESS_IO_RETURNED,
-  type CallActivityProcessIo,
-} from 'm8flow-bpmn/lib/features/callActivityDataMappings';
+} from 'm8flow-bpmn/lib/features/callActivityDataMappingEvents';
+import type { CallActivityProcessIo } from 'm8flow-bpmn/lib/features/callActivityDataMappingModel';
 
 import {
   CallActivitySearchDialog,

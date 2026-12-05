@@ -14,6 +14,10 @@ import { ListGroup } from '@bpmn-io/properties-panel';
 import { useService } from 'bpmn-js-properties-panel';
 import { insertGroupAfter } from './propertiesPanelGroups';
 import {
+  CALL_ACTIVITY_PROCESS_IO_REQUESTED,
+  CALL_ACTIVITY_PROCESS_IO_RETURNED,
+} from './callActivityDataMappingEvents';
+import {
   associationMappings,
   validateMappingReferences,
   writeMappings,
@@ -26,8 +30,7 @@ export type { CallActivityProcessIo, MappingDraft } from './callActivityDataMapp
 
 const LOW_PRIORITY = 500;
 const CALLED_ELEMENT_GROUP_ID = 'called_element';
-export const CALL_ACTIVITY_PROCESS_IO_REQUESTED = 'm8flow.callactivity.process_io.requested';
-export const CALL_ACTIVITY_PROCESS_IO_RETURNED = 'm8flow.callactivity.process_io.returned';
+export { CALL_ACTIVITY_PROCESS_IO_REQUESTED, CALL_ACTIVITY_PROCESS_IO_RETURNED };
 
 function MappingField(props: any) {
   const { field, index, mapping, onUpdate, label, childOptions, childField, processIo, translate } = props;

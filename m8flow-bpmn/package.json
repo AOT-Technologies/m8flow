@@ -24,6 +24,8 @@
     "./lib/DmnModeler": "./lib/DmnModeler.ts",
     "./lib/features/connectorProfileCatalog": "./lib/features/connectorProfileCatalog.ts",
     "./lib/features/callActivityDataMappings": "./lib/features/callActivityDataMappings.ts",
+    "./lib/features/callActivityDataMappingModel": "./lib/features/callActivityDataMappingModel.ts",
+    "./lib/features/callActivityDataMappingEvents": "./lib/features/callActivityDataMappingEvents.ts",
     "./vite": "./vite/index.js",
     "./dist/assets/modeler.css": "./dist/assets/modeler.css",
     "./dist/assets/viewer.css": "./dist/assets/viewer.css",
