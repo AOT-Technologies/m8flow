@@ -552,8 +552,9 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     // API and returns only the process declarations requested.
     instance.on(CALL_ACTIVITY_PROCESS_IO_REQUESTED, async (event: any) => {
       const fetchProcessIo = propsRef.current.onFetchCallActivityProcessIo;
+      const eventBus = instance.get('eventBus');
       if (!fetchProcessIo) {
-        event.eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
+        eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
           requestId: event.requestId,
           error: 'Could not load the called process declarations.',
         });
@@ -561,12 +562,12 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
       }
       try {
         const processIo = await fetchProcessIo(event.processId);
-        event.eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
+        eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
           requestId: event.requestId,
           processIo,
         });
       } catch (error) {
-        event.eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
+        eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
           requestId: event.requestId,
           error: error instanceof Error ? error.message : 'Could not load the called process declarations.',
         });

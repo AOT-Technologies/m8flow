@@ -3104,19 +3104,27 @@ def get_instance_detail_for_designer(
     # releases that change how CallActivity properties are serialized.
     called_process_by_task_id: dict[str, str] = {}
     if bpmn_xml:
-        root = etree.fromstring(
-            bpmn_xml.encode("utf-8"),
-            parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False),
-        )
-        for element in root.iter():
-            if etree.QName(element).localname != "callActivity":
-                continue
-            task_id = element.get("id")
-            called_element = element.get("calledElement")
-            if task_id and called_element:
-                # BPMN declares calledElement as a QName. The called process
-                # is resolved by its BPMN id, which is the local part.
-                called_process_by_task_id[task_id] = called_element.rsplit(":", 1)[-1]
+        try:
+            root = etree.fromstring(
+                bpmn_xml.encode("utf-8"),
+                parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False),
+            )
+        except (etree.XMLSyntaxError, ValueError, TypeError):
+            # A malformed legacy definition still has useful instance/task
+            # metadata; leave called-process navigation unavailable.
+            root = None
+        if root is not None:
+            for element in root.iter():
+                # lxml represents comments and processing instructions with
+                # non-string tags; only BPMN elements have QName tags.
+                if not isinstance(element.tag, str) or etree.QName(element).localname != "callActivity":
+                    continue
+                task_id = element.get("id")
+                called_element = element.get("calledElement")
+                if task_id and called_element:
+                    # BPMN declares calledElement as a QName. The called process
+                    # is resolved by its BPMN id, which is the local part.
+                    called_process_by_task_id[task_id] = called_element.rsplit(":", 1)[-1]
 
     # Core qualifies registry ids by the root participant. The diagram still
     # uses XML element ids and the existing child-process qualification.

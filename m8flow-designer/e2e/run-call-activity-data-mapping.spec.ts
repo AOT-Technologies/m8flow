@@ -11,6 +11,9 @@ import { waitForInstancePage, waitForStatus } from './helpers/processFlow';
 const groupId = `e2e-call-mapping-${newStamp()}`;
 const modelId = 'customer-intake';
 const childModelId = 'eligibility-check';
+// Keep the process ID unique across the baseline catalog and any process
+// models left by an interrupted E2E run. Called-process lookup is tenant-wide.
+const childProcessId = `Process_customer_eligibility_${newStamp()}`;
 const modelRoute = `${groupId}:${modelId}`;
 const childModelRoute = `${groupId}:${childModelId}`;
 
@@ -32,7 +35,7 @@ test('Call Activity mapping sample workflow passes only its mapped data and comp
   const childBpmn = readFileSync(
     new URL('../../m8flow-backend/sample_templates/Eligibility Check Child.bpmn', import.meta.url),
     'utf-8',
-  );
+  ).replace('id="Process_customer_eligibility"', `id="${childProcessId}"`);
   const bpmn = readFileSync(
     new URL('../../m8flow-backend/sample_templates/Call Activity Data Mapping.bpmn', import.meta.url),
     'utf-8',
@@ -72,7 +75,19 @@ test('Call Activity mapping sample workflow passes only its mapped data and comp
   const calledElement = await openPropertiesPanelGroup(page, 'called_element');
   await calledElement.getByRole('button', { name: 'Search', exact: true }).click();
   const processSearch = page.getByRole('dialog', { name: 'Search process models' });
-  await processSearch.getByText('Eligibility Check Child', { exact: true }).click();
+  // The catalog can contain multiple models with this display name. Select
+  // the BPMN process declared in the child template rather than relying on
+  // display-name uniqueness.
+  const childFileResponse = page.waitForResponse((response) =>
+    response.url().includes(encodeURIComponent(childFileName)) && response.request().method() === 'GET',
+  );
+  await processSearch.getByRole('button', { name: new RegExp(`${childProcessId}$`) }).click();
+  const childFile = await childFileResponse;
+  expect(childFile.ok(), `Could not load called child BPMN: ${childFile.status()}`).toBe(true);
+  const childXml = await childFile.text();
+  expect(childXml).toContain(`id="${childProcessId}"`);
+  expect(childXml).toContain('name="applicantName"');
+  expect(childXml).toContain('name="decision"');
 
   await openPropertiesPanelGroup(page, 'call_activity_data_mappings');
   const inputMappings = await openPropertiesPanelGroup(page, 'call_activity_input_mappings');
