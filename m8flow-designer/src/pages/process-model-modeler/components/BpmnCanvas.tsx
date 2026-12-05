@@ -13,8 +13,17 @@ import {
   CONNECTOR_PROFILES_REQUESTED,
   CONNECTOR_PROFILES_RETURNED,
 } from 'm8flow-bpmn/lib/features/connectorProfileCatalog';
+import {
+  CALL_ACTIVITY_PROCESS_IO_REQUESTED,
+  CALL_ACTIVITY_PROCESS_IO_RETURNED,
+} from 'm8flow-bpmn/lib/features/callActivityDataMappingEvents';
+import type { CallActivityProcessIo } from 'm8flow-bpmn/lib/features/callActivityDataMappingModel';
 
-import { CallActivitySearchDialog } from './CallActivitySearchDialog';
+import {
+  CallActivitySearchDialog,
+  callActivitySearchInitialQuery,
+  includeCurrentModelProcesses,
+} from './CallActivitySearchDialog';
 import type { CallActivitySearchProcessModel, CallActivitySearchSession } from './CallActivitySearchDialog';
 import type { EditorDialogSession } from './EditorDialog';
 import type { FormSchemaEditorSession } from './FormSchemaEditor';
@@ -105,10 +114,17 @@ export type BpmnCanvasProps = {
    * button (`spiff.callactivity.search`), which searches across models
    * (unlike JSON Schema/DMN, which only search *this* model's own files). */
   processModels?: CallActivitySearchProcessModel[];
+  /** This model/file's identity lets the picker include its own BPMN processes
+   * while the model is still a draft. */
+  currentProcessModel?: Omit<CallActivitySearchProcessModel, 'processes'> & { fileName: string };
   /** Call Activity's "Launch Editor" (`spiff.callactivity.edit`) — navigates
-   * to the called process model's own modeler page. Also fire-and-forget,
+   * to the called process's BPMN modeler page/diagram. Also fire-and-forget,
    * same as onLaunchDmnEditor. */
-  onLaunchCallActivityEditor?: (processId: string) => void;
+  onLaunchCallActivityEditor?: (processId: string, currentFileName?: string) => void;
+  /** Fetches declared inputs/outputs for a called process in this tenant. */
+  onFetchCallActivityProcessIo?: (processId: string) => Promise<CallActivityProcessIo>;
+  /** Selects the BPMN diagram whose plane references this process ID. */
+  initialProcessId?: string | null;
   /** Service Task's connector operator dropdown (`spiff.service_tasks.requested`).
    * Unlike Phases 1-3's props (already-loaded data or a per-tenant list
    * fetched once up front), this is a genuine on-demand async fetch — the
@@ -156,7 +172,10 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     onFilesChanged,
     onLaunchDmnEditor,
     processModels,
+    currentProcessModel,
     onLaunchCallActivityEditor,
+    onFetchCallActivityProcessIo,
+    initialProcessId,
     onFetchServiceTaskOperators,
     onFetchConnectorProfiles,
     onRunScriptUnitTest,
@@ -220,7 +239,10 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     onFilesChanged,
     onLaunchDmnEditor,
     processModels,
+    currentProcessModel,
     onLaunchCallActivityEditor,
+    onFetchCallActivityProcessIo,
+    initialProcessId,
     onFetchServiceTaskOperators,
     onFetchConnectorProfiles,
     onRunScriptUnitTest,
@@ -234,7 +256,10 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
       onFilesChanged,
       onLaunchDmnEditor,
       processModels,
+      currentProcessModel,
       onLaunchCallActivityEditor,
+      onFetchCallActivityProcessIo,
+      initialProcessId,
       onFetchServiceTaskOperators,
       onFetchConnectorProfiles,
       onRunScriptUnitTest,
@@ -480,10 +505,22 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     // to port here (m8flow-frontend's onSearchProcessModels is a no-op in
     // its one real consumer) — CallActivitySearchDialog is new.
     instance.on('spiff.callactivity.search', (event: any) => {
-      const models = propsRef.current.processModels ?? [];
+      const current = propsRef.current.currentProcessModel;
+      const rootElement = instance.get('canvas')?.getRootElement?.();
+      const definitions = rootElement?.businessObject
+        ? findDefinitionsRoot(rootElement.businessObject)
+        : null;
+      const currentProcesses = (definitions?.rootElements ?? [])
+        .filter((element: any) => element.$type === 'bpmn:Process' && typeof element.id === 'string')
+        .map((process: any) => ({ id: process.id as string, fileName: current?.fileName ?? '' }));
+      const models = includeCurrentModelProcesses(
+        propsRef.current.processModels ?? [],
+        current,
+        currentProcesses,
+      );
       setCallActivitySearchSession({
         processModels: models,
-        initialQuery: event.processId || undefined,
+        initialQuery: callActivitySearchInitialQuery(event.processId, models),
         onSelect: (processId) => {
           event.eventBus.fire('spiff.callactivity.update', { element: event.element, value: processId });
         },
@@ -497,7 +534,44 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     instance.on('spiff.callactivity.edit', (event: any) => {
       const processModelId: string | undefined = event.processId || undefined;
       if (!processModelId) return;
-      propsRef.current.onLaunchCallActivityEditor?.(processModelId);
+      const current = propsRef.current.currentProcessModel;
+      const definitions = instance.getDefinitions?.();
+      const isInCurrentFile = (definitions?.rootElements ?? []).some(
+        (element: any) => element.$type === 'bpmn:Process' && element.id === processModelId,
+      );
+      propsRef.current.onLaunchCallActivityEditor?.(
+        processModelId,
+        isInCurrentFile ? current?.fileName : undefined,
+      );
+    });
+
+    // Call Activity mapping groups request the declared I/O of a target that
+    // is outside the BPMN file currently loaded. Same-file targets are read
+    // directly from the current moddle definitions inside the panel. The host
+    // resolves external targets through the tenant-scoped process-model file
+    // API and returns only the process declarations requested.
+    instance.on(CALL_ACTIVITY_PROCESS_IO_REQUESTED, async (event: any) => {
+      const fetchProcessIo = propsRef.current.onFetchCallActivityProcessIo;
+      const eventBus = instance.get('eventBus');
+      if (!fetchProcessIo) {
+        eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
+          requestId: event.requestId,
+          error: 'Could not load the called process declarations.',
+        });
+        return;
+      }
+      try {
+        const processIo = await fetchProcessIo(event.processId);
+        eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
+          requestId: event.requestId,
+          processIo,
+        });
+      } catch (error) {
+        eventBus.fire(CALL_ACTIVITY_PROCESS_IO_RETURNED, {
+          requestId: event.requestId,
+          error: error instanceof Error ? error.message : 'Could not load the called process declarations.',
+        });
+      }
     });
 
     // Service Task's connector operator dropdown. The Action tab (and, once
@@ -632,6 +706,17 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
         onDirtyChange?.(false);
         setHistory({ canUndo: false, canRedo: false });
         modeler.on('commandStack.changed', checkDirty);
+        if (initialProcessId) {
+          const definitions = modeler.getDefinitions?.();
+          const diagram = (definitions?.diagrams ?? []).find(
+            (candidate: any) => candidate.plane?.bpmnElement?.id === initialProcessId,
+          );
+          if (diagram) {
+            void modeler.open(diagram.id).catch((err: unknown) => {
+              console.warn('Could not open called process diagram:', err);
+            });
+          }
+        }
         // Best-effort cosmetic fit — needs both arguments, per the recipe;
         // omitting 'auto' throws a non-finite-scale error.
         try {
@@ -645,7 +730,7 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
       });
 
     return () => modeler.off('commandStack.changed', checkDirty);
-  }, [modeler, xml, onDirtyChange]);
+  }, [modeler, xml, onDirtyChange, initialProcessId]);
 
   return (
     // data-m8flow-expand-root: the zoom pill's expand button takes the

@@ -31,6 +31,7 @@ import { customRendererModule } from './features/customRenderer';
 import { droppedConstructReplaceFilterModule } from './features/droppedConstructCreate';
 import { droppedConstructPanelModule } from './features/droppedConstructPanel';
 import { externalFormPropertiesModule } from './features/externalFormPropertiesProvider';
+import { callActivityDataMappingsModule } from './features/callActivityDataMappings';
 import {
   createPrePostScriptOverlay,
   fixUnresolvedReferences,
@@ -73,6 +74,8 @@ Modeler.prototype._m8flowModules = [
   // is by provider priority (400 < spiff's 500), not module position.
   scriptContextPadModule,
   externalFormPropertiesModule,
+  // Adds standard BPMN input/output association editors to Call Activities.
+  callActivityDataMappingsModule,
   // Must register after `spiffworkflow` — it finds-and-replaces the
   // `service_task_properties` group spiffworkflow's own provider already
   // pushed (same "runs later in the getGroups middleware chain" trick

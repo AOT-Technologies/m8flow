@@ -268,6 +268,100 @@ CALL_ACTIVITY_CHILD_BPMN = """\
   </bpmn:process>
 </bpmn:definitions>
 """
+CALL_ACTIVITY_MAPPED_PARENT_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_mapped_call_parent" isExecutable="true">
+    <bpmn:property id="customerName" />
+    <bpmn:property id="answer" />
+    <bpmn:property id="parentPrivate" />
+    <bpmn:startEvent id="start" />
+    <bpmn:scriptTask id="prepare" scriptFormat="python">
+      <bpmn:script>customerName = 'Ada'
+parentPrivate = 'parent-only'
+answer = 'original-answer'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:callActivity id="call" calledElement="Process_mapped_call_child">
+      <bpmn:ioSpecification>
+        <bpmn:dataInput id="callPatientName" name="patientName" />
+        <bpmn:dataOutput id="callAnswer" name="answer" />
+        <bpmn:inputSet id="callInputSet">
+          <bpmn:dataInputRefs>callPatientName</bpmn:dataInputRefs>
+        </bpmn:inputSet>
+        <bpmn:outputSet id="callOutputSet">
+          <bpmn:dataOutputRefs>callAnswer</bpmn:dataOutputRefs>
+        </bpmn:outputSet>
+      </bpmn:ioSpecification>
+      <bpmn:dataInputAssociation id="inputCustomerName">
+        <bpmn:sourceRef>customerName</bpmn:sourceRef>
+        <bpmn:targetRef>callPatientName</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="outputAnswer">
+        <bpmn:sourceRef>callAnswer</bpmn:sourceRef>
+        <bpmn:targetRef>answer</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:callActivity>
+    <bpmn:scriptTask id="verify" scriptFormat="python">
+      <bpmn:script>if answer != 'Ada!': raise Exception('Mapped output was not returned')
+if parentPrivate != 'parent-only': raise Exception('Parent data was changed')
+try:
+    childOnly
+except NameError:
+    child_only_not_returned = True
+else:
+    child_only_not_returned = False
+if not child_only_not_returned: raise Exception('Unmapped child data leaked to parent')</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="end" />
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="prepare" />
+    <bpmn:sequenceFlow id="f2" sourceRef="prepare" targetRef="call" />
+    <bpmn:sequenceFlow id="f3" sourceRef="call" targetRef="verify" />
+    <bpmn:sequenceFlow id="f4" sourceRef="verify" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
+CALL_ACTIVITY_MAPPED_CHILD_BPMN = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_mapped_call_child" isExecutable="true">
+    <bpmn:ioSpecification>
+      <bpmn:dataInput id="patientName" name="patientName" />
+      <bpmn:dataOutput id="childAnswer" name="answer" />
+      <bpmn:inputSet id="childInputSet">
+        <bpmn:dataInputRefs>patientName</bpmn:dataInputRefs>
+      </bpmn:inputSet>
+      <bpmn:outputSet id="childOutputSet">
+        <bpmn:dataOutputRefs>childAnswer</bpmn:dataOutputRefs>
+      </bpmn:outputSet>
+    </bpmn:ioSpecification>
+    <bpmn:startEvent id="childStart" />
+    <bpmn:scriptTask id="calculate" scriptFormat="python">
+      <bpmn:ioSpecification>
+        <bpmn:dataInput id="taskPatientName" name="patientName" />
+        <bpmn:dataOutput id="taskAnswer" name="answer" />
+      </bpmn:ioSpecification>
+      <bpmn:script>if patientName != 'Ada': raise Exception('Renamed input was not passed')
+try:
+    customerName
+except NameError:
+    pass
+else:
+    raise Exception('Original parent input name leaked to child')
+try:
+    parentPrivate
+except NameError:
+    pass
+else:
+    raise Exception('Unmapped parent data leaked to child')
+childAnswer = patientName + '!'
+childOnly = 'child-only'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="childEnd" />
+    <bpmn:sequenceFlow id="childF1" sourceRef="childStart" targetRef="calculate" />
+    <bpmn:sequenceFlow id="childF2" sourceRef="calculate" targetRef="childEnd" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
 
 
 def _seed_actor(
@@ -478,6 +572,237 @@ def test_call_activity_resolves_child_process_within_tenant(db_session, tmp_path
         process_model_identifier="examples/call-parent",
     )
 
+    assert instance.status == ProcessInstanceStatus.complete.value
+
+
+def test_call_activity_mapped_io_renames_values_and_keeps_unmapped_data_private(
+    db_session, tmp_path, monkeypatch
+):
+    """Explicit BPMN mappings transfer only selected values across the call boundary."""
+    from m8flow_core.models.process_instance import ProcessInstanceStatus
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(
+        db_session,
+        path="examples/mapped-call-parent",
+        xml=CALL_ACTIVITY_MAPPED_PARENT_BPMN,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+    catalog.save(
+        db_session,
+        path="examples/mapped-call-child",
+        xml=CALL_ACTIVITY_MAPPED_CHILD_BPMN,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+
+    instance = workflow.start(
+        db_session,
+        tenant_id=tenant.id,
+        user_id=user.id,
+        process_model_identifier="examples/mapped-call-parent",
+    )
+
+    # Reaching completion means the child received patientName (not the
+    # parent's customerName symbol), did not receive parentPrivate, returned
+    # only childAnswer as answer, and left the parent's private value intact.
+    assert instance.status == ProcessInstanceStatus.complete.value
+
+
+def test_call_activity_rejects_unsupported_association_transformation_clearly(
+    db_session, tmp_path, monkeypatch
+):
+    """Unsupported association expressions fail as an actionable BPMN validation error."""
+    transformation = """        <bpmn:transformation>customerName + ' patient'</bpmn:transformation>
+"""
+    parent_xml = CALL_ACTIVITY_MAPPED_PARENT_BPMN.replace(
+        "      </bpmn:dataInputAssociation>",
+        f"{transformation}      </bpmn:dataInputAssociation>",
+        1,
+    )
+    assert transformation in parent_xml
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(
+        db_session,
+        path="examples/unsupported-mapped-call-parent",
+        xml=parent_xml,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+    catalog.save(
+        db_session,
+        path="examples/unsupported-mapped-call-child",
+        xml=CALL_ACTIVITY_MAPPED_CHILD_BPMN,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+
+    with pytest.raises(ApiError) as raised:
+        workflow.start(
+            db_session,
+            tenant_id=tenant.id,
+            user_id=user.id,
+            process_model_identifier="examples/unsupported-mapped-call-parent",
+        )
+
+    assert raised.value.error_code == "validation_error"
+    assert raised.value.status_code == 400
+    assert "Call activity 'call'" in raised.value.message
+    assert "unsupported assignment or transformation" in raised.value.message
+
+
+def test_call_activity_input_only_mapping_keeps_legacy_output_passthrough(
+    db_session, tmp_path, monkeypatch
+):
+    """An unmapped output direction retains M8Flow's legacy pass-through behavior."""
+    from m8flow_core.models.process_instance import ProcessInstanceStatus
+
+    output_association = """      <bpmn:dataOutputAssociation id="outputAnswer">
+        <bpmn:sourceRef>callAnswer</bpmn:sourceRef>
+        <bpmn:targetRef>answer</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+"""
+    assert output_association in CALL_ACTIVITY_MAPPED_PARENT_BPMN
+    parent_xml = CALL_ACTIVITY_MAPPED_PARENT_BPMN.replace(output_association, "")
+    parent_xml = parent_xml.replace(
+        '        <bpmn:dataOutput id="callAnswer" name="answer" />\n', ""
+    )
+    parent_xml = parent_xml.replace(
+        """        <bpmn:outputSet id="callOutputSet">
+          <bpmn:dataOutputRefs>callAnswer</bpmn:dataOutputRefs>
+        </bpmn:outputSet>
+""",
+        '        <bpmn:outputSet id="callOutputSet" />\n',
+    )
+    parent_xml = parent_xml.replace(
+        """<bpmn:script>if answer != 'Ada!': raise Exception('Mapped output was not returned')
+if parentPrivate != 'parent-only': raise Exception('Parent data was changed')
+try:
+    childOnly
+except NameError:
+    child_only_not_returned = True
+else:
+    child_only_not_returned = False
+if not child_only_not_returned: raise Exception('Unmapped child data leaked to parent')</bpmn:script>""",
+        """<bpmn:script>if childAnswer != 'Ada!': raise Exception('Legacy output was not passed through')
+if answer != 'original-answer': raise Exception('Unmapped call output changed the parent value')
+if parentPrivate != 'parent-only': raise Exception('Parent data was changed')</bpmn:script>""",
+    )
+    assert "Legacy output was not passed through" in parent_xml
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(
+        db_session,
+        path="examples/input-only-call-parent",
+        xml=parent_xml,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+    catalog.save(
+        db_session,
+        path="examples/input-only-call-child",
+        xml=CALL_ACTIVITY_MAPPED_CHILD_BPMN,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+
+    instance = workflow.start(
+        db_session,
+        tenant_id=tenant.id,
+        user_id=user.id,
+        process_model_identifier="examples/input-only-call-parent",
+    )
+
+    # customerName -> patientName is still explicit. Since the call has no
+    # output associations, core currently returns all child data to the parent.
+    assert instance.status == ProcessInstanceStatus.complete.value
+
+
+def test_call_activity_output_only_mapping_keeps_legacy_input_passthrough(
+    db_session, tmp_path, monkeypatch
+):
+    """An unmapped input direction retains M8Flow's legacy pass-through behavior."""
+    from m8flow_core.models.process_instance import ProcessInstanceStatus
+
+    input_association = """      <bpmn:dataInputAssociation id="inputCustomerName">
+        <bpmn:sourceRef>customerName</bpmn:sourceRef>
+        <bpmn:targetRef>callPatientName</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+"""
+    assert input_association in CALL_ACTIVITY_MAPPED_PARENT_BPMN
+    parent_xml = CALL_ACTIVITY_MAPPED_PARENT_BPMN.replace(input_association, "")
+    parent_xml = parent_xml.replace(
+        '        <bpmn:dataInput id="callPatientName" name="patientName" />\n', ""
+    )
+    parent_xml = parent_xml.replace(
+        """        <bpmn:inputSet id="callInputSet">
+          <bpmn:dataInputRefs>callPatientName</bpmn:dataInputRefs>
+        </bpmn:inputSet>
+""",
+        '        <bpmn:inputSet id="callInputSet" />\n',
+    )
+    child_xml = CALL_ACTIVITY_MAPPED_CHILD_BPMN.replace(
+        '      <bpmn:dataInput id="patientName" name="patientName" />\n', ""
+    ).replace(
+        """      <bpmn:inputSet id="childInputSet">
+        <bpmn:dataInputRefs>patientName</bpmn:dataInputRefs>
+      </bpmn:inputSet>
+""",
+        "",
+    ).replace(
+        """<bpmn:script>if patientName != 'Ada': raise Exception('Renamed input was not passed')
+try:
+    customerName
+except NameError:
+    pass
+else:
+    raise Exception('Original parent input name leaked to child')
+try:
+    parentPrivate
+except NameError:
+    pass
+else:
+    raise Exception('Unmapped parent data leaked to child')
+childAnswer = patientName + '!'
+childOnly = 'child-only'</bpmn:script>""",
+        """<bpmn:script>if customerName != 'Ada': raise Exception('Legacy input was not passed through')
+if parentPrivate != 'parent-only': raise Exception('Legacy parent data was not passed through')
+childAnswer = customerName + '!'
+childOnly = 'child-only'</bpmn:script>""",
+    )
+    assert "Legacy input was not passed through" in child_xml
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    catalog.save(
+        db_session,
+        path="examples/output-only-call-parent",
+        xml=parent_xml,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+    catalog.save(
+        db_session,
+        path="examples/output-only-call-child",
+        xml=child_xml,
+        tenant_id=tenant.id,
+        user_id=user.id,
+    )
+
+    instance = workflow.start(
+        db_session,
+        tenant_id=tenant.id,
+        user_id=user.id,
+        process_model_identifier="examples/output-only-call-parent",
+    )
+
+    # With no input associations, all parent data enters the child. The output
+    # association still limits values returned to the parent.
     assert instance.status == ProcessInstanceStatus.complete.value
 
 

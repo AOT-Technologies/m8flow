@@ -1211,11 +1211,30 @@ class TemplateService:
 
         content_str = process_id_pattern.sub(replace_process_id, content_str)
 
+        # A template can contain a parent and child process in the same BPMN
+        # file. Template creation gives each process a unique ID, so keep
+        # internal Call Activity references aligned with those rewritten IDs.
+        # References to processes outside this file are left unchanged.
+        for old_id, new_id in process_id_map.items():
+            content_str = content_str.replace(
+                f'calledElement="{old_id}"',
+                f'calledElement="{new_id}"',
+            )
+
         # Update participant processRef attributes to match renamed process IDs
         for old_id, new_id in process_id_map.items():
             content_str = content_str.replace(
                 f'processRef="{old_id}"',
                 f'processRef="{new_id}"',
+            )
+
+        # BPMNDiagram planes point at their process through bpmnElement. Keep
+        # those diagram references aligned when template import assigns fresh
+        # process IDs, otherwise imported collaboration diagrams can open blank.
+        for old_id, new_id in process_id_map.items():
+            content_str = content_str.replace(
+                f'bpmnElement="{old_id}"',
+                f'bpmnElement="{new_id}"',
             )
 
         # Update calledDecisionId references to match renamed DMN decision IDs

@@ -125,9 +125,10 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "test -f /opt/keycloak/.m8flow-readiness/ready && /opt/keycloak/bin/kcadm.sh config credentials --server \"http://127.0.0.1:$${KC_HTTP_PORT:-8080}$${KC_HTTP_RELATIVE_PATH:-}\" --realm master --user \"$${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}\" --password \"$${KC_BOOTSTRAP_ADMIN_PASSWORD:-admin}\" >/dev/null 2>&1"]
       # start_period covers Keycloak's slow first boot (JVM cold start + realm import +
-      # post-start realm configuration). Failing checks during this window do not count
-      # toward retries, so dependents won't see "container is unhealthy" on a slow machine.
-      start_period: 300s
+      # post-start realm configuration). Cold Windows/Docker Desktop starts can take
+      # several minutes; keep this longer than the observed initialization time so
+      # dependents do not fail while the entrypoint is still completing realm setup.
+      start_period: 600s
       interval: 10s
       timeout: 10s
       retries: 12
