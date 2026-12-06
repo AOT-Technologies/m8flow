@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { Template, TemplateVisibility } from '@/lib/templatesApi';
 import { EmptyState } from '@/components/library/empty-state/EmptyState';
+import { ListScrollArea } from '@/components/library/list-scroll-area/ListScrollArea';
 import { Pagination } from '@/components/library/pagination/Pagination';
 import { Pill } from '@/components/library/pill/Pill';
 import { SearchBar } from '@/components/library/search-bar/SearchBar';
@@ -185,7 +186,7 @@ export function TemplatesGalleryList({
         </div>
       </div>
 
-      <div className="pb-14">
+      <div className="flex flex-1 flex-col">
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5">
           <SearchBar
             ref={searchRef}
@@ -232,43 +233,45 @@ export function TemplatesGalleryList({
           </p>
         ) : null}
 
-        {loading ? (
-          <p className="py-8 text-sm text-muted-foreground" aria-busy="true">
-            {t('templates.gallery.loadingTemplates')}
-          </p>
-        ) : null}
+        <ListScrollArea ready={!loading}>
+          {loading ? (
+            <p className="py-8 text-sm text-muted-foreground" aria-busy="true">
+              {t('templates.gallery.loadingTemplates')}
+            </p>
+          ) : null}
 
-        {isEmpty ? (
-          <EmptyState
-            title={t(galleryMode === 'deleted' ? 'templates.gallery.emptyDeletedTitle' : 'templates.gallery.emptyTitle')}
-            description={
-              search.trim() || visibility !== 'ALL'
-                ? t('templates.gallery.emptyFiltered')
-                : galleryMode === 'deleted'
-                  ? t('templates.gallery.emptyDeletedDescription')
-                  : t('templates.gallery.emptyDescription')
-            }
-          />
-        ) : null}
+          {isEmpty ? (
+            <EmptyState
+              title={t(galleryMode === 'deleted' ? 'templates.gallery.emptyDeletedTitle' : 'templates.gallery.emptyTitle')}
+              description={
+                search.trim() || visibility !== 'ALL'
+                  ? t('templates.gallery.emptyFiltered')
+                  : galleryMode === 'deleted'
+                    ? t('templates.gallery.emptyDeletedDescription')
+                    : t('templates.gallery.emptyDescription')
+              }
+            />
+          ) : null}
 
-        {!loading && templates.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {templates.map((template) => (
-              <TemplateCard
-                key={template.id}
-                template={template}
-                galleryMode={galleryMode}
-                actor={actor}
-                canUseTemplate={canUseTemplate}
-                onOpen={() => onOpenTemplate?.(template)}
-                onUse={() => onUseTemplate?.(template)}
-                onExport={() => onExportTemplate?.(template)}
-                onDelete={() => onDeleteTemplate?.(template)}
-                onRestore={() => onRestoreTemplate?.(template)}
-              />
-            ))}
-          </div>
-        ) : null}
+          {!loading && templates.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 p-1 sm:grid-cols-2 xl:grid-cols-3">
+              {templates.map((template) => (
+                <TemplateCard
+                  key={template.id}
+                  template={template}
+                  galleryMode={galleryMode}
+                  actor={actor}
+                  canUseTemplate={canUseTemplate}
+                  onOpen={() => onOpenTemplate?.(template)}
+                  onUse={() => onUseTemplate?.(template)}
+                  onExport={() => onExportTemplate?.(template)}
+                  onDelete={() => onDeleteTemplate?.(template)}
+                  onRestore={() => onRestoreTemplate?.(template)}
+                />
+              ))}
+            </div>
+          ) : null}
+        </ListScrollArea>
 
         {!loading && !isEmpty ? (
           <div className="mt-4">
