@@ -346,3 +346,86 @@ def test_external_message_requires_a_concrete_tenant_without_dispatch(monkeypatc
         })
     assert response.status_code == 400, response.text
     assert response.json()["error_code"] == "tenant_required"
+
+
+_CORRELATED_CATCH = """<intermediateCatchEvent id="payment_catch">
+      <messageEventDefinition messageRef="tns:payment_message"/>
+    </intermediateCatchEvent>"""
+_PAYMENT = '<messageEventDefinition messageRef="tns:payment_message"/>'
+_MAIN = (
+    '<startEvent id="start"/><userTask id="work"/><endEvent id="end"/>'
+    '<sequenceFlow id="to_payment" sourceRef="start" targetRef="work"/>'
+    '<sequenceFlow id="from_payment" sourceRef="work" targetRef="end"/>'
+)
+_CATCHES = {
+    "boundary": (
+        '<boundaryEvent id="payment_catch" attachedToRef="work" cancelActivity="{interrupting}">'
+        f"{_PAYMENT}</boundaryEvent>"
+        '<endEvent id="paid"/><sequenceFlow id="to_paid" sourceRef="payment_catch" targetRef="paid"/>'
+    ),
+    "event-subprocess": (
+        '<subProcess id="handler" triggeredByEvent="true">'
+        f'<startEvent id="payment_catch" isInterrupting="{{interrupting}}">{_PAYMENT}</startEvent>'
+        '<endEvent id="paid"/><sequenceFlow id="to_paid" sourceRef="payment_catch" targetRef="paid"/>'
+        "</subProcess>"
+    ),
+}
+
+
+def _core_delivers() -> bool:
+    from m8flow_backend.catalog import _core_delivers_boundary_and_event_subprocess_messages
+
+    return _core_delivers_boundary_and_event_subprocess_messages()
+
+
+@pytest.mark.skipif(not _core_delivers(), reason="installed m8flow-core delivers only inline message catches")
+@pytest.mark.parametrize("interrupting", [True, False], ids=["interrupting", "non-interrupting"])
+@pytest.mark.parametrize("catch", _CATCHES)
+def test_boundary_and_event_subprocess_messages_deliver_over_http(catch, interrupting):
+    from m8flow_core.models import ProcessInstanceModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.app import create_app
+    from m8flow_backend.auth import encode_auth_token
+    from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
+
+    from .support import FIXTURES
+
+    source = (FIXTURES / "message_waiting.bpmn").read_text(encoding="utf-8")
+    start, end = source.index('    <startEvent id="start"/>'), source.index("    <correlationSubscription")
+    xml = source[:start] + _MAIN + _CATCHES[catch].format(interrupting=str(interrupting).lower()) + source[end:]
+    assert _CORRELATED_CATCH in source
+
+    tenant = new_tenant_id("message-catch")
+    model = "payments/catch"
+    with tenant_session(tenant) as session:
+        admin = provision_member(session, tenant_id=tenant, role="tenant-admin")
+        admin_id, token = admin.id, encode_auth_token(user=admin)
+        save_model(session, tenant_id=tenant, user_id=admin_id, path=model, fixture="", xml=xml)
+        instance_id = workflow.start(
+            session, tenant_id=tenant, user_id=admin_id, process_model_identifier=model,
+            submission_metadata={"case_number": 18, "region": "west"},
+        ).id
+        workflow.suspend_instance(session, tenant_id=tenant, process_instance_id=instance_id, user_id=admin_id)
+
+    def deliver(client, delivery_id):
+        return client.post(ROUTE, headers={"Authorization": f"Bearer {token}"}, json={
+            "messageName": "Payment received", "deliveryId": delivery_id,
+            "payload": {"payment": {"caseNumber": 18, "region": "west"}},
+        })
+
+    with create_app().test_client() as client:
+        client.cookies.set(SELECTED_TENANT_COOKIE_NAME, tenant)
+        assert deliver(client, "while-suspended").status_code == 404
+        with tenant_session(tenant) as session:
+            workflow.resume_instance(session, tenant_id=tenant, process_instance_id=instance_id, user_id=admin_id)
+        delivered = deliver(client, "after-resume")
+        assert delivered.status_code == 200, delivered.text
+        assert delivered.json()["processInstanceId"] == instance_id
+        assert delivered.json()["outcome"] == "delivered"
+        again = deliver(client, "second")
+        assert again.status_code == (404 if interrupting else 200), again.text
+
+    with tenant_session(tenant) as session:
+        status = session.get(ProcessInstanceModel, instance_id).status
+        assert status == ("complete" if interrupting else "user_input_required")
