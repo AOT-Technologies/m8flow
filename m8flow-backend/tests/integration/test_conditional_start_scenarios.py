@@ -523,6 +523,26 @@ def test_pausing_drops_a_queued_start_before_the_scheduler_runs():
     assert lab.instances(model) == []
 
 
+def test_a_queued_start_survives_a_restart_and_deleting_drops_one():
+    lab = Lab("restart")
+    # Queued in one request; the scheduler later runs it in fresh sessions, twice.
+    model = "finance/overdraft"
+    lab.create(model, OVERDRAFT)
+    assert lab.actions(model, {"balance": -5, "overdraft_approved": False}) == ["queued"]
+    assert lab.run() == 1
+    assert lab.run() == 0
+    assert len(lab.instances(model)) == 1
+
+    # Deleting a model drops its queued start.
+    model = "support/triage"
+    lab.create(model, TRIAGE)
+    assert lab.actions(model, {"open_tickets": 150}) == ["queued"]
+    deleted = lab.client.delete(route(model), headers=lab.headers("tenant-admin"))
+    assert deleted.status_code == 200, deleted.text
+    assert lab.run() == 0
+    assert lab.instances(model) == []
+
+
 @pytest.mark.parametrize(("expression", "options", "message"), [
     ("stock_level &lt;", "", "invalid condition"),
     ("len([1, 2]) &gt; 1", "", "reads no facts"),
