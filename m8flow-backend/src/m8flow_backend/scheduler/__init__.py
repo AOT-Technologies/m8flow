@@ -93,6 +93,15 @@ def create_celery_app():
     # The worker never runs create_app(); without this the tenant bound above
     # and in poll_due_jobs never becomes app.current_tenant under RLS.
     install_postgres_rls_hook()
+    # Nor the connector registry: without it every service task and fact
+    # source poll the worker runs finds no connectors.
+    from m8flow_backend.connectors.proxy_auth import install_connector_proxy_client_auth
+    from m8flow_backend.secrets import install_registry_at_boot
+    from m8flow_backend.workflow.service_task_params import install_service_task_literal_fallback
+
+    install_connector_proxy_client_auth()
+    install_registry_at_boot()
+    install_service_task_literal_fallback()
     return app
 
 
