@@ -73,6 +73,12 @@ jobs:
       - name: Unit tests
         run: uv run --frozen pytest -q -n auto
 
+      - name: Telemetry compatibility (locked and fresh dependencies)
+        run: |
+          uv run --frozen pytest -q ../m8flow-telemetry/tests
+          uv run --isolated --no-project --with-editable ../m8flow-telemetry --with pytest \
+            pytest -q ../m8flow-telemetry/tests
+
       - name: PostgreSQL core schema, tenant isolation, and grant revocation
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: |
