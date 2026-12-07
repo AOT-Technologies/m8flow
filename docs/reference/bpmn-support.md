@@ -38,14 +38,21 @@ The engine runs the following elements:
 ### Signal races after event-based gateways
 
 Each event-based gateway supports at most one timer catch branch; saving a model
-with multiple timer branches on the same gateway is rejected. Separate gateways
-may each have their own timer.
+with multiple timer branches on the same gateway is rejected with
+`unsupported_bpmn` (HTTP 400). Versioned drafts are revalidated on publication.
+Separate gateways may each have their own timer.
 
 An exclusive event-based gateway can wait for a signal and a timer, or a signal
 and a modeled cross-pool message. The first event consumed by the runtime wins.
 The losing branch cannot execute: signal listeners are retired and gateway timer
 jobs are removed. A queued signal is consumed when delivered, rather than when
 published. External message correlation after these gateways remains unsupported.
+
+If timer processing is delayed, a signal published after the timer deadline can
+still win when delivered before the runtime consumes the timer. An overdue
+deadline alone does not select the timer branch. If the timer is consumed first,
+later signal delivery cannot change the winner. Scheduler and signal delivery
+processing order therefore determines which outcome appears in the task inbox.
 
 This requires a core release containing the event-gateway race fixes. The current
 `m8flow-core==1.1.0b3` pin must be upgraded to that published release before shipping

@@ -20,6 +20,9 @@ after you upgrade.
   and published. With the corresponding core race fixes, signal/timer and modeled
   collaboration-message races execute only the winning branch. Shipping this
   change requires updating the core pin to a release containing those fixes.
+  The first event consumed by the runtime wins: a signal published after a timer
+  deadline can win while timer processing is delayed. Each gateway supports at
+  most one timer catch branch; additional branches are rejected on save/publish.
 
 * Collaboration participants can start after workflow locking expires the authenticated user. PostgreSQL RLS transaction hooks now use resolved request authorization without loading ORM state while a transaction or savepoint is opening.
 
