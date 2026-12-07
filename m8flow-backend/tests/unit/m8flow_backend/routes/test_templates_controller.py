@@ -25,6 +25,62 @@ MINIMAL_BPMN = b"""<?xml version="1.0" encoding="UTF-8"?>
 POC_BPMN = Path(__file__).resolve().parents[3] / "fixtures" / "invoice_approval_poc.bpmn"
 
 
+@pytest.mark.parametrize("sample", ["row47-receive-task-correlation.bpmn", "row47b-receive-task-simple.bpmn"])
+def test_receive_task_template_import_create_and_publish(client, db_session, app, tmp_path, monkeypatch, sample):
+    from lxml import etree
+
+    from m8flow_backend.catalog import _core_delivers_receive_task_messages
+
+    if not _core_delivers_receive_task_messages():
+        pytest.skip("requires receive-task core release")
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    fixtures = POC_BPMN.parent / "receive_tasks"
+    files = {sample: (fixtures / sample).read_bytes()}
+    if sample == "row47-receive-task-correlation.bpmn":
+        files.update({path.name: path.read_bytes() for path in fixtures.glob("*.json")})
+    archive = BytesIO()
+    with ZipFile(archive, "w") as package:
+        for name, content in files.items():
+            package.writestr(name, content)
+    _admin, token = _login_user(client, db_session, username="receive-template-admin", groups=["t1:tenant-admin"], tenant_id="t1")
+    imported = client.post(
+        "/v1.0/m8flow/templates/import", data=archive.getvalue(), content_type="application/zip",
+        headers=_headers(token, **{
+            "X-Template-Key": "receive", "X-Template-Name": "Receive task", "X-Template-Visibility": "TENANT",
+        }),
+    )
+    assert imported.status_code == 201, imported.json
+    template_id = imported.json["id"]
+    assert client.get(f"/v1.0/m8flow/templates/{template_id}/files/{sample}", headers=_headers(token)).data == files[sample]
+    published = client.put(f"/v1.0/m8flow/templates/{template_id}", headers=_headers(token), json={"is_published": True})
+    assert published.status_code == 200, published.json
+    _editor, token = _login_user(client, db_session, username="receive-editor", groups=["t1:editor"], tenant_id="t1")
+    created = client.post(
+        f"/v1.0/m8flow/templates/{template_id}/create-process-model", headers=_headers(token),
+        json={"process_group_id": "finance", "display_name": "Receive task", "process_model_id": "receive"},
+    )
+    assert created.status_code == 201, created.json
+    path = "/v1.0/m8flow/process-models/finance:receive"
+    detail = client.get(path, headers=_headers(token))
+    assert detail.status_code == 200, detail.json
+    for name, content in files.items():
+        stored = client.get(f"{path}/files/{name}", headers=_headers(token)).data
+        if name.endswith(".bpmn"):
+            original_root, stored_root = etree.fromstring(content), etree.fromstring(stored)
+            # Model creation assigns a fresh process ID; message contracts must survive it.
+            for tag in ("message", "receiveTask", "correlationProperty", "correlationKey", "correlationSubscription"):
+                qualified = "{http://www.omg.org/spec/BPMN/20100524/MODEL}" + tag
+                assert [etree.tostring(node) for node in stored_root.iter(qualified)] == [
+                    etree.tostring(node) for node in original_root.iter(qualified)
+                ]
+        else:
+            assert stored == content
+    published = client.post(path + "/publish", headers=_headers(token, **{"If-Match": '"' + detail.json["working_revision"] + '"'}))
+    assert published.status_code == 200, published.json
+
+
 def _login_user(client, db_session, *, username: str, groups: list[str], tenant_id: str):
     from m8flow_core.services.authorization import ensure_v1_role
 
