@@ -12,9 +12,9 @@ file contains one of the following constructs, the save fails with the
 | Construct | BPMN element |
 |---|---|
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
-| Compensation start events | `startEvent` with `compensateEventDefinition` |
+| Unsupported compensation start events | Core validates `startEvent` with `compensateEventDefinition`; only inline handlers belonging to regular embedded subprocesses are supported by a core release containing compensation event-subprocess support. |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` requires supported start events. Error, escalation, signal, and non-interrupting timer starts are supported; embedded compensation handlers and additional trigger variants depend on the installed core. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
 start from an error, escalation or signal event, and non-interrupting timer event
@@ -68,6 +68,21 @@ process model in the same tenant. The child runs inside the parent instance,
 and the parent continues when the child completes.
 
 ### Transaction cancellation and compensation
+
+With a core release containing compensation event-subprocess support, a regular
+embedded subprocess can contain an inline undo handler: a `subProcess` with
+`triggeredByEvent="true"` and one compensation start event. The handler runs
+only when compensation selects its completed containing subprocess. It reads
+that occurrence's completion snapshot, and its outputs remain in saved handler
+data. Active or cancelled parents cannot be compensated. Inline handlers stay
+outside normal sequence flow and replace default child compensation.
+
+The catalog delegates this validation to the public core API for both ordinary
+saves and creation from templates. An older installed core still returns
+`unsupported_bpmn`; the current `1.1.0b3` dependency pin requires a coordinated
+core release and host dependency update before this feature is available in a
+deployment. Root-process inline handlers, recursive compensation inside inline
+handlers, and existing unsupported compensation combinations remain rejected.
 
 Add a Cancel End Event directly inside a Transaction and attach one
 interrupting Cancel Boundary Event to the Transaction. Use a compensation
