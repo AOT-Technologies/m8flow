@@ -147,4 +147,15 @@ describe('SortDropdown', () => {
     );
     expect(screen.getByTitle(long)).toHaveClass('truncate');
   });
+
+  it('clamps the minimum width to the available width on a constrained viewport', async () => {
+    // jsdom has no layout, so assert the clamp itself: without it the 220px /
+    // trigger-width minimum beats max-width and the panel overflows.
+    const user = userEvent.setup();
+    render(<SortDropdown label="Status" options={OPTIONS} value="all" onChange={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Status: All' }));
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'min-w-[min(max(220px,var(--radix-dropdown-menu-trigger-width)),var(--radix-dropdown-menu-content-available-width))]',
+    );
+  });
 });
