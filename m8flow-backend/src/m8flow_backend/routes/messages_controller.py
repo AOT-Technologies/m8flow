@@ -23,6 +23,7 @@ def correlate_message(body: dict):
         payload=body["payload"],
         process_definition_id=body.get("processDefinitionId"),
         process_instance_id=body.get("processInstanceId"),
+        collaboration_correlation_key=body.get("collaborationCorrelationKey"),
     )
     result = {
         "deliveryId": receipt.delivery_id,

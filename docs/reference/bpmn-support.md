@@ -11,7 +11,7 @@ file contains one of the following constructs, the save fails with the
 
 | Construct | BPMN element |
 |---|---|
-| Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
+| Unsupported Message Event forms | Message events outside the supported collaboration routes and externally correlated catches described below |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
@@ -60,6 +60,37 @@ Use a named BPMN message and a complete correlation key with retrieval paths
 for the incoming JSON and bindings for the waiting workflow. The same key can
 contain several properties. Each accepted delivery advances one matching wait.
 See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
+
+### Collaboration correlation
+
+With a compatible core, collaboration models accept `correlationKey`,
+`correlationProperty`, `correlationSubscription`, and `correlationPropertyBinding`.
+Declare properties at definitions level, keys in the collaboration, and complete
+bindings on the receiving process. Each receiver requires one complete applicable
+key; separate retrieval declarations can address different messages.
+
+The shared collaboration key bounds the group. Internal delivery also matches
+the tenant, deployment, BPMN version and modeled destination before comparing
+the receiver's bound property values. Zero or multiple recipients leave the
+message pending. Message starts inherit the sender's group and receive its
+modeled payload through `messageVariable`.
+
+Relative slash-separated paths remain supported. Mark `messagePath` or
+`dataPath` with `language="python"`, or inherit `expressionLanguage="python"`
+from definitions, to use expressions such as `order['id']`. Retrieval expressions
+see incoming JSON fields; bindings see the receiving task/scope data. Missing or
+non-scalar results cannot match. Values match exactly, including type and case.
+Each retrieval still contains one `messagePath`; arbitrary XPath is unsupported.
+
+Internal throws evaluate their modeled payload once, defaulting to `{}`. Core
+persists the payload and evaluated correlation digest across scheduler retries.
+Designer preserves these constructs through XML import and export; no additional
+visual authoring controls are introduced.
+
+The host remains pinned to `m8flow-core==1.1.0b3` until a compatible core release
+is published and the dependency and lockfile can be updated together. That pin
+continues to reject collaboration correlation. Local-wheel verification does
+not establish deployed support. No database migration is needed for this change.
 
 ### Call activities
 

@@ -18,6 +18,8 @@ after you upgrade.
 
 ### Fixed
 
+* Collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings with a compatible core. Internal messages select the matching receiver within the shared collaboration group; external delivery accepts `collaborationCorrelationKey`. Designer preserves qualified correlation references on XML import/export. Production rollout requires a published core release containing this support and a coordinated host dependency/lockfile update; the existing `1.1.0b3` pin is unchanged.
+
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 
 * Collaboration participants can start after workflow locking expires the authenticated user. PostgreSQL RLS transaction hooks now use resolved request authorization without loading ORM state while a transaction or savepoint is opening.

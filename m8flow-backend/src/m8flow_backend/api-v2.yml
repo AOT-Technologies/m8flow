@@ -2670,6 +2670,11 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 2147483647
+                collaborationCorrelationKey:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: Exact collaboration group key. Collaboration waits require this or processInstanceId.
       responses:
         "200":
           description: Committed delivery receipt, including identical retries

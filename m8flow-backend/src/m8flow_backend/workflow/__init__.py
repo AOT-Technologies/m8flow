@@ -315,7 +315,13 @@ def correlate_message(
     payload: dict[str, Any],
     process_definition_id: int | None = None,
     process_instance_id: int | None = None,
+    collaboration_correlation_key: str | None = None,
 ) -> api.MessageDeliveryReceiptModel:
+    selectors = {}
+    if collaboration_correlation_key is not None:
+        if not hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key"):
+            raise ApiError("unsupported_bpmn", "The installed core does not support collaboration correlation.", 400)
+        selectors["collaboration_correlation_key"] = collaboration_correlation_key
     try:
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
             return api.execute_command(
@@ -328,6 +334,7 @@ def correlate_message(
                     payload=payload,
                     process_definition_id=process_definition_id,
                     process_instance_id=process_instance_id,
+                    **selectors,
                 ),
             )
     except api.AmbiguousMessageCorrelationError as exc:
