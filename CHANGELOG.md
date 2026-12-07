@@ -12,11 +12,15 @@ after you upgrade.
 
 ### Changed
 
+* The Processes, Templates, Process Instances and Task Review pages keep their title, actions, search and filters in place while the list scrolls. Table column headings stay pinned, pagination and the record count stay at the bottom, and a **Back to top** button appears once you scroll down. Processes, Process Instances and Task Review offer 25, 50 or 100 rows per page; Processes is now paginated, and Task Review shows 25 rows by default instead of 20.
+
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed
 
 * The host scheduler now drains durable BPMN signal deliveries, so one throw reaches eligible catches and boundaries across process instances and starts matching Signal Start processes within its tenant. Signal Starts follow the published model lifecycle, including releases with multiple BPMN files. Signal catches after event-based gateways are accepted with the pinned core release.
+
+* Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 
 * Collaboration participants can start after workflow locking expires the authenticated user. PostgreSQL RLS transaction hooks now use resolved request authorization without loading ORM state while a transaction or savepoint is opening.
 

@@ -3763,9 +3763,10 @@ def list_pending_tasks_for_user(
     tenant_id: str | None,
     user_id: int,
     limit: int = 10,
+    offset: int = 0,
     sort: str | None = None,
 ) -> list[WorkItemModel]:
-    """Home "My tasks" support. Same assignment-exists-subquery filter as
+    """Home "My tasks" and Task Review inbox support (``offset`` pages it). Same assignment-exists-subquery filter as
     count_pending_tasks / GetPendingTasksQuery -- NOT a wrapper around
     list_pending_tasks_for_super_admin (that returns every pending task for
     every user). tenant_id=None means all tenants for this one user_id
@@ -3776,7 +3777,7 @@ def list_pending_tasks_for_user(
     """
     # tenant_id=None (all tenants) is caller-verified-super-admin-only --
     # see count_active_process_instances for why this isn't re-checked here.
-    capped = max(1, min(int(limit), 50))
+    capped = max(1, min(int(limit), 100))
     stmt = (
         select(WorkItemModel)
         .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
@@ -3796,7 +3797,7 @@ def list_pending_tasks_for_user(
         "newest": (WorkItemModel.created_at.desc(), WorkItemModel.id.desc()),
         "oldest": (WorkItemModel.created_at, WorkItemModel.id),
     }.get(sort or "", (WorkItemModel.id,))
-    stmt = stmt.where(exists(exists_clause)).order_by(*order_by).limit(capped)
+    stmt = stmt.where(exists(exists_clause)).order_by(*order_by).limit(capped).offset(max(0, offset))
     return list(session.scalars(stmt))
 
 

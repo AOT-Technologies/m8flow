@@ -95,7 +95,7 @@ function DataTable<T>({
         <div
           data-slot="data-table-header"
           role="row"
-          className="grid gap-4 border-y border-border bg-muted px-7 py-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+          className="sticky top-0 z-10 grid gap-4 border-y border-border bg-muted px-7 py-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
           style={{ gridTemplateColumns }}
         >
           {columns.map((column) => (
