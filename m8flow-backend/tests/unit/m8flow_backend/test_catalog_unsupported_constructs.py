@@ -169,6 +169,30 @@ def test_unsupported_construct_elements_are_rejected_regardless_of_prefix(elemen
         _reject_unsupported_constructs(xml)
 
 
+def _gateway_model(gateway: str) -> str:
+    return (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:process id="process" isExecutable="true"><bpmn:startEvent id="start" />'
+        '<bpmn:subProcess id="sub"><bpmn:' + gateway + ' id="gate" /></bpmn:subProcess>'
+        "</bpmn:process></bpmn:definitions>"
+    )
+
+
+def test_complex_gateway_is_rejected_with_its_construct_name():
+    # Core has no task spec for it and would fail only when an instance starts.
+    with pytest.raises(ApiError) as error:
+        _reject_unsupported_constructs(_gateway_model("complexGateway"))
+
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+    assert error.value.message == "Unsupported BPMN construct: complexGateway"
+
+
+@pytest.mark.parametrize("gateway", ["exclusiveGateway", "inclusiveGateway", "parallelGateway", "eventBasedGateway"])
+def test_supported_gateways_are_not_rejected(gateway):
+    _reject_unsupported_constructs(_gateway_model(gateway))
+
+
 def test_compensation_validation_handles_core_error_without_api_alias(monkeypatch):
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'

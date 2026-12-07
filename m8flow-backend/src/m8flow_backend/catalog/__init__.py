@@ -37,6 +37,8 @@ LOGGER = logging.getLogger(__name__)
 
 UNSUPPORTED_CONSTRUCTS = (
     "compensateEventDefinition",
+    # Core has no task spec for it; it would fail only when an instance starts.
+    "complexGateway",
 )
 
 _GROUP_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")

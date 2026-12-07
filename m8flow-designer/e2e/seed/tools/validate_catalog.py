@@ -41,7 +41,8 @@ from SpiffWorkflow.util.task import TaskState
 CATALOG = Path(__file__).resolve().parent.parent / "catalog"
 SERIALIZER = BpmnWorkflowSerializer(registry=BpmnWorkflowSerializer.configure(SPIFF_CONFIG), version="5")
 # What the app refuses on save (m8flow-backend catalog, UNSUPPORTED_CONSTRUCTS + event sub-processes).
-REFUSED = ("messageEventDefinition", "correlationKey", "correlationProperty", "compensateEventDefinition")
+REFUSED = ("messageEventDefinition", "correlationKey", "correlationProperty", "compensateEventDefinition",
+           "complexGateway")
 
 
 class ServiceFailed(Exception):

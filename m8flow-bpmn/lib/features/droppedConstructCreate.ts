@@ -2,8 +2,8 @@
  * Pad/palette agreement for dropped BPMN constructs.
  *
  * Catalog `_reject_unsupported_constructs` rejects message events,
- * compensation start events, and event subprocesses outside the supported
- * error, escalation, and non-interrupting timer cases.
+ * compensation start events, event subprocesses outside the supported
+ * error, escalation, and non-interrupting timer cases, and complex gateways.
  * Call activity and multi-instance are supported, so
  * their morphs and the multi-instance toggles stay in the pad.
  * Data-store persist is also dropped. The palette already omits data store;
@@ -30,6 +30,7 @@ export const DROPPED_REPLACE_ACTIONS = [
   'replace-with-non-interrupting-message-boundary',
   'replace-with-non-interrupting-message-start',
   'replace-with-compensation-start',
+  'replace-with-complex-gateway',
 ] as const;
 
 export function omitDroppedReplaceEntries<T extends Record<string, unknown>>(
