@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 /**
@@ -14,15 +14,25 @@ const PREFIX = 'm8flow_list_state:';
 
 // Routes that opt into useListParams. Detail-page queries can carry navigation state.
 export const LIST_QUERY_KEYS = {
-  '/processes': ['search', 'status', 'sort', 'owner', 'group', 'groupTenantId', 'page'],
+  '/processes': ['search', 'status', 'sort', 'owner', 'group', 'groupTenantId', 'page', 'perPage'],
   '/process-instances': ['search', 'status', 'completed', 'startedBy', 'scope', 'sort', 'page', 'perPage'],
-  '/task-review': ['page', 'sort'],
+  '/task-review': ['page', 'perPage', 'sort'],
   '/templates': ['search', 'visibility', 'order', 'page', 'view'],
   '/tenants': ['search', 'field', 'status', 'sort', 'dir'],
   '/tenant-management': ['tab', 'search', 'page'],
   '/connectors': ['search'],
   '/system/nats': ['tab', 'tenant', 'outcome', 'process', 'eventId', 'failures', 'source', 'page', 'perPage'],
 } as const satisfies Record<string, readonly string[]>;
+
+/** Rows-per-page choices shared by the paginated list tables. */
+export const PAGE_SIZE_OPTIONS = [25, 50, 100];
+export const DEFAULT_PAGE_SIZE = 25;
+
+/** The `perPage` URL param when it is one of PAGE_SIZE_OPTIONS, else the default. */
+export function readPageSize(params: URLSearchParams): number {
+  const value = Number(params.get('perPage'));
+  return PAGE_SIZE_OPTIONS.includes(value) ? value : DEFAULT_PAGE_SIZE;
+}
 
 export function tenantSwitchDestination(pathname: string, search: string): string {
   const path = pathname.replace(/\/+$/, '') || '/';
@@ -141,11 +151,11 @@ export function useListParams({ keys, keep = [] }: { keys: readonly string[]; ke
 }
 
 /**
- * Saves the window scroll offset for this exact list view (path + query) and restores it once
- * `ready`. Every AppShell page scrolls the window (sticky sidebar, growing `<main>`), so the
- * window is the scroller here; a list living in its own overflow container must not use this.
+ * Saves the scroll offset for this exact list view (path + query) and restores it once `ready`.
+ * Scrolls the window by default; list pages whose rows live in their own overflow container
+ * (ListScrollArea) pass that element as `target`.
  */
-export function useRestoreScroll(ready: boolean): void {
+export function useRestoreScroll(ready: boolean, target?: RefObject<HTMLElement | null>): void {
   const { pathname, search } = useLocation();
   const key = `y:${pathname}${search}`;
   const restoredAtKey = useRef<string | null>(null);
@@ -156,18 +166,22 @@ export function useRestoreScroll(ready: boolean): void {
     if (y > 0) {
       const frame = requestAnimationFrame(() => {
         restoredAtKey.current = key;
-        window.scrollTo(0, y);
+        if (target) target.current?.scrollTo(0, y);
+        else window.scrollTo(0, y);
       });
       // A query change or a new load must cancel a restore queued for the previous view.
       return () => cancelAnimationFrame(frame);
     }
     restoredAtKey.current = key;
-  }, [ready, key]);
+  }, [ready, key, target]);
 
   useEffect(() => {
+    const scroller = target ? target.current : window;
+    if (!scroller) return;
+    const offset = () => (target ? (target.current?.scrollTop ?? 0) : window.scrollY);
     // ponytail: writes on every scroll event; throttle if it ever shows up in a profile.
-    const onScroll = () => write(key, String(Math.round(window.scrollY)));
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [key]);
+    const onScroll = () => write(key, String(Math.round(offset())));
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [key, target]);
 }

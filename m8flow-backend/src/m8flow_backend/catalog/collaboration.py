@@ -17,6 +17,7 @@ MESSAGE_EVENT_PARENTS = {
         "intermediateCatchEvent",
         "intermediateThrowEvent",
         "endEvent",
+        "boundaryEvent",
     )
 }
 

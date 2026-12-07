@@ -57,11 +57,11 @@ function DetailMarker() {
   return <div>DETAIL {taskId}</div>;
 }
 
-function renderInbox(ctx: SessionFixtureContext = CTX) {
+function renderInbox(ctx: SessionFixtureContext = CTX, entry = '/task-review') {
   mockUseActiveTenant.mockReturnValue(activeTenantFromContext(ctx));
   mockUseCapabilities.mockReturnValue(capabilitiesFromContext(ctx));
   return render(
-    <MemoryRouter initialEntries={['/task-review']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route element={<Outlet context={ctx} />}>
           <Route path="task-review" element={<TaskReviewInboxPage />} />
@@ -87,7 +87,19 @@ describe('TaskReviewInboxPage', () => {
     expect(await screen.findByText('Review Expense Claim')).toBeInTheDocument();
     expect(screen.getByText('Approval With Escalation')).toBeInTheDocument();
     expect(screen.getByText('Priya Nair')).toBeInTheDocument();
-    expect(mockFetch).toHaveBeenCalledWith({ page: 1, perPage: 20, tenantId: undefined, sort: 'newest' });
+    expect(mockFetch).toHaveBeenCalledWith({ page: 1, perPage: 25, tenantId: undefined, sort: 'newest' });
+  });
+
+  it('fetches the rows-per-page chosen in the URL and renders exactly that many rows', async () => {
+    const task = ONE_TASK.results[0];
+    mockFetch.mockResolvedValue({
+      results: Array.from({ length: 50 }, (_, i) => ({ ...task, id: i + 1, task_title: `Task ${i + 1}` })),
+      pagination: { page: 1, per_page: 50, total: 60 },
+    });
+    const { container } = renderInbox(CTX, '/task-review?perPage=50');
+    await screen.findByText('Task 1');
+    expect(mockFetch).toHaveBeenCalledWith({ page: 1, perPage: 50, tenantId: undefined, sort: 'newest' });
+    expect(container.querySelectorAll('[data-slot="data-table-row"]')).toHaveLength(50);
   });
 
   it('hides the Tenant column for a non-super-admin', async () => {
@@ -102,7 +114,7 @@ describe('TaskReviewInboxPage', () => {
     renderInbox({ ...CTX, isSuperAdmin: true, scopedTenantId: 't1' });
     await screen.findByText('Review Expense Claim');
     expect(screen.getByRole('columnheader', { name: 'Tenant' })).toBeInTheDocument();
-    expect(mockFetch).toHaveBeenCalledWith({ page: 1, perPage: 20, tenantId: 't1', sort: 'newest' });
+    expect(mockFetch).toHaveBeenCalledWith({ page: 1, perPage: 25, tenantId: 't1', sort: 'newest' });
   });
 
   it('navigates to the task detail when a row is clicked', async () => {
@@ -124,7 +136,7 @@ describe('TaskReviewInboxPage', () => {
     expect(await screen.findByLabelText('Sort by created, oldest first')).toBeInTheDocument();
     expect(mockFetch).toHaveBeenLastCalledWith({
       page: 1,
-      perPage: 20,
+      perPage: 25,
       tenantId: undefined,
       sort: 'oldest',
     });

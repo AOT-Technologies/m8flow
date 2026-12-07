@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
 from m8flow_backend.catalog.collaboration import collaboration_participants
 from m8flow_backend.errors import ApiError
@@ -161,24 +162,121 @@ def test_versioned_collaboration_defers_participant_selection_until_start(collab
             <bpmn:messageEventDefinition messageRef="ConfirmOrder"/>
           </bpmn:intermediateCatchEvent>
         </bpmn:subProcess>""",
-        """<bpmn:boundaryEvent id="Boundary" attachedToRef="ApproveOrder">
-          <bpmn:messageEventDefinition messageRef="ConfirmOrder"/>
-        </bpmn:boundaryEvent>""",
         """<bpmn:intermediateCatchEvent id="Mixed">
           <bpmn:messageEventDefinition messageRef="ConfirmOrder"/>
           <bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition>
         </bpmn:intermediateCatchEvent>""",
+        """<bpmn:subProcess id="Nested">
+          <bpmn:subProcess id="NestedEventSubprocess" triggeredByEvent="true">
+            <bpmn:startEvent id="NestedEventStart">
+              <bpmn:messageEventDefinition messageRef="ConfirmOrder"/>
+            </bpmn:startEvent>
+          </bpmn:subProcess>
+        </bpmn:subProcess>""",
+    ],
+    ids=["nested", "multiple-definitions", "nested-event-subprocess"],
+)
+@pytest.mark.parametrize("core_supports", [True, False], ids=["core-delivers", "core-1.1.0b3"])
+def test_message_filter_rejects_unsupported_message_contexts(collaboration_xml, event, core_supports, monkeypatch):
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: core_supports)
+    start = '<bpmn:startEvent id="OrderStart"/>'
+    xml = collaboration_xml.replace(start, f"{start}{event}")
+    with pytest.raises(ApiError) as error:
+        _reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"
+    if core_supports:
+        # Only top-level catches are Message Flow targets; the scan rejects the nested one.
+        assert error.value.message == "Unsupported BPMN construct: messageEventDefinition"
+
+
+@pytest.mark.parametrize("interrupting", ["true", "false"])
+@pytest.mark.parametrize(
+    "event",
+    [
+        """<bpmn:boundaryEvent id="Boundary" attachedToRef="ApproveOrder" cancelActivity="{interrupting}">
+          <bpmn:messageEventDefinition messageRef="ConfirmOrder"/>
+        </bpmn:boundaryEvent>""",
         """<bpmn:subProcess id="EventSubprocess" triggeredByEvent="true">
-          <bpmn:startEvent id="EventStart" isInterrupting="false">
+          <bpmn:startEvent id="EventStart" isInterrupting="{interrupting}">
             <bpmn:messageEventDefinition messageRef="ConfirmOrder"/>
           </bpmn:startEvent>
         </bpmn:subProcess>""",
     ],
-    ids=["nested", "boundary", "multiple-definitions", "event-subprocess"],
+    ids=["boundary", "event-subprocess"],
 )
-def test_message_filter_rejects_unsupported_message_contexts(collaboration_xml, event):
+@pytest.mark.parametrize("core_supports", [True, False], ids=["core-delivers", "core-1.1.0b3"])
+def test_message_filter_accepts_boundary_and_event_subprocess_catches_when_core_delivers(
+    collaboration_xml, event, interrupting, core_supports, monkeypatch
+):
+    """Older cores parse these catches but never route a message to them, so they stay rejected."""
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: core_supports)
     start = '<bpmn:startEvent id="OrderStart"/>'
-    xml = collaboration_xml.replace(start, f"{start}{event}")
+    xml = collaboration_xml.replace(start, f"{start}{event.format(interrupting=interrupting)}")
+    if core_supports:
+        _reject_unsupported_constructs(xml)
+    else:
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+
+
+requires_core_delivery = pytest.mark.skipif(
+    not catalog._core_delivers_boundary_and_event_subprocess_messages(),
+    reason="installed m8flow-core validates only inline message catches",
+)
+CORRELATED_CATCH = """<intermediateCatchEvent id="payment_catch">
+      <messageEventDefinition messageRef="tns:payment_message"/>
+    </intermediateCatchEvent>"""
+
+
+NEW_CATCHES = pytest.mark.parametrize(
+    "catch",
+    [
+        '<userTask id="work"/><boundaryEvent id="payment_catch" attachedToRef="work" '
+        'cancelActivity="{interrupting}"><messageEventDefinition messageRef="tns:payment_message"/>'
+        "</boundaryEvent>",
+        '<subProcess id="handler" triggeredByEvent="true"><startEvent id="payment_catch" '
+        'isInterrupting="{interrupting}"><messageEventDefinition messageRef="tns:payment_message"/>'
+        "</startEvent></subProcess>",
+    ],
+    ids=["boundary", "event-subprocess"],
+)
+
+
+@requires_core_delivery
+@pytest.mark.parametrize("interrupting", ["true", "false"])
+@NEW_CATCHES
+def test_external_correlation_accepts_boundary_and_event_subprocess_catches(catch, interrupting):
+    xml = (Path(__file__).resolve().parents[2] / "fixtures/message_waiting.bpmn").read_text(encoding="utf-8")
+    _reject_unsupported_constructs(xml.replace(CORRELATED_CATCH, catch.format(interrupting=interrupting)))
+
+
+@pytest.mark.parametrize("validator_accepts", [True, False], ids=["permissive-validator", "core-validator"])
+@NEW_CATCHES
+def test_external_correlation_rejects_boundary_and_event_subprocess_catches_on_older_core(
+    catch, validator_accepts, monkeypatch
+):
+    """Core 1.1.0b3 parses these catches but never delivers to them, so they would wait forever."""
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: False)
+    if validator_accepts:
+        monkeypatch.setattr(catalog.api, "validate_message_bpmn", lambda xml: None)
+    xml = (Path(__file__).resolve().parents[2] / "fixtures/message_waiting.bpmn").read_text(encoding="utf-8")
     with pytest.raises(ApiError) as error:
+        _reject_unsupported_constructs(xml.replace(CORRELATED_CATCH, catch.format(interrupting="true")))
+    assert error.value.error_code == "unsupported_bpmn"
+    # The intermediate catch stays supported on that core.
+    _reject_unsupported_constructs(xml)
+
+
+@requires_core_delivery
+def test_external_correlation_rejects_event_subprocess_catch_without_correlation():
+    xml = (Path(__file__).resolve().parents[2] / "fixtures/message_waiting.bpmn").read_text(encoding="utf-8")
+    xml = xml.replace(
+        CORRELATED_CATCH,
+        '<subProcess id="handler" triggeredByEvent="true"><startEvent id="payment_catch">'
+        '<messageEventDefinition messageRef="tns:payment_message"/></startEvent></subProcess>',
+    )
+    xml = xml[: xml.index("    <correlationSubscription")] + "  </process>\n</definitions>"
+    with pytest.raises(ApiError, match="correlation key") as error:
         _reject_unsupported_constructs(xml)
     assert error.value.error_code == "unsupported_bpmn"

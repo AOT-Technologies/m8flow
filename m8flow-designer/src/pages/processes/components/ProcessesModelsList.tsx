@@ -31,6 +31,8 @@ import { literalTransValues } from '@/i18n';
 import { ActionMenu } from '@/components/library/action-menu/ActionMenu';
 import { ConfirmDialog } from '@/components/library/confirm-dialog/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '@/components/library/data-table/DataTable';
+import { ListScrollArea } from '@/components/library/list-scroll-area/ListScrollArea';
+import { Pagination } from '@/components/library/pagination/Pagination';
 import { EmptyState } from '@/components/library/empty-state/EmptyState';
 import { ProcessModelVersionStatus } from '@/pages/process-model-detail/components/ProcessModelVersionStatus';
 import {
@@ -41,7 +43,7 @@ import { SortDropdown } from '@/components/library/sort-dropdown/SortDropdown';
 import type { ProcessInstanceOwnerOption } from '@/lib/processInstancesApi';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
+import { DEFAULT_PAGE_SIZE, LIST_QUERY_KEYS, PAGE_SIZE_OPTIONS, readPageSize, useListParams } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 
@@ -149,7 +151,7 @@ export function ProcessesModelsList({
 }: ProcessesModelsListProps) {
   const { t } = useTranslation();
   // Search / status / sort (and the page's owner filter) live in the URL; group is navigation, kept on Clear.
-  const { params, update, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/processes'], keep: ['group', 'groupTenantId'] });
+  const { params, update, setPage, clear, isFiltered } = useListParams({ keys: LIST_QUERY_KEYS['/processes'], keep: ['group', 'groupTenantId'] });
   const search = params.get('search') ?? '';
   const sortDir: SortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
   const statusParam = params.get('status');
@@ -158,7 +160,6 @@ export function ProcessesModelsList({
       ? statusParam
       : 'all';
   const setSearch = (value: string) => update({ search: value });
-  useRestoreScroll(!loading);
   const [statusError, setStatusError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -236,6 +237,11 @@ export function ProcessesModelsList({
     });
     return sorted;
   }, [models, search, sortDir, statusFilter]);
+
+  // The endpoint returns the whole catalog, so paging is client-side over the filtered rows.
+  const perPage = readPageSize(params);
+  const page = Math.min(Math.max(1, Number(params.get('page')) || 1), Math.max(1, Math.ceil(filtered.length / perPage)));
+  const pageRows = filtered.slice((page - 1) * perPage, page * perPage);
 
   // Counts come off the already-fetched list rather than a second endpoint.
   const statusCounts = useMemo(() => {
@@ -469,7 +475,7 @@ export function ProcessesModelsList({
         </div>
       </div>
 
-      <div className="pb-14">
+      <div className="flex flex-1 flex-col">
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5">
           <SearchBar
             ref={searchRef}
@@ -581,54 +587,63 @@ export function ProcessesModelsList({
           </p>
         ) : null}
 
-        <Card variant="bordered" className="min-w-0">
-          {loading ? (
-            <div className="px-[22px] py-8 text-sm text-muted-foreground">{t('processes.list.loadingModels')}</div>
-          ) : isEmpty ? (
-            <EmptyState
-              title={groupFilterOn ? t('processes.list.empty.groupTitle') : t('processes.list.empty.title')}
-              description={
-                groupFilterOn
-                  ? t('processes.list.empty.groupDescription', { total: totalForEmpty })
-                  : search.trim()
-                    ? t('processes.list.empty.searchDescription')
-                    : t('processes.list.empty.description')
-              }
-              actions={
-                <>
-                  {onCreateModel ? (
-                    <Button type="button" variant="pill" size="pill" onClick={onCreateModel} className="text-xs">
-                      {t('processes.newProcessModel')}
-                    </Button>
-                  ) : null}
-                  {groupFilterOn ? (
-                    <Button
-                      type="button"
-                      variant="pill-outline"
-                      size="pill"
-                      onClick={onClearGroupFilter}
-                      className="text-xs"
-                    >
-                      {t('processes.list.empty.clearFilter')}
-                    </Button>
-                  ) : null}
-                </>
-              }
-            />
-          ) : (
-            <DataTable
-              columns={columns}
-              rows={filtered}
-              getRowKey={(model) => JSON.stringify([model.tenant_id, model.id])}
-              onRowClick={(model) => onOpenModel?.(model)}
-              minWidth={`${(showRunMetrics ? 1000 : 760) + (showTenant ? 156 : 0)}px`}
-            />
-          )}
+        <Card variant="bordered" className="min-h-80 min-w-0 flex-1">
+          <ListScrollArea ready={!loading}>
+            {loading ? (
+              <div className="px-[22px] py-8 text-sm text-muted-foreground">{t('processes.list.loadingModels')}</div>
+            ) : isEmpty ? (
+              <EmptyState
+                title={groupFilterOn ? t('processes.list.empty.groupTitle') : t('processes.list.empty.title')}
+                description={
+                  groupFilterOn
+                    ? t('processes.list.empty.groupDescription', { total: totalForEmpty })
+                    : search.trim()
+                      ? t('processes.list.empty.searchDescription')
+                      : t('processes.list.empty.description')
+                }
+                actions={
+                  <>
+                    {onCreateModel ? (
+                      <Button type="button" variant="pill" size="pill" onClick={onCreateModel} className="text-xs">
+                        {t('processes.newProcessModel')}
+                      </Button>
+                    ) : null}
+                    {groupFilterOn ? (
+                      <Button
+                        type="button"
+                        variant="pill-outline"
+                        size="pill"
+                        onClick={onClearGroupFilter}
+                        className="text-xs"
+                      >
+                        {t('processes.list.empty.clearFilter')}
+                      </Button>
+                    ) : null}
+                  </>
+                }
+              />
+            ) : (
+              <DataTable
+                columns={columns}
+                rows={pageRows}
+                getRowKey={(model) => JSON.stringify([model.tenant_id, model.id])}
+                onRowClick={(model) => onOpenModel?.(model)}
+                minWidth={`${(showRunMetrics ? 1000 : 760) + (showTenant ? 156 : 0)}px`}
+                className="overflow-visible"
+              />
+            )}
+          </ListScrollArea>
 
           {!loading && !isEmpty ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-[22px] py-3.5 text-[13px] text-muted-foreground">
-              <span>{resultCount}</span>
-              <span className="font-mono">1–{filtered.length}</span>
+            <div className="border-t border-border px-[22px] py-3.5">
+              <Pagination
+                page={page}
+                onPageChange={setPage}
+                totalItems={filtered.length}
+                pageSize={perPage}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={(value) => update({ perPage: value === DEFAULT_PAGE_SIZE ? null : String(value) })}
+              />
             </div>
           ) : null}
         </Card>

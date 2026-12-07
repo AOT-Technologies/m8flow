@@ -324,6 +324,34 @@ def test_list_pagination(client, db_session):
     assert len(page2["results"]) == 1
 
 
+def test_list_pagination_reaches_tasks_past_the_first_fifty(client, db_session):
+    user, token = _login_user(
+        client, db_session, username="reviewer", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    instance = _seed_instance(db_session, tenant_id="t1", initiator_id=user.id)
+    for i in range(60):
+        _seed_pending_task(
+            db_session,
+            tenant_id="t1",
+            process_instance_id=instance.id,
+            assignee_user_id=user.id,
+            task_title=f"Task {i}",
+            created_at=1_700_000_000 + i,
+        )
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    page3 = client.get(
+        "/v1.0/m8flow/task-review?per_page=25&page=3&sort=oldest", headers=headers
+    ).get_json()
+    assert page3["pagination"] == {"page": 3, "per_page": 25, "total": 60}
+    assert [row["task_title"] for row in page3["results"]] == [f"Task {i}" for i in range(50, 60)]
+
+    page1 = client.get("/v1.0/m8flow/task-review?per_page=100", headers=headers).get_json()
+    assert page1["pagination"]["total"] == 60
+    assert len(page1["results"]) == 60
+
+
 def test_list_sorts_newest_first_by_default_and_oldest_on_request(client, db_session):
     user, token = _login_user(
         client, db_session, username="reviewer", groups=["t1:reviewer"], tenant_id="t1"

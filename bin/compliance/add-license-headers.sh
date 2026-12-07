@@ -59,7 +59,7 @@ done
 
 # A leading UTF-8 BOM hides a shebang from reuse, which would then put the
 # header above it and leave the BOM mid-file (a Python SyntaxError).
-sed -i '1s/^\xEF\xBB\xBF//' "${files[@]}"
+printf '%s\0' "${files[@]}" | xargs -0 -n 200 sed -i '1s/^\xEF\xBB\xBF//'
 
 # Reads NUL-separated paths from stdin. Batches keep each command line short
 # enough for Windows.

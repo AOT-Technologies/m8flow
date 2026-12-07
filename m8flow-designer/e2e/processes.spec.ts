@@ -1199,7 +1199,8 @@ test.describe('Processes for a tenant with data', () => {
     for (const header of ['Process model', 'Status', 'Runs 30d', 'Last run', 'Actions']) {
       await expect(page.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
     }
-    await expect(page.getByText(`1–${models.length}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`1–${models.length} of ${models.length}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Rows per page', exact: true })).toHaveText('25');
 
     const live = modelRow(page, M.live.name);
     await expect(live.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
@@ -1379,7 +1380,7 @@ test.describe('Processes for a tenant with data', () => {
     });
   });
 
-  test('PRC-45: A group with more than 25 models lists all of them', async ({ page }) => {
+  test('PRC-45: A group with more than 25 models pages through all of them', async ({ page }) => {
     test.setTimeout(180_000);
     const big = { id: `e2e-many-${stamp}`, name: `E2E Many ${stamp}` };
     const total = 27;
@@ -1390,16 +1391,27 @@ test.describe('Processes for a tenant with data', () => {
       created.models.push(await createMockModel(page, { group_id: big.id, id, display_name: `E2E Many ${i} ${stamp}` }));
     }
 
+    // 25 rows a page by default; the rest are on page 2, or all on one page at 50 rows per page.
     await page.goto(`/processes?group=${encodeURIComponent(big.id)}`);
-    await expect(modelRows(page)).toHaveCount(total);
+    await expect(modelRows(page)).toHaveCount(25);
     await expect(page.getByText(countLabel(total, 'model'), { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(`1–${total}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`1–25 of ${total}`, { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Next page', exact: true }).click();
+    await expect(modelRows(page)).toHaveCount(total - 25);
+    await expect(page.getByText(`26–${total} of ${total}`, { exact: true })).toBeVisible();
+
+    await page.getByRole('combobox', { name: 'Rows per page', exact: true }).click();
+    await page.getByRole('option', { name: '50', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]perPage=50(&|$)/);
+    await expect(modelRows(page)).toHaveCount(total);
+    await expect(page.getByText(`1–${total} of ${total}`, { exact: true })).toBeVisible();
 
     logResult('PRC-45', {
       scenario: 'Group with more models than one page',
-      actions: [`Create ${total} models`, 'Open the group'],
-      expected: 'Every model can be reached',
-      actual: `${total} rows listed; footer shows "1–${total}" (all rows on one page)`,
+      actions: [`Create ${total} models`, 'Open the group', 'Next page', 'Rows per page -> 50'],
+      expected: 'Page 1 shows 25 rows, page 2 the rest; 50 rows per page shows every model',
+      actual: `page 1: 25 rows "1–25 of ${total}"; page 2: ${total - 25} rows; 50 per page: ${total} rows "1–${total} of ${total}"`,
     });
   });
 

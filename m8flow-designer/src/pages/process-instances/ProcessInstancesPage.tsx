@@ -14,11 +14,10 @@ import {
   type ProcessInstanceSort,
 } from '@/lib/processInstancesApi';
 import i18n from '@/i18n';
-import { LIST_QUERY_KEYS, useListParams, useRestoreScroll } from '@/lib/listState';
+import { DEFAULT_PAGE_SIZE, LIST_QUERY_KEYS, readPageSize, useListParams } from '@/lib/listState';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
-import { PROCESS_INSTANCE_PAGE_SIZES, ProcessInstancesList } from './components/ProcessInstancesList';
+import { ProcessInstancesList } from './components/ProcessInstancesList';
 
-const PER_PAGE_DEFAULT = 25;
 /** The search box writes the URL per keystroke; debouncing the fetch avoids a request per key. */
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -52,8 +51,7 @@ export default function ProcessInstancesPage() {
   const sortParam = params.get('sort');
   const sort: ProcessInstanceSort =
     sortParam === 'oldest' || sortParam === 'recent_start' || sortParam === 'status' ? sortParam : 'newest';
-  const perPageParam = Number(params.get('perPage'));
-  const perPage = PROCESS_INSTANCE_PAGE_SIZES.includes(perPageParam) ? perPageParam : PER_PAGE_DEFAULT;
+  const perPage = readPageSize(params);
   const page = Math.max(1, Number(params.get('page')) || 1);
   // "Completed today" only narrows completed instances; any other status would always be empty.
   const onStatusChange = (value: string) =>
@@ -127,10 +125,8 @@ export default function ProcessInstancesPage() {
     };
   }, [scopedTenantId]);
 
-  useRestoreScroll(!loading);
-
   return (
-    <main className="min-w-0 flex-1 px-11 py-10">
+    <main className="flex h-screen min-w-0 flex-1 flex-col overflow-y-auto px-11 py-10">
       <ProcessInstancesList
         instances={instances}
         loading={loading}
@@ -151,7 +147,7 @@ export default function ProcessInstancesPage() {
         onSortChange={(value) => update({ sort: value === 'newest' ? null : value })}
         page={page}
         perPage={perPage}
-        onPerPageChange={(value) => update({ perPage: value === PER_PAGE_DEFAULT ? null : String(value) })}
+        onPerPageChange={(value) => update({ perPage: value === DEFAULT_PAGE_SIZE ? null : String(value) })}
         totalCount={pagination?.total ?? instances.length}
         onPageChange={setPage}
         onClear={isFiltered ? clear : undefined}

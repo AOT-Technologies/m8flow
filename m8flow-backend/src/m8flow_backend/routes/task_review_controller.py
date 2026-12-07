@@ -125,6 +125,7 @@ def list_task_review():
     scope_tenant_id = (override or None) if super_admin else own_tenant_id
 
     sort = "oldest" if request.args.get("sort") == "oldest" else "newest"
+    start = (page - 1) * per_page
     if super_admin:
         rows = workflow.list_pending_tasks_for_super_admin(session)
         if scope_tenant_id:
@@ -133,19 +134,21 @@ def list_task_review():
             key=lambda row: (row.created_at or datetime.min.replace(tzinfo=timezone.utc), row.id),
             reverse=sort == "newest",
         )
+        total = len(rows)
+        page_rows = rows[start : start + per_page]
     else:
-        # limit is capped at 50 in the helper; Python-slice for page/per_page.
-        rows = workflow.list_pending_tasks_for_user(
+        # Paged in SQL; the count shares the list's assignment and suspended filters.
+        page_rows = workflow.list_pending_tasks_for_user(
             session,
             tenant_id=scope_tenant_id,
             user_id=user.id,
-            limit=50,
+            limit=per_page,
+            offset=start,
             sort=sort,
         )
-
-    total = len(rows)
-    start = (page - 1) * per_page
-    page_rows = rows[start : start + per_page]
+        total = workflow.count_pending_tasks(
+            session, tenant_id=scope_tenant_id, user_id=user.id
+        )
 
     # ``work_item`` is the canonical claim-state row in m8flow-core
     # 0.2.0.  Keep the fallback for databases while the additive migration is
