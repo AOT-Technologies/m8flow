@@ -34,13 +34,10 @@ async function importBpmn(xml: string) {
   return { moddle, rootElement, parent, callActivity };
 }
 
-function applyPropertiesPanelMultiCommand() {
+function applyModdleUpdateCommand() {
   return vi.fn((command: string, context: any) => {
-    expect(command).toBe('properties-panel.multi-command-executor');
-    for (const nestedCommand of context.commands) {
-      expect(nestedCommand.cmd).toBe('element.updateModdleProperties');
-      Object.assign(nestedCommand.context.moddleElement, nestedCommand.context.properties);
-    }
+    expect(command).toBe('element.updateModdleProperties');
+    Object.assign(context.moddleElement, context.properties);
   });
 }
 
@@ -52,7 +49,7 @@ const childIo: CallActivityProcessIo = {
 describe('call activity data mappings', () => {
   it('authors input and output mappings and preserves them through BPMN XML round-trip', async () => {
     const { moddle, rootElement, callActivity } = await importBpmn(BPMN);
-    const commandStack = { execute: applyPropertiesPanelMultiCommand() };
+    const commandStack = { execute: applyModdleUpdateCommand() };
 
     writeMappings(
       { businessObject: callActivity },
@@ -69,9 +66,7 @@ describe('call activity data mappings', () => {
       commandStack,
     );
 
-    expect(commandStack.execute).toHaveBeenCalledTimes(2);
-    expect(commandStack.execute.mock.calls[0][1].commands).toHaveLength(3);
-    expect(commandStack.execute.mock.calls[1][1].commands).toHaveLength(3);
+    expect(commandStack.execute).toHaveBeenCalledTimes(6);
 
     const { xml } = await moddle.toXML(rootElement, { format: true });
     expect(xml).toContain('<bpmn:dataInputAssociation');
@@ -100,7 +95,7 @@ describe('call activity data mappings', () => {
       direction,
       mapping,
       moddle,
-      { execute: applyPropertiesPanelMultiCommand() },
+      { execute: applyModdleUpdateCommand() },
     );
 
     const { xml } = await moddle.toXML(rootElement, { format: true });
@@ -119,7 +114,7 @@ describe('call activity data mappings', () => {
     'removes the last %s mapping while preserving the opposite direction',
     async (direction) => {
       const { moddle, rootElement, callActivity } = await importBpmn(BPMN);
-      const commandStack = { execute: applyPropertiesPanelMultiCommand() };
+      const commandStack = { execute: applyModdleUpdateCommand() };
       writeMappings(
         { businessObject: callActivity },
         'input',
@@ -167,6 +162,21 @@ describe('call activity data mappings', () => {
       'Child output "removedChildOutput" is not declared by the called process.',
       'Parent output "missingParentValue" does not exist in this BPMN file.',
     ]);
+  });
+
+  it('accepts parent properties mapped to a declared called-process input', async () => {
+    const propertyBpmn = BPMN.replace(
+      '<bpmn:dataObject id="customerName" />',
+      '<bpmn:property id="customerName" />',
+    );
+    const { rootElement } = await importBpmn(propertyBpmn);
+
+    expect(validateMappingReferences(
+      { source: 'customerName', target: 'patientName' },
+      'input',
+      rootElement,
+      childIo,
+    )).toEqual([]);
   });
 
   it('rejects empty references before writing', () => {

@@ -164,30 +164,22 @@ export function writeMappings(
   const setProperties = { [refsProperty]: refs };
   const ioProperties = { [dataProperty]: dataObjects, [setProperty]: updatedSets };
 
-  // Keep the whole save as one undoable/redoable action. The properties
-  // panel's multi-command handler executes the nested moddle updates through
-  // the command stack and emits one coherent history change.
-  commandStack.execute('properties-panel.multi-command-executor', {
-    commands: [
-      {
-        cmd: 'element.updateModdleProperties',
-        context: { element, moddleElement: ioSet, properties: setProperties },
-      },
-      {
-        cmd: 'element.updateModdleProperties',
-        context: { element, moddleElement: ioSpecification, properties: ioProperties },
-      },
-      {
-        cmd: 'element.updateModdleProperties',
-        context: {
-          element,
-          moddleElement: businessObject,
-          properties: {
-            ioSpecification,
-            [associationsProperty]: associationObjects,
-          },
-        },
-      },
-    ],
-  });
+  // Use the modeler's registered moddle-update command for every mutation.
+  // The properties-panel package does not register a multi-command executor;
+  // using that name makes the save action throw before changes reach the BPMN.
+  // Keeping each update on the command stack still supports undo/redo.
+  for (const [moddleElement, properties] of [
+    [ioSet, setProperties],
+    [ioSpecification, ioProperties],
+    [businessObject, {
+      ioSpecification,
+      [associationsProperty]: associationObjects,
+    }],
+  ] as [any, Record<string, any>][]) {
+    commandStack.execute('element.updateModdleProperties', {
+      element,
+      moddleElement,
+      properties,
+    });
+  }
 }

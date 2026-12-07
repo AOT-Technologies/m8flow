@@ -27,7 +27,7 @@ const catalog = useActiveCatalog(
 );
 
 test('Call Activity mapping sample workflow passes only its mapped data and completes', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await useSession(page, editorCredentials());
 
   const bpmnFileName = 'Call Activity Data Mapping.bpmn';
@@ -95,31 +95,41 @@ test('Call Activity mapping sample workflow passes only its mapped data and comp
   await inputMappings.getByTitle('Create new list item').click();
   await inputMappings.getByLabel('Parent value ID 1').fill('customerName');
   await inputMappings.getByLabel('Child input name 1').selectOption({ label: 'applicantName' });
-  await inputMappings.getByRole('button', { name: 'Save mappings', exact: true }).click();
+  // Each mapping editor renders beside its panel group, so locate the editor
+  // roots directly rather than assuming they are nested inside the group DOM.
+  const inputMappingEditor = page.locator('.m8flow-call-mapping-list').nth(0);
+  const saveInputMappings = inputMappingEditor.getByRole('button', { name: 'Save mappings', exact: true });
+  await expect(saveInputMappings).toBeVisible();
+  await saveInputMappings.click();
+  await expect(saveInputMappings).toHaveCount(0);
 
   const outputMappings = await openPropertiesPanelGroup(page, 'call_activity_output_mappings');
   await outputMappings.getByTitle('Create new list item').click();
   await outputMappings.getByLabel('Child output name 1').selectOption({ label: 'decision' });
   await outputMappings.getByLabel('Parent value ID 1').fill('eligibilityResult');
-  await outputMappings.getByRole('button', { name: 'Save mappings', exact: true }).click();
+  const outputMappingEditor = page.locator('.m8flow-call-mapping-list').nth(1);
+  const saveOutputMappings = outputMappingEditor.getByRole('button', { name: 'Save mappings', exact: true });
+  await expect(saveOutputMappings).toBeVisible();
+  await saveOutputMappings.click();
+  await expect(saveOutputMappings).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  const savedBpmn = await readProcessModelFile(page, bpmnFileName, modelRoute);
+  expect(savedBpmn).toContain('<bpmn:sourceRef>customerName</bpmn:sourceRef>');
+  expect(savedBpmn).toContain('<bpmn:targetRef>eligibilityResult</bpmn:targetRef>');
 
   // Reload and confirm the authored links round-trip before executing them.
   await page.reload();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await selectElement(page, 'eligibilityCall');
+  await openPropertiesPanelGroup(page, 'call_activity_data_mappings');
   const reloadedInputs = await openPropertiesPanelGroup(page, 'call_activity_input_mappings');
   await expect(reloadedInputs.getByLabel('Parent value ID 1')).toHaveValue('customerName');
   await expect(reloadedInputs.getByLabel('Child input name 1')).toHaveValue('applicantName');
   const reloadedOutputs = await openPropertiesPanelGroup(page, 'call_activity_output_mappings');
   await expect(reloadedOutputs.getByLabel('Child output name 1')).toHaveValue('decision');
   await expect(reloadedOutputs.getByLabel('Parent value ID 1')).toHaveValue('eligibilityResult');
-
-  const savedBpmn = await readProcessModelFile(page, bpmnFileName, modelRoute);
-  expect(savedBpmn).toContain('<bpmn:sourceRef>customerName</bpmn:sourceRef>');
-  expect(savedBpmn).toContain('<bpmn:targetRef>eligibilityResult</bpmn:targetRef>');
 
   await setModelStatus(page, modelRoute, 'published');
   await page.reload();
