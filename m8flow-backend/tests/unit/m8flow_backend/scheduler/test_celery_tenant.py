@@ -174,6 +174,20 @@ def test_worker_process_installs_postgres_rls_hook():
     subprocess.run([sys.executable, "-c", probe], check=True, env=env)
 
 
+def test_worker_process_installs_the_connector_registry():
+    """Without ``create_app()``, core's default registry has no connectors, so
+    the worker's service tasks and fact source polls could not reach the proxy."""
+    probe = (
+        "import m8flow_backend.scheduler\n"
+        "from m8flow_core.services import service_tasks\n"
+        "from m8flow_backend.secrets import build_host_service_task_registry\n"
+        "assert service_tasks._DEFAULT_SERVICE_TASK_REGISTRY_FACTORY is build_host_service_task_registry\n"
+    )
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[4] / "src")
+    subprocess.run([sys.executable, "-c", probe], check=True, env=env)
+
+
 def test_worker_state_db_reaches_the_celery_config(monkeypatch):
     """Set as config, not --statedb, so the worker reports it through inspect conf."""
     from m8flow_backend.scheduler import create_celery_app
