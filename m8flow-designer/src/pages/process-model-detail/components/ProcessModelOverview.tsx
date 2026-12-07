@@ -294,6 +294,9 @@ export type ProcessModelOverviewProps = {
    * detail fetch itself (super-admin's selected tenant, or null for
    * regular users whose tenant is cookie-scoped server-side). */
   tenantId?: string | null;
+  /** Super-admin with no tenant selected: group links then carry the model's
+   * tenant (`groupTenantId`), since group ids can repeat across tenants. */
+  allTenants?: boolean;
   canManage?: boolean;
   /** permissions-check GET /process-model-files/{id}: shows the Files card and
    * the model identifier. Submitters lack it. */
@@ -335,6 +338,7 @@ export type ProcessModelOverviewProps = {
 export function ProcessModelOverview({
   detail,
   tenantId,
+  allTenants = false,
   canManage = false,
   canReadFiles = false,
   onUpdateIdentity,
@@ -386,7 +390,9 @@ export function ProcessModelOverview({
     }
   }
 
-  const groupHref = `/processes?group=${encodeURIComponent(detail.group_id)}`;
+  const groupHref = `/processes?group=${encodeURIComponent(detail.group_id)}${
+    allTenants && detail.tenant_id ? `&groupTenantId=${encodeURIComponent(detail.tenant_id)}` : ''
+  }`;
   // Run metrics are tenant-wide; the backend sends null to callers who may see
   // only their own instances, so the strip and count follow the data.
   const hasRunStats = detail.runs_30d != null;

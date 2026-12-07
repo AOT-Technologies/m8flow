@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,26 @@ describe('ProcessModelDetailPage', () => {
     // The backend resolves the owning tenant when none is supplied.
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(screen.queryByText('Choose a tenant')).not.toBeInTheDocument();
+  });
+
+  it('keeps the model tenant on group links for an All-Tenants super-admin', async () => {
+    // Group ids repeat across tenants, so the group crumb (and the other
+    // group links) must return to this model's group, not every tenant's.
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...DETAIL, tenant_id: 't2' }) }));
+
+    renderDetail(
+      { scopedTenantId: null, selectedTenantId: null, isSuperAdmin: true },
+      '/processes/finance:invoice-approval?tenantId=t2',
+    );
+
+    const breadcrumbs = within(await screen.findByRole('navigation', { name: 'Breadcrumb' }));
+    expect(breadcrumbs.getByRole('link', { name: 'Finance' })).toHaveAttribute(
+      'href',
+      '/processes?group=finance&groupTenantId=t2',
+    );
+    for (const link of screen.getAllByRole('link', { name: /Finance/ })) {
+      expect(link).toHaveAttribute('href', '/processes?group=finance&groupTenantId=t2');
+    }
   });
 
   it('lets a non-admin editor open a model using the tenant cookie', async () => {
@@ -152,6 +172,9 @@ describe('ProcessModelDetailPage', () => {
     const url = String(vi.mocked(fetch).mock.calls[0][0]);
     expect(url).toContain('/v1.0/m8flow/process-models/finance:invoice-approval');
     expect(url).toContain('tenantId=t1');
+    // A selected tenant already scopes the Processes list: no groupTenantId.
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(breadcrumbs.getByRole('link', { name: 'Finance' })).toHaveAttribute('href', '/processes?group=finance');
   });
 
   it('shows not found when the API returns 404', async () => {
