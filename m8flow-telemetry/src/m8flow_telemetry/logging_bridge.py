@@ -23,7 +23,7 @@ class TenantAttributeLogProcessor(LogRecordProcessor):
             else:
                 attrs[M8FLOW_TENANT_ID_ATTR] = tenant_id
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: int = 30000) -> None:
         return None
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
