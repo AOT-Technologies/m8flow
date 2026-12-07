@@ -1,3 +1,4 @@
+from m8flow_backend.models.data_store import DataStoreModel
 from m8flow_core.models.tenant import M8flowTenantModel, TenantStatus
 from m8flow_backend.models.celery_task import CeleryTaskModel
 from m8flow_backend.models.external_form_request import ExternalFormRequestModel
@@ -26,6 +27,7 @@ from m8flow_backend.models.native import (
 )
 
 __all__ = [
+    "DataStoreModel",
     "ApiLogModel",
     "CeleryTaskModel",
     "ConfigurationModel",

@@ -1,8 +1,8 @@
 /**
  * Properties-panel guard for dropped BPMN constructs.
  *
- * Spiff still contributes Messages, Correlation, and Data Store groups.
- * Catalog save 400s those (or the engine rejects data stores). Call
+ * Spiff still contributes unsupported Messages and Correlation groups.
+ * Catalog save rejects those. Call
  * activity and multi-instance are supported, so their groups
  * stay. This provider runs *after* those groups are pushed and
  * strips them. If the selected element *is* a leftover dropped shape,
@@ -23,17 +23,16 @@ import { removeGroupsById, replaceOrAppendGroup } from './propertiesPanelGroups'
 const HIGH_PRIORITY = 2000;
 export const DROPPED_CONSTRUCT_NOTICE_GROUP_ID = 'dropped_construct_notice';
 
-export const DROPPED_PANEL_GROUP_IDS = ['correlation_properties', 'custom-datastore-properties'] as const;
+export const DROPPED_PANEL_GROUP_IDS = ['correlation_properties'] as const;
 
 /** `messages` is also the Send/Receive Task group — only strip it on
  * process/collaboration (catalog of messages + correlation) and on
  * message *events* (messageEventDefinition). */
 const PROCESS_LEVEL_MESSAGE_GROUP_IDS = ['messages'] as const;
 
-export type DroppedConstructKind = 'dataStore' | 'eventSubprocess' | 'message' | 'compensate';
+export type DroppedConstructKind = 'eventSubprocess' | 'message' | 'compensate';
 
 const NOTICE: Record<DroppedConstructKind, string> = {
-  dataStore: 'Data stores are not supported in this host.',
   eventSubprocess:
     'Only error, escalation and non-interrupting timer event subprocesses are supported. The catalog rejects other event subprocesses on save.',
   message: 'Message events and correlation are not supported. The catalog rejects this construct on save.',
@@ -75,9 +74,6 @@ export function classifyDroppedConstruct(element: any): DroppedConstructKind | n
     return null;
   }
   const type = elementType(element);
-  if (type === 'bpmn:DataStoreReference') {
-    return 'dataStore';
-  }
   if (
     type === 'bpmn:SubProcess' &&
     element.businessObject?.triggeredByEvent &&

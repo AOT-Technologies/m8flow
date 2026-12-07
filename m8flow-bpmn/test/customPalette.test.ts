@@ -46,7 +46,7 @@ describe('customPaletteModule', () => {
     expect(customPaletteModule.paletteProvider[0]).toBe('type');
   });
 
-  it('offers the old bpmn-js set minus data store', () => {
+  it('offers persistent data stores with the supported shapes', () => {
     const { provider } = mountPalette();
     const actions = Object.keys(provider.getPaletteEntries()).filter((id) => id !== 'tool-separator');
     expect(actions).toEqual([...KEEP_SCOPE_PALETTE_ACTIONS]);

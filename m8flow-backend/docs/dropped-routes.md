@@ -11,5 +11,7 @@
 # Disposition (08 unclassified-file table): covered and already-m8flow-owned
 # files stay on Identity / Auth / Authorization / Catalog / Human Task /
 # Workflow operations / Secrets. Gap files for messaging, call-activity, and
-# data stores remain dropped. Host rebuild rows map to those eight modules.
+# legacy data-store administration routes remain dropped. Persistent BPMN
+# Data Stores now run through Workflow's registered provider, without restoring
+# those endpoints. See ../../docs/persistent-data-stores.md.
 # No new dispositions.

@@ -22,6 +22,7 @@ describe('omitDroppedReplaceEntries', () => {
       'replace-with-task': { label: 'Task' },
     };
     expect(omitDroppedReplaceEntries(entries)).toEqual({
+      'replace-with-data-store-reference': { label: 'Data store' },
       'replace-with-call-activity': { label: 'Call activity' },
       'replace-with-task': { label: 'Task' },
     });
