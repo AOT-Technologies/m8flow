@@ -70,4 +70,24 @@ describe('locale files', () => {
       expect(problems(language)).toEqual([]);
     },
   );
+
+  // These strings once shipped as untranslated English copies, which the key checks above can't see.
+  // Short labels ("Standard", "Nom") may legitimately match English, so only sentences are compared.
+  const configurationVariableStrings = (language: string) =>
+    new Map([
+      ...leaves(files[`./${language}/configuration.json`].namedValues as Tree, 'configuration.namedValues.'),
+      ...leaves(files[`./${language}/shell.json`], 'shell.').filter(([key]) =>
+        ['shell.nav.configurationVariables', 'shell.routeLoading.namedValues'].includes(key),
+      ),
+    ]);
+
+  it.each(LOCALE_OPTIONS.map((option) => option.value).filter((language) => language !== 'en-US'))(
+    '%s translates the configuration variables page and menu',
+    (language) => {
+      const english = configurationVariableStrings('en-US');
+      const translated = configurationVariableStrings(language);
+      const sentences = [...english].filter(([, text]) => text.includes(' ') && text.length > 20);
+      expect(sentences.filter(([key, text]) => translated.get(key) === text).map(([key]) => key)).toEqual([]);
+    },
+  );
 });
