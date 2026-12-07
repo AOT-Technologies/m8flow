@@ -130,6 +130,9 @@ def _cors_origins() -> list[str]:
 def create_app() -> FlaskApp:
     install_process_level_error_guards()
     harden_logging()
+    legacy_env = sorted(k for k in os.environ if k.startswith("SPIFFWORKFLOW_BACKEND_"))
+    if legacy_env:
+        LOGGER.warning("Ignoring legacy env vars %s; rename them to M8FLOW_BACKEND_*", legacy_env)
     install_default_policy()
     install_connector_proxy_client_auth()
     install_registry_at_boot()

@@ -94,9 +94,11 @@ def _resolve_tenant_initiator(username: str, tenant_id: str) -> Any | None:
     if len(exact_matches) == 1:
         return exact_matches[0]
 
-    backend_issuer = (current_app.config.get("M8FLOW_BACKEND_URL") or "").strip()
+    backend_issuer = (os.environ.get("M8FLOW_BACKEND_URL") or "").strip().rstrip("/")
     real_users = [
-        user for user in exact_matches if (getattr(user, "service", "") or "").strip() != backend_issuer
+        user
+        for user in exact_matches
+        if not backend_issuer or (getattr(user, "service", "") or "").strip().rstrip("/") != backend_issuer
     ]
     if len(real_users) == 1:
         return real_users[0]

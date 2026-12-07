@@ -19,7 +19,6 @@ from m8flow_backend.integrations.auth.base.roles import VALID_TENANT_ROLE_NAMES
 from m8flow_backend.integrations.auth.core import AuthService
 from m8flow_backend.auth.identity_helpers import (
     member_mapping_from_user,
-    qualified_config_group_identifier,
     qualify_group_identifier,
     upsert_local_shared_realm_member,
 )
@@ -706,12 +705,6 @@ def _clear_local_tenant_assignments(user: Any, tenant_id: str) -> None:
             qualify_group_identifier(role_name, tenant_id=tenant_id)
             for role_name in VALID_TENANT_ROLE_NAMES
         }
-        default_group_identifier = qualified_config_group_identifier(
-            "M8FLOW_BACKEND_DEFAULT_USER_GROUP",
-            tenant_id=tenant_id,
-        )
-        if default_group_identifier:
-            group_identifiers.add(default_group_identifier)
 
         for group_identifier in sorted(group_identifiers):
             group = identity.ensure_group(group_identifier)

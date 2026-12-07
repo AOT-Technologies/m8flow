@@ -62,7 +62,7 @@ def register_process_model_file_fallback_routes(app) -> None:
         put_process_model_file,
     )
 
-    base_path = app.config.get("M8FLOW_BACKEND_API_PATH_PREFIX", DEFAULT_API_VERSION_PREFIX)
+    base_path = DEFAULT_API_VERSION_PREFIX
     rule = f"{base_path}/m8flow/process-models/<modified_process_model_identifier>/files/<path:file_name>"
 
     def get_view(modified_process_model_identifier: str, file_name: str):
@@ -91,7 +91,7 @@ def register_process_model_file_fallback_routes(app) -> None:
 def register_template_file_fallback_routes(app) -> None:
     from m8flow_backend.routes.templates_controller import template_put_file, template_delete_file
 
-    base_path = app.config.get("M8FLOW_BACKEND_API_PATH_PREFIX", DEFAULT_API_VERSION_PREFIX)
+    base_path = DEFAULT_API_VERSION_PREFIX
     rule = f"{base_path}/m8flow/templates/<int:id>/files/<path:file_name>"
 
     def put_view(id: int, file_name: str):

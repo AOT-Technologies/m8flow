@@ -121,15 +121,9 @@ if [[ -n "$resolved_bpmn_spec_dir" ]]; then
 fi
 
 export M8FLOW_BACKEND_CELERY_ENABLED=true
-export M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP=false
 # Only the API container should run schema migrations on startup.
 export M8FLOW_BACKEND_UPGRADE_DB=false
 export M8FLOW_BACKEND_SW_UPGRADE_DB=false
-if [[ "$mode" == "worker" ]]; then
-  export M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER=true
-else
-  export M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER=false
-fi
 
 if [[ "${M8FLOW_BACKEND_SW_UPGRADE_DB:-}" == "true" ]]; then
   cd "$repo_root/m8flow-backend"

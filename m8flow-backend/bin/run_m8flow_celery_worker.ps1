@@ -110,15 +110,9 @@ if ($resolvedBpmnSpecDir) {
 }
 
 $env:M8FLOW_BACKEND_CELERY_ENABLED = "true"
-$env:M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP = "false"
 # Only the API process should run schema migrations on startup.
 $env:M8FLOW_BACKEND_UPGRADE_DB = "false"
 $env:M8FLOW_BACKEND_SW_UPGRADE_DB = "false"
-if ($Mode -eq "worker") {
-  $env:M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER = "true"
-} else {
-  $env:M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER = "false"
-}
 
 Push-Location (Join-Path $repoRoot "m8flow-backend")
 try {

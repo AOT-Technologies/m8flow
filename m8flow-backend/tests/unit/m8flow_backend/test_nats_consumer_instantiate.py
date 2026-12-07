@@ -258,6 +258,25 @@ def test_one_keycloak_user_under_two_hosts_starts_as_the_row_logins_use(consumer
     assert initiator == login_row.id
 
 
+def test_a_backend_signed_mirror_row_does_not_make_the_initiator_ambiguous(
+    consumer, db_session, tmp_path, monkeypatch
+):
+    """The mirror row's service is the backend's own issuer, read from M8FLOW_BACKEND_URL."""
+    _seed(db_session, tmp_path)
+    monkeypatch.setenv("M8FLOW_BACKEND_URL", "http://backend.test:6840")
+    real_row = _tenant_editor(
+        db_session, username="mirrored", service="https://example.test/realms/m8flow", service_id="kc-m"
+    )
+    _tenant_editor(db_session, username="mirrored", service="http://backend.test:6840", service_id="local-m")
+
+    started = consumer.instantiate_process("t-acme", "group-a/flow-a", "mirrored", {}, None)
+
+    initiator = db_session.execute(
+        text("SELECT process_initiator_id FROM process_instance WHERE id = :id"), {"id": started["id"]}
+    ).scalar_one()
+    assert initiator == real_row.id
+
+
 def test_two_different_people_sharing_a_username_are_refused_as_ambiguous(consumer, db_session, tmp_path):
     _seed(db_session, tmp_path)
     _tenant_editor(db_session, username="dup", service="https://example.test/realms/m8flow", service_id="kc-a")
