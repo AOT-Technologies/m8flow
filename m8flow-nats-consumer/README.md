@@ -47,6 +47,7 @@ When enabled, the consumer refuses to start when a required variable is missing.
 | `M8FLOW_NATS_DEDUP_BUCKET` | Yes | `m8flow-dedup` | NATS KV bucket used for deduplication |
 | `M8FLOW_NATS_DEDUP_TTL` | Yes | `86400` | Seconds to remember an event id to block duplicate processing |
 | `M8FLOW_NATS_TOKEN_SALT` | Yes | output of `openssl rand -hex 32` | Server secret that peppers stored API-key hashes and signs trigger events. Must be the same for the backend and this consumer. While it is unset, a placeholder published in this repo, or shorter than 32 characters, the backend refuses to sign triggers and this consumer refuses to start. Changing it invalidates API keys already issued. |
+| `M8FLOW_BACKEND_URL` | Yes | `http://localhost:6840` | The backend's public URL, as the backend itself uses it. Duplicate user rows that the backend signed under this issuer are skipped when resolving a trigger's initiator. Compose passes it from `.env`. |
 | `M8FLOW_NATS_TRIGGER_MAX_AGE_SECONDS` | No | `300` | Oldest signed trigger accepted, in seconds. Must be a positive whole number or the consumer refuses to start. |
 | `M8FLOW_NATS_BROKER_METRICS_INTERVAL_SECONDS` | No | `20` | How often the consumer polls the broker for stream and consumer metrics. Polling faster than about half of `OTEL_METRIC_EXPORT_INTERVAL` buys nothing. |
 | `M8FLOW_NATS_MAX_RECONNECTS` | No | `-1` | Reconnect attempts before giving up. `-1` retries forever. |

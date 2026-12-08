@@ -44,6 +44,7 @@ def consumer(app, monkeypatch, tmp_path):
         "M8FLOW_NATS_FETCH_TIMEOUT": "1",
         "M8FLOW_NATS_DEDUP_BUCKET": "test",
         "M8FLOW_NATS_DEDUP_TTL": "60",
+        "M8FLOW_BACKEND_URL": "http://backend.test:6840",
     }.items():
         monkeypatch.setenv(key, value)
     monkeypatch.syspath_prepend(str(_CONSUMER_DIR))
@@ -263,7 +264,6 @@ def test_a_backend_signed_mirror_row_does_not_make_the_initiator_ambiguous(
 ):
     """The mirror row's service is the backend's own issuer, read from M8FLOW_BACKEND_URL."""
     _seed(db_session, tmp_path)
-    monkeypatch.setenv("M8FLOW_BACKEND_URL", "http://backend.test:6840")
     real_row = _tenant_editor(
         db_session, username="mirrored", service="https://example.test/realms/m8flow", service_id="kc-m"
     )
@@ -275,6 +275,17 @@ def test_a_backend_signed_mirror_row_does_not_make_the_initiator_ambiguous(
         text("SELECT process_initiator_id FROM process_instance WHERE id = :id"), {"id": started["id"]}
     ).scalar_one()
     assert initiator == real_row.id
+
+
+def test_duplicate_rows_without_a_backend_url_fail_clearly(consumer, db_session, tmp_path, monkeypatch):
+    """Without M8FLOW_BACKEND_URL a mirror row cannot be told apart, so say what to set."""
+    _seed(db_session, tmp_path)
+    monkeypatch.delenv("M8FLOW_BACKEND_URL", raising=False)
+    _tenant_editor(db_session, username="unset", service="https://example.test/realms/m8flow", service_id="kc-u")
+    _tenant_editor(db_session, username="unset", service="http://backend.test:6840", service_id="local-u")
+
+    with pytest.raises(consumer.InitiatorNotFoundError, match="M8FLOW_BACKEND_URL"):
+        consumer.instantiate_process("t-acme", "group-a/flow-a", "unset", {}, None)
 
 
 def test_two_different_people_sharing_a_username_are_refused_as_ambiguous(consumer, db_session, tmp_path):
@@ -428,6 +439,7 @@ def test_a_replayed_signed_event_is_rejected(consumer, app, db_session, tmp_path
         ("M8FLOW_NATS_TOKEN_SALT", "changeme_nats_salt", RuntimeError),
         ("M8FLOW_NATS_TOKEN_SALT", "x" * 31, RuntimeError),
         ("M8FLOW_NATS_TRIGGER_MAX_AGE_SECONDS", "-1", ValueError),
+        ("M8FLOW_BACKEND_URL", "", RuntimeError),
     ],
 )
 def test_the_consumer_refuses_to_start_when_every_trigger_would_be_refused(

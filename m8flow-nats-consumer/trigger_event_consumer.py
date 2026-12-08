@@ -68,6 +68,11 @@ running = True
 flask_app = None
 
 
+def _backend_issuer() -> str | None:
+    """The backend's own JWT issuer, which backend-signed mirror user rows store as ``service``."""
+    return (os.environ.get("M8FLOW_BACKEND_URL") or "").strip().rstrip("/") or None
+
+
 def _resolve_tenant_initiator(username: str, tenant_id: str) -> Any | None:
     """
     Resolve the initiating user for a trigger event.
@@ -94,11 +99,15 @@ def _resolve_tenant_initiator(username: str, tenant_id: str) -> Any | None:
     if len(exact_matches) == 1:
         return exact_matches[0]
 
-    backend_issuer = (os.environ.get("M8FLOW_BACKEND_URL") or "").strip().rstrip("/")
+    backend_issuer = _backend_issuer()
+    if backend_issuer is None:
+        raise InitiatorNotFoundError(
+            f"Username '{username}' matches {len(exact_matches)} users in tenant '{tenant_id}', and"
+            " M8FLOW_BACKEND_URL is unset, so backend-signed mirror rows cannot be told apart."
+            " Set it to the backend's public URL."
+        )
     real_users = [
-        user
-        for user in exact_matches
-        if not backend_issuer or (getattr(user, "service", "") or "").strip().rstrip("/") != backend_issuer
+        user for user in exact_matches if (getattr(user, "service", "") or "").strip().rstrip("/") != backend_issuer
     ]
     if len(real_users) == 1:
         return real_users[0]
@@ -325,11 +334,17 @@ def _extract_tenant_from_subject(subject: str) -> str | None:
 
 def require_trigger_config() -> None:
     """Refuse to start when every trigger would be refused anyway: a salt that
-    cannot verify signatures, or a replay window that is not a positive number of seconds.
+    cannot verify signatures, a replay window that is not a positive number of seconds,
+    or no backend URL to tell mirror user rows apart.
     Failing at boot surfaces the misconfiguration on deploy instead of per message."""
     from m8flow_backend.config import nats_trigger_max_age_seconds, nats_trigger_signing_salt
 
     nats_trigger_max_age_seconds()  # raises ValueError on a bad value
+    if _backend_issuer() is None:
+        raise RuntimeError(
+            "M8FLOW_BACKEND_URL is unset. Set it to the backend's public URL so trigger"
+            " initiators can be told apart from backend-signed mirror user rows."
+        )
     if nats_trigger_signing_salt() is None:
         raise RuntimeError(
             "M8FLOW_NATS_TOKEN_SALT is unset, a published placeholder, or under 32 characters."
