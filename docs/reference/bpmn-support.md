@@ -93,7 +93,10 @@ optional:
 An instance starts once each time the condition turns from false to true for a
 key, with the facts it saw as variables. It starts again only after the
 condition has been false. Each start event is tracked on its own, so separate
-thresholds use separate start events. Only the published version watches facts.
+thresholds use separate start events. Only the published version watches
+facts, with the conditional starts of every BPMN file in it, as timer starts
+do. A draft with an invalid condition or option still saves; publishing it
+fails with the reason.
 When you publish, every key whose condition is already true starts one
 instance; a new version remembers the previous one's results. A process whose
 only start events are conditional cannot be started by hand.

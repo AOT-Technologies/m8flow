@@ -597,7 +597,7 @@ def reconcile_process_model_timer_starts(
         session,
         tenant_id=tenant_id,
         process_model_identifier=process_model_identifier,
-        active_definition_id=active_definition_id if published else None,
+        active_definition_ids=[active_definition_id] if published and active_definition_id is not None else [],
     )
 
     jobs_to_remove = delete(SchedulerJobModel).where(
@@ -687,12 +687,9 @@ def deploy_release(
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
     session.flush()
-    # Only the release's primary BPMN watches facts with its conditional starts.
+    # Like timer starts, every BPMN file of the release watches facts.
     api.reconcile_conditional_starts(
-        session,
-        tenant_id=tenant_id,
-        process_model_identifier=model_id,
-        active_definition_id=ids_by_name.get(versions.primary_bpmn(entry.contents, model_id) or ""),
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=sorted(current_ids),
     )
 
 
@@ -713,7 +710,7 @@ def disable_model_timers(session: Session, *, tenant_id: str, model_id: str) -> 
     session.flush()
     # A paused or deleted model stops watching facts and drops queued starts.
     api.reconcile_conditional_starts(
-        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_id=None,
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=[],
     )
 
 

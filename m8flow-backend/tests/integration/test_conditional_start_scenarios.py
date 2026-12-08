@@ -553,10 +553,31 @@ def test_a_queued_start_survives_a_restart_and_deleting_drops_one():
 def test_publishing_a_broken_conditional_start_is_refused(expression, options, message):
     lab = Lab("broken")
     model = "lab/broken"
-    xml = simple("Broken", condition_start("Watch", expression, options), "Watch", "Work")
-    response = lab.create(model, xml)
+    lab.create(model, simple("Broken", condition_start("Watch", "stock_level &lt; 5"), "Watch", "Work"),
+               publish=False)
+    # A draft saves; the condition is checked when the model is published.
+    lab.edit(model, simple("Broken", condition_start("Watch", expression, options), "Watch", "Work"))
+    response = lab.publish(model)
     assert response.status_code in (400, 422), response.text
     assert message in response.json()["message"]
+
+
+def test_every_bpmn_file_of_a_release_watches_its_conditional_starts():
+    from m8flow_backend.catalog import versioned
+
+    lab = Lab("files")
+    model = "inventory/restock"
+    audit = simple("Audit", condition_start("Watch", "stock_level &lt; 5", 'key="sku"'), "Watch", "Count")
+    with tenant_session(lab.tenant) as session:
+        versioned.create(session, lab.tenant, model, name="restock", primary="restock.bpmn",
+                         files={"restock.bpmn": RESTOCK.encode(), "audit.bpmn": audit.encode()})
+    assert lab.publish(model).status_code == 200
+    assert sorted(start["bpmnProcessId"] for start in lab.starts(model)) == ["Audit", "Restock"]
+
+    # Below both thresholds: the primary file and the second file each start one.
+    assert sorted(lab.actions(model, {"stock_level": 3, "reorder_level": 20}, key="A1")) == ["queued", "queued"]
+    assert lab.run() == 2
+    assert sorted(name for _id, name, _data in lab.tasks(model)) == ["Count", "Expedite"]
 
 
 # ---------------------------------------------------------------------------
