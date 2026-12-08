@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import keyword
 import logging
 import math
 import time
@@ -1021,6 +1022,15 @@ def start(
     for field, value in start_options.items():
         if not isinstance(value, str) or not value.strip() or len(value) > 255 or "\x00" in value:
             raise ApiError("validation_error", f"{field} must be a non-blank string of at most 255 characters", 400)
+    if submission_metadata is not None and (
+        not isinstance(submission_metadata, dict)
+        or len(submission_metadata) > 50
+        or not all(
+            isinstance(key, str) and key.isidentifier() and not keyword.iskeyword(key)
+            for key in submission_metadata
+        )
+    ):
+        raise ApiError("validation_error", "variables must be an object of at most 50 variable names", 400)
 
     process_id = None
     release_number = 1

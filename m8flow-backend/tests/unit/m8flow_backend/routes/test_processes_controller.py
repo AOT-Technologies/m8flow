@@ -1681,6 +1681,7 @@ def test_v1_start_collaboration_contract(client, db_session, monkeypatch, option
         "tenant_id": "t1",
         "user_id": user.id,
         "process_model_identifier": "finance/invoice-approval",
+        "submission_metadata": None,
         "bpmn_process_id": options.get("bpmn_process_id"),
         "collaboration_correlation_key": options.get("collaboration_correlation_key"),
     }
@@ -3373,3 +3374,84 @@ def test_process_model_recent_instances_are_own_only_for_editor(client, db_sessi
     assert [row["started_by"] for row in editor_body["recent_instances"]] == ["editor-627-pm"]
     assert editor_body["runs_30d"] is None
     assert len(detail(admin_token)["recent_instances"]) == 2
+
+
+CONDITIONAL_START_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Defs" targetNamespace="urn:conditional-start">
+  <bpmn:process id="simple_approval" isExecutable="true">
+    <bpmn:startEvent id="StockLow"><bpmn:conditionalEventDefinition>
+      <bpmn:condition xsi:type="bpmn:tFormalExpression">stock_level &lt; 10</bpmn:condition>
+    </bpmn:conditionalEventDefinition></bpmn:startEvent>
+    <bpmn:scriptTask id="Reorder"><bpmn:script>reorder_quantity = 100 - stock_level</bpmn:script></bpmn:scriptTask>
+    <bpmn:manualTask id="Approve"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="StockLow" targetRef="Reorder"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="Reorder" targetRef="Approve"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="Approve" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>"""
+
+
+def _conditional_start_model(client, db_session, tmp_path, monkeypatch) -> dict[str, str]:
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    user, token = _login_user(
+        client, db_session, username="conditional-editor", groups=["t1:editor"], tenant_id="t1", v1_role="admin"
+    )
+    _import_definition(db_session, tenant_id="t1", user_id=user.id, model_id="finance/invoice-approval")
+    primary = tmp_path / "bpmn/t1/finance/invoice-approval/invoice-approval.bpmn"
+    primary.write_text(CONDITIONAL_START_BPMN, encoding="utf-8")
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_detail_lists_start_conditions(client, db_session, tmp_path, monkeypatch):
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    detail = client.get("/v1.0/m8flow/process-models/finance:invoice-approval", headers=headers)
+
+    assert detail.status_code == 200, detail.get_json()
+    assert detail.get_json()["start_conditions"] == ["stock_level < 10"]
+
+
+def test_conditional_start_runs_with_variables(start_invoice, client, db_session, tmp_path, monkeypatch):
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+    from sqlalchemy import select
+
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(headers, variables={"stock_level": 5})
+
+    assert response.status_code == 201, response.get_json()
+    metadata = db_session.execute(
+        select(ProcessInstanceMetadataModel.key, ProcessInstanceMetadataModel.value).where(
+            ProcessInstanceMetadataModel.process_instance_id == response.get_json()["id"]
+        )
+    ).all()
+    assert ("stock_level", "5") in metadata
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("m8flow_core.errors").errors, "StartConditionNotMetError"),
+    reason="core checks conditional starts from the release that adds StartConditionNotMetError",
+)
+@pytest.mark.parametrize("variables", [None, {"stock_level": 50}, {"other": 1}])
+def test_unmet_start_condition_starts_nothing(start_invoice, client, db_session, tmp_path, monkeypatch, variables):
+    from sqlalchemy import func, select
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(headers, **({"variables": variables} if variables else {}))
+
+    assert response.status_code == 422, response.get_json()
+    assert response.get_json()["error_code"] == "start_condition_not_met"
+    assert db_session.scalar(select(func.count()).select_from(ProcessInstanceModel)) == 0
+
+
+@pytest.mark.parametrize("variables", [["stock_level"], {"1st": 1}, {"class": 1}, {f"v{i}": i for i in range(51)}])
+def test_start_rejects_invalid_variables(start_invoice, client, db_session, tmp_path, monkeypatch, variables):
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(headers, variables=variables)
+
+    assert response.status_code == 400, response.get_json()

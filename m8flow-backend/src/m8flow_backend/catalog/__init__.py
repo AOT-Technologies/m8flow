@@ -28,6 +28,7 @@ from m8flow_backend.catalog.collaboration import (
     CollaborationParticipant,
     collaboration_participants,
     is_bpmn_event_definition,
+    start_conditions,
 )
 from m8flow_backend.observability.log_sanitize import sanitize_log_value
 from m8flow_backend import workflow
@@ -588,9 +589,8 @@ def _bpmn_processes_for_model(*, tenant_id: str, process_model_identifier: str) 
     return processes
 
 
-def model_collaboration_participants(
-    *, tenant_id: str, process_model_identifier: str
-) -> list[CollaborationParticipant] | None:
+def _startable_primary_bpmn(*, tenant_id: str, process_model_identifier: str) -> str | None:
+    """Primary BPMN of the published release (or on-disk model), or None."""
     try:
         session = versions.request_session()
         model = versions.state(session, tenant_id, process_model_identifier)
@@ -599,11 +599,23 @@ def model_collaboration_participants(
             if entry is None:
                 return None
             name = versions.primary_bpmn(entry.contents, entry.model_id)
-            return collaboration_participants(versioned.bpmn_xml(entry.contents, name)) if name else None
+            return versioned.bpmn_xml(entry.contents, name) if name else None
         primary = read_primary_bpmn(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
     except ApiError:
         return None
-    return collaboration_participants(primary[1]) if primary else None
+    return primary[1] if primary else None
+
+
+def model_collaboration_participants(
+    *, tenant_id: str, process_model_identifier: str
+) -> list[CollaborationParticipant] | None:
+    xml = _startable_primary_bpmn(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
+    return collaboration_participants(xml) if xml else None
+
+
+def model_start_conditions(*, tenant_id: str, process_model_identifier: str) -> list[str] | None:
+    xml = _startable_primary_bpmn(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
+    return start_conditions(xml) if xml else None
 
 
 def list_group_ids(*, tenant_id: str) -> list[str]:
