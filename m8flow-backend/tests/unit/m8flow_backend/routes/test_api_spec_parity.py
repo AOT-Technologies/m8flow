@@ -21,8 +21,10 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # Approved V1 changes: additive ExternalFormNotification response fields
 # (effective_status, stuck_sending, resendable, task_name, task_title) and the
 # optional manual_start_available property on process model responses, plus the
-# optional collaborationCorrelationKey request field on POST /messages/correlate.
-_LEGACY_V1_CONTRACT_SHA256 = "9ff2720e8012c64eaa62bb54fe42a47e6fa0361323eb3ee60f8012bcaa5bedc4"
+# optional collaborationCorrelationKey request field on POST /messages/correlate;
+# optional process-start ``variables``, the process-model ``start_conditions``
+# field, and the start route's 422 (start_condition_not_met) response.
+_LEGACY_V1_CONTRACT_SHA256 = "49c5a6ef4b2bf3ef58339a3e189e56ece677d97cef7f1668f5fd49b438aa0986"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
