@@ -43,6 +43,22 @@ UNSUPPORTED_CONSTRUCTS = (
     "compensateEventDefinition",
 )
 
+# Modeling-only BPMN views (spec 9.4, chapter 11) that no executable process runs.
+_MODELING_ONLY_CONSTRUCTS = {
+    "Conversations are not supported: m8flow does not execute Conversation, Sub-Conversation, "
+    "Call Conversation or Conversation Link elements. Remove them; put correlation keys "
+    "directly on the collaboration.": {
+        "conversation", "subConversation", "callConversation", "globalConversation",
+        "conversationLink", "conversationAssociation",
+    },
+    "Choreographies are not supported: m8flow does not execute Choreography, Choreography Task, "
+    "Sub-Choreography or Call Choreography elements. Remove them and model each participant's "
+    "process instead.": {
+        "choreography", "choreographyRef", "choreographyTask", "subChoreography",
+        "callChoreography", "globalChoreographyTask",
+    },
+}
+
 _GROUP_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _BPMN_DATA_REFERENCE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 # Error contract for a path that would leave the tenant root: same codes the routes used before
@@ -1404,7 +1420,23 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     except ParseError as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
 
-    event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
+    names = {node.tag.removeprefix(BPMN) for node in root.iter() if isinstance(node.tag, str)}
+    for message, constructs in _MODELING_ONLY_CONSTRUCTS.items():
+        if names & constructs:
+            raise ApiError("unsupported_bpmn", message, 400)
+    if any(
+        _xml_boolean_is_true(sub.get("triggeredByEvent"))
+        and any(start.find(BPMN + "compensateEventDefinition") is not None for start in sub.findall(BPMN + "startEvent"))
+        for sub in root.iter(BPMN + "subProcess")
+    ):
+        raise ApiError(
+            "unsupported_bpmn",
+            "Compensation event subprocesses are not supported. Attach a compensation boundary event "
+            "to the activity and associate it with an isForCompensation handler instead.",
+            400,
+        )
+
+    event_gateways ={node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
     signal_catches = {
         node.get("id") for node in root.iter(BPMN + "intermediateCatchEvent")
         if node.find(BPMN + "signalEventDefinition") is not None

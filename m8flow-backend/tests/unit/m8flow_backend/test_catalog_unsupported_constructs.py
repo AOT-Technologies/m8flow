@@ -250,3 +250,72 @@ def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
         _reject_unsupported_constructs(xml)
 
     assert validated == []
+
+
+@pytest.mark.parametrize(("construct", "message"), [
+    ("conversation", "Conversations are not supported"),
+    ("subConversation", "Conversations are not supported"),
+    ("callConversation", "Conversations are not supported"),
+    ("conversationLink", "Conversations are not supported"),
+    ("conversationAssociation", "Conversations are not supported"),
+    ("choreographyRef", "Choreographies are not supported"),
+])
+def test_catalog_rejects_conversation_and_choreography_collaboration_elements(construct, message):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<collaboration id="collab"><participant id="shop" processRef="process"/><{construct} id="node"/>'
+        '</collaboration><process id="process" isExecutable="true"><startEvent id="begin"/></process></definitions>'
+    )
+
+    with pytest.raises(ApiError, match=message) as error:
+        _reject_unsupported_constructs(xml)
+
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+
+
+@pytest.mark.parametrize(("root_element", "message"), [
+    ('<globalConversation id="quote"/>', "Conversations are not supported"),
+    ('<globalChoreographyTask id="quote"/>', "Choreographies are not supported"),
+    (
+        '<choreography id="shipping"><choreographyTask id="order"/><subChoreography id="ship"/>'
+        '<callChoreography id="pay"/></choreography>',
+        "Choreographies are not supported",
+    ),
+])
+def test_catalog_rejects_root_level_conversation_and_choreography(root_element, message):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'{root_element}<process id="process" isExecutable="true"><startEvent id="begin"/></process></definitions>'
+    )
+
+    with pytest.raises(ApiError, match=message):
+        _reject_unsupported_constructs(xml)
+
+
+def test_catalog_ignores_extension_elements_named_like_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:x="urn:vendor">'
+        '<process id="process" isExecutable="true"><extensionElements><x:conversation/><x:choreography/>'
+        '</extensionElements><startEvent id="begin"/></process></definitions>'
+    )
+
+    _reject_unsupported_constructs(xml)
+
+
+@pytest.mark.parametrize("trigger", ['triggeredByEvent="true"', 'triggeredByEvent="1"'])
+def test_catalog_names_compensation_event_subprocess_before_core_validation(monkeypatch, trigger):
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:process id="process" isExecutable="true"><bpmn:startEvent id="begin"/>'
+        f'<bpmn:subProcess id="undo" {trigger}><bpmn:startEvent id="undo_start">'
+        '<bpmn:compensateEventDefinition/></bpmn:startEvent></bpmn:subProcess></bpmn:process></bpmn:definitions>'
+    )
+    validated = []
+    monkeypatch.setattr(api, "validate_compensation_bpmn", validated.append, raising=False)
+
+    with pytest.raises(ApiError, match="Compensation event subprocesses are not supported") as error:
+        _reject_unsupported_constructs(xml)
+
+    assert error.value.error_code == "unsupported_bpmn"
+    assert validated == []

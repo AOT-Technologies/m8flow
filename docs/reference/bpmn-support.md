@@ -12,6 +12,10 @@ file contains one of the following constructs, the save fails with the
 | Construct | BPMN element |
 |---|---|
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
+| Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
+| Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
+| Compensation event subprocesses | `subProcess` with `triggeredByEvent="true"` whose start event has a `compensateEventDefinition`. Use a compensation boundary event associated with an `isForCompensation` activity instead. |
+| Event subprocesses in compensation models | Any `subProcess` with `triggeredByEvent="true"` in a model that also uses compensation or Cancel Events. |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
