@@ -7,6 +7,15 @@
     "correlationKey": "Korelační klíč (volitelné)",
     "keyHint": "Pro související instance použijte stejný klíč nebo pole nechte prázdné a vygeneruje se nový."
   },
+  "conditionalStart": {
+    "title": "Spustit při splnění podmínky",
+    "hint": "Tento proces se spustí, když je splněna jeho podmínka. Zadejte data, se kterými se má podmínka ověřit.",
+    "condition": "Podmínka",
+    "name": "Proměnná",
+    "value": "Hodnota",
+    "addVariable": "Přidat proměnnou",
+    "start": "Spustit"
+  },
   "actions": "Akce",
   "back": "Zpět",
   "backToTop": "Zpět nahoru",

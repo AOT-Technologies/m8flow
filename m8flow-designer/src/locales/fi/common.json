@@ -7,6 +7,15 @@
     "correlationKey": "Korrelaatioavain (valinnainen)",
     "keyHint": "Käytä samaa avainta toisiinsa liittyville instansseille tai jätä kenttä tyhjäksi uuden avaimen luomiseksi."
   },
+  "conditionalStart": {
+    "title": "Käynnistä ehdon täyttyessä",
+    "hint": "Tämä prosessi käynnistyy, kun sen ehto täyttyy. Anna tiedot, joilla ehto tarkistetaan.",
+    "condition": "Ehto",
+    "name": "Muuttuja",
+    "value": "Arvo",
+    "addVariable": "Lisää muuttuja",
+    "start": "Käynnistä"
+  },
   "actions": "Toiminnot",
   "back": "Takaisin",
   "backToTop": "Takaisin ylös",
