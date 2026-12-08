@@ -1,6 +1,10 @@
+import { validateProcessIoSetMembership } from 'm8flow-bpmn/lib/features/callActivityDataMappingModel';
+
 export type CallActivityProcessIo = {
   inputs: { id: string; name: string }[];
   outputs: { id: string; name: string }[];
+  inputSetError?: string | null;
+  outputSetError?: string | null;
 };
 
 const BPMN_MODEL_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
@@ -28,8 +32,27 @@ export function parseCallActivityProcessIo(xml: string, processId: string): Call
           id: child.getAttribute('id') ?? '',
           name: child.getAttribute('name')?.trim() ?? '',
         }))
-        .filter((declaration) => declaration.name.length > 0)
       : [];
 
-  return { inputs: readDeclarations('dataInput'), outputs: readDeclarations('dataOutput') };
+  const inputs = readDeclarations('dataInput');
+  const outputs = readDeclarations('dataOutput');
+  const readSets = (localName: 'inputSet' | 'outputSet', refsName: 'dataInputRefs' | 'dataOutputRefs') =>
+    ioSpecification
+      ? Array.from(ioSpecification.children)
+        .filter((child) => child.namespaceURI === BPMN_MODEL_NS && child.localName === localName)
+        .map((set) => ({
+          refs: Array.from(set.children)
+            .filter((reference) => reference.namespaceURI === BPMN_MODEL_NS && reference.localName === refsName)
+            .flatMap((reference) => (reference.textContent ?? '').trim().split(/\s+/).filter(Boolean)),
+        }))
+      : [];
+  const inputSets = readSets('inputSet', 'dataInputRefs');
+  const outputSets = readSets('outputSet', 'dataOutputRefs');
+
+  return {
+    inputs: inputs.filter((declaration) => declaration.id && declaration.name),
+    outputs: outputs.filter((declaration) => declaration.id && declaration.name),
+    inputSetError: validateProcessIoSetMembership(inputs, inputSets, 'input'),
+    outputSetError: validateProcessIoSetMembership(outputs, outputSets, 'output'),
+  };
 }

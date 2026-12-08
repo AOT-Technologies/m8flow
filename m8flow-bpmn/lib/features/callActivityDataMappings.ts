@@ -20,13 +20,19 @@ import {
 import {
   associationMappings,
   validateMappingReferences,
+  validateProcessIoSetMembership,
   writeMappings,
   type CallActivityProcessIo,
   type MappingDraft,
 } from './callActivityDataMappingModel';
 
-export { associationMappings, validateMappingReferences, writeMappings } from './callActivityDataMappingModel';
-export type { CallActivityProcessIo, MappingDraft } from './callActivityDataMappingModel';
+export {
+  associationMappings,
+  validateMappingReferences,
+  validateProcessIoSetMembership,
+  writeMappings,
+} from './callActivityDataMappingModel';
+export type { CallActivityProcessIo, MappingDraft, ProcessIoSet } from './callActivityDataMappingModel';
 
 const LOW_PRIORITY = 500;
 const CALLED_ELEMENT_GROUP_ID = 'called_element';
@@ -86,9 +92,29 @@ function MappingList(props: any) {
     );
     const localIo = localProcess?.ioSpecification;
     if (localProcess) {
+      const inputDeclarations = (localIo?.dataInputs ?? []).map((item: any) => ({
+        id: item.id ?? '',
+        name: item.name?.trim() ?? '',
+      }));
+      const outputDeclarations = (localIo?.dataOutputs ?? []).map((item: any) => ({
+        id: item.id ?? '',
+        name: item.name?.trim() ?? '',
+      }));
+      const inputSets = (localIo?.inputSets ?? []).map((set: any) => ({
+        refs: (set.dataInputRefs ?? []).map((item: any) => item.id ?? item).filter(Boolean),
+      }));
+      const outputSets = (localIo?.outputSets ?? []).map((set: any) => ({
+        refs: (set.dataOutputRefs ?? []).map((item: any) => item.id ?? item).filter(Boolean),
+      }));
       setProcessIo({
-        inputs: (localIo?.dataInputs ?? []).filter((item: any) => item.name).map((item: any) => ({ id: item.id ?? '', name: item.name })),
-        outputs: (localIo?.dataOutputs ?? []).filter((item: any) => item.name).map((item: any) => ({ id: item.id ?? '', name: item.name })),
+        inputs: inputDeclarations.filter((item: any) => item.id && item.name),
+        outputs: outputDeclarations.filter((item: any) => item.id && item.name),
+        inputSetError: validateProcessIoSetMembership(
+          inputDeclarations, inputSets, 'input',
+        ),
+        outputSetError: validateProcessIoSetMembership(
+          outputDeclarations, outputSets, 'output',
+        ),
       });
       return () => { active = false; };
     }
@@ -108,6 +134,9 @@ function MappingList(props: any) {
   }, [definitions, direction, elementId, eventBus, processId]);
 
   const childOptions = direction === 'input' ? processIo?.inputs ?? [] : processIo?.outputs ?? [];
+  const childSetError = direction === 'input'
+    ? processIo?.inputSetError
+    : processIo?.outputSetError;
   const childField = direction === 'input' ? 'target' : 'source';
   const update = (index: number, field: 'source' | 'target', value: string) => {
     setDrafts(mappings.map((mapping, mappingIndex) =>
@@ -115,7 +144,7 @@ function MappingList(props: any) {
     ));
   };
   const mappingErrors = mappings.flatMap((mapping) =>
-    validateMappingReferences(mapping, direction, definitions, processIo),
+    validateMappingReferences(mapping, direction, definitions, processIo, element.businessObject),
   );
   const canSave = mappings.length > 0 && mappingErrors.length === 0;
   const save = () => {
@@ -130,7 +159,7 @@ function MappingList(props: any) {
       writeMappings(element, direction, [], moddle, commandStack);
       setDrafts(null);
     } else if (next.length && next.every((item) => item.source.trim() && item.target.trim()) && next.every((item) =>
-      validateMappingReferences(item, direction, definitions, processIo).length === 0,
+      validateMappingReferences(item, direction, definitions, processIo, element.businessObject).length === 0,
     )) {
       writeMappings(element, direction, next, moddle, commandStack);
       setDrafts(null);
@@ -155,7 +184,7 @@ function MappingList(props: any) {
     };
   });
 
-  const canAdd = Boolean(processId && processIo && childOptions.length > 0);
+  const canAdd = Boolean(processId && processIo && childOptions.length > 0 && !childSetError);
   return h('div', { class: 'm8flow-call-mapping-list' },
     h(ListGroup, {
       id: `call_activity_${direction}_mappings`,
@@ -170,6 +199,9 @@ function MappingList(props: any) {
       } : undefined,
     }),
     ioError ? h('p', { class: 'bio-properties-panel-description', role: 'alert' }, ioError) : null,
+    childSetError && mappings.length === 0
+      ? h('p', { class: 'bio-properties-panel-description', role: 'alert' }, childSetError)
+      : null,
     !processId ? h('p', { class: 'bio-properties-panel-description' }, translate('Select a called process to configure mappings.')) : null,
     processIo && childOptions.length === 0
       ? h('p', { class: 'bio-properties-panel-description' }, translate('The called process has no declared values for this mapping direction.'))

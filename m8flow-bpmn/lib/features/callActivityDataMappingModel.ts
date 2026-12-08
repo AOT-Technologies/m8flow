@@ -3,9 +3,52 @@
 export type CallActivityProcessIo = {
   inputs: { id: string; name: string }[];
   outputs: { id: string; name: string }[];
+  inputSetError?: string | null;
+  outputSetError?: string | null;
 };
 
 export type MappingDraft = { source: string; target: string };
+
+export type ProcessIoSet = { refs: string[] };
+
+export function validateProcessIoSetMembership(
+  items: { id: string; name: string }[],
+  sets: ProcessIoSet[],
+  direction: 'input' | 'output',
+): string | null {
+  if (items.length === 0) return null;
+
+  const itemLabel = direction === 'input' ? 'input' : 'output';
+  const setLabel = direction === 'input' ? 'inputSet' : 'outputSet';
+  if (items.some((item) => !item.id.trim() || !item.name.trim())) {
+    return `Called process has a ${itemLabel} declaration without an ID or name.`;
+  }
+  if (new Set(items.map((item) => item.id)).size !== items.length) {
+    return `Called process has duplicate data ${itemLabel} IDs.`;
+  }
+  if (sets.length !== 1) {
+    return `Called process must declare exactly one ${setLabel} for these mappings.`;
+  }
+
+  const itemIds = new Set(items.map((item) => item.id));
+  const referencedIds = new Set(sets[0].refs);
+  const unknownReferences = [...referencedIds].filter((id) => !itemIds.has(id));
+  if (unknownReferences.length > 0) {
+    return `Called process ${setLabel} references an undeclared data ${itemLabel}.`;
+  }
+  const missingItems = items.filter((item) => !referencedIds.has(item.id));
+  if (missingItems.length > 0) {
+    return `Called process ${setLabel} does not include every declared data ${itemLabel}.`;
+  }
+  return null;
+}
+
+function normalizeMapping(mapping: MappingDraft): MappingDraft {
+  return {
+    source: mapping.source.trim(),
+    target: mapping.target.trim(),
+  };
+}
 
 export function associationMappings(element: any, direction: 'input' | 'output'): MappingDraft[] {
   const businessObject = element.businessObject;
@@ -50,6 +93,72 @@ function findElementById(definitions: any, id: string): any | undefined {
   return visit(definitions);
 }
 
+function findOwningProcess(element: any): any | undefined {
+  let current = element;
+  while (current && current.$type !== 'bpmn:Process') current = current.$parent;
+  return current;
+}
+
+function parentDataReferenceError(
+  element: any,
+  direction: 'input' | 'output',
+  callActivity: any,
+  referenceId: string,
+): string | null {
+  const ref = direction === 'input' ? 'Parent input' : 'Parent output';
+  if (!element) return `${ref} "${referenceId}" does not exist in this BPMN file.`;
+
+  const callProcess = findOwningProcess(callActivity);
+  if (!callProcess || findOwningProcess(element) !== callProcess) {
+    return `${ref} must belong to the process containing this Call Activity.`;
+  }
+
+  if (element.$type === 'bpmn:Property' || element.$type === 'bpmn:DataObjectReference') {
+    if (element.$type === 'bpmn:DataObjectReference') {
+      const referencedObjectId = element.dataObjectRef?.id ?? element.dataObjectRef;
+      const declaredObjects = [
+        ...(callProcess.dataObjects ?? []),
+        ...(callProcess.flowElements ?? []).filter((item: any) => item.$type === 'bpmn:DataObject'),
+      ];
+      if (!declaredObjects.some((item: any) => item.id === referencedObjectId)) {
+        return `${ref} references a data object that is not declared in the parent process.`;
+      }
+    }
+    return null;
+  }
+
+  if (element.$type === 'bpmn:DataInput' || element.$type === 'bpmn:DataOutput') {
+    const expectedType = direction === 'input' ? 'bpmn:DataInput' : 'bpmn:DataOutput';
+    if (element.$type !== expectedType) {
+      return direction === 'input'
+        ? 'Parent input must be a property, data object reference, or process data input.'
+        : 'Parent output must be a property, data object reference, or process data output.';
+    }
+
+    const ioSpecification = callProcess.ioSpecification;
+    const setProperty = direction === 'input' ? 'inputSets' : 'outputSets';
+    const refsProperty = direction === 'input' ? 'dataInputRefs' : 'dataOutputRefs';
+    const sets = ioSpecification?.[setProperty] ?? [];
+    const isDeclared = (ioSpecification?.[direction === 'input' ? 'dataInputs' : 'dataOutputs'] ?? [])
+      .some((item: any) => item.id === element.id);
+    const isInSet = sets.some((set: any) =>
+      (set[refsProperty] ?? []).some((item: any) => (item.id ?? item) === element.id),
+    );
+    if (isDeclared && isInSet) return null;
+    return direction === 'input'
+      ? 'Parent process data input must be declared in an inputSet.'
+      : 'Parent process data output must be declared in an outputSet.';
+  }
+
+  if (element.$type === 'bpmn:DataStoreReference') {
+    return `${ref} cannot be a data-store reference.`;
+  }
+
+  return direction === 'input'
+    ? 'Parent input must be a property, data object reference, or process data input.'
+    : 'Parent output must be a property, data object reference, or process data output.';
+}
+
 /** Return reference validation errors for one mapping row. Parent references
  * must resolve in this BPMN file; child references must still be declared by
  * the called process. This also identifies stale mappings loaded from XML. */
@@ -58,27 +167,41 @@ export function validateMappingReferences(
   direction: 'input' | 'output',
   definitions: any,
   processIo: CallActivityProcessIo | null,
+  callActivity: any,
 ): string[] {
+  const normalized = normalizeMapping(mapping);
   const errors: string[] = [];
-  if (!mapping.source.trim() || !mapping.target.trim()) {
+  if (!normalized.source || !normalized.target) {
     errors.push('Both mapping references are required.');
     return errors;
   }
 
   if (direction === 'input') {
-    if (!findElementById(definitions, mapping.source.trim())) {
-      errors.push(`Parent input "${mapping.source}" does not exist in this BPMN file.`);
-    }
-    if (!processIo?.inputs.some((item) => item.name === mapping.target.trim())) {
-      errors.push(`Child input "${mapping.target}" is not declared by the called process.`);
+    const parentInput = findElementById(definitions, normalized.source);
+    const parentInputError = parentDataReferenceError(
+      parentInput, direction, callActivity, normalized.source,
+    );
+    if (parentInputError) errors.push(parentInputError);
+    if (processIo?.inputSetError) errors.push(processIo.inputSetError);
+    const childInputs = processIo?.inputs.filter((item) => item.name === normalized.target) ?? [];
+    if (childInputs.length === 0) {
+      errors.push(`Child input "${normalized.target}" is not declared by the called process.`);
+    } else if (childInputs.length > 1) {
+      errors.push(`Child input "${normalized.target}" is ambiguous in the called process.`);
     }
   } else {
-    if (!processIo?.outputs.some((item) => item.name === mapping.source.trim())) {
-      errors.push(`Child output "${mapping.source}" is not declared by the called process.`);
+    if (processIo?.outputSetError) errors.push(processIo.outputSetError);
+    const childOutputs = processIo?.outputs.filter((item) => item.name === normalized.source) ?? [];
+    if (childOutputs.length === 0) {
+      errors.push(`Child output "${normalized.source}" is not declared by the called process.`);
+    } else if (childOutputs.length > 1) {
+      errors.push(`Child output "${normalized.source}" is ambiguous in the called process.`);
     }
-    if (!findElementById(definitions, mapping.target.trim())) {
-      errors.push(`Parent output "${mapping.target}" does not exist in this BPMN file.`);
-    }
+    const parentOutput = findElementById(definitions, normalized.target);
+    const parentOutputError = parentDataReferenceError(
+      parentOutput, direction, callActivity, normalized.target,
+    );
+    if (parentOutputError) errors.push(parentOutputError);
   }
   return errors;
 }
@@ -109,7 +232,11 @@ export function writeMappings(
   const preserved = currentAssociations.filter((association: any) => !isSimpleAssociation(association));
   const associationObjects: any[] = [...preserved];
   const nextDataObjects: any[] = [];
-  for (const mapping of mappings) {
+  for (const draft of mappings) {
+    // Validation accepts surrounding whitespace, so normalize before lookup
+    // and serialization as well. Otherwise a valid edit can be skipped here
+    // after its previous simple association has been removed above.
+    const mapping = normalizeMapping(draft);
     const source = direction === 'input'
       ? findElementById(definitions, mapping.source)
       : undefined;

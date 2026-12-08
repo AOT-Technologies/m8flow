@@ -41,3 +41,27 @@ def test_template_process_id_remap_preserves_external_call_activity_reference():
     call = root.find(".//{http://www.omg.org/spec/BPMN/20100524/MODEL}callActivity")
     assert call is not None
     assert call.get("calledElement") == "external-child"
+
+
+def test_template_process_id_remap_preserves_prefix_on_internal_qname_reference():
+    source = b"""<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"
+      xmlns:tns=\"http://m8flow.test/processes\">
+      <bpmn:process id=\"parent\">
+        <bpmn:callActivity id=\"internal-call\" calledElement='tns:child' />
+        <bpmn:callActivity id=\"external-call\" calledElement=\"tns:external-child\" />
+      </bpmn:process>
+      <bpmn:process id=\"child\" />
+    </bpmn:definitions>"""
+
+    transformed, _ = TemplateService._transform_bpmn_content(source, "imported-model")
+
+    root = ElementTree.fromstring(transformed)
+    ns = {"bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL"}
+    process_ids = [node.get("id") for node in root.findall("bpmn:process", ns)]
+    calls = {
+        node.get("id"): node
+        for node in root.findall(".//bpmn:callActivity", ns)
+    }
+
+    assert calls["internal-call"].get("calledElement") == f"tns:{process_ids[1]}"
+    assert calls["external-call"].get("calledElement") == "tns:external-child"

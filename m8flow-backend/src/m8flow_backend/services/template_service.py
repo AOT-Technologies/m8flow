@@ -1215,11 +1215,29 @@ class TemplateService:
         # file. Template creation gives each process a unique ID, so keep
         # internal Call Activity references aligned with those rewritten IDs.
         # References to processes outside this file are left unchanged.
-        for old_id, new_id in process_id_map.items():
-            content_str = content_str.replace(
-                f'calledElement="{old_id}"',
-                f'calledElement="{new_id}"',
-            )
+        def replace_called_element(match: re.Match[str]) -> str:
+            reference = match.group("reference")
+            if ":" in reference:
+                prefix, separator, local_id = reference.rpartition(":")
+                if not separator or ":" in prefix:
+                    return match.group(0)
+                prefix = f"{prefix}:"
+            else:
+                prefix = ""
+                local_id = reference
+
+            new_id = process_id_map.get(local_id)
+            if new_id is None:
+                return match.group(0)
+
+            quote = match.group("quote")
+            return f"{match.group('attribute')}{quote}{prefix}{new_id}{quote}"
+
+        called_element_pattern = re.compile(
+            r"(?P<attribute>\bcalledElement\s*=\s*)(?P<quote>[\"'])"
+            r"(?P<reference>[^\"']+)(?P=quote)"
+        )
+        content_str = called_element_pattern.sub(replace_called_element, content_str)
 
         # Update participant processRef attributes to match renamed process IDs
         for old_id, new_id in process_id_map.items():
