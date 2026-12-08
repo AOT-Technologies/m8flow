@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Thin React host shell around `m8flow-bpmn/lib/Modeler` (camunda-bpmn-js
  * shaped). Engine modules, palette, zoom chrome, panel wiring, and CSS live

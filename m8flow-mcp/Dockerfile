@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # m8flow MCP Server — Production Multi-Stage Build
 # syntax=docker/dockerfile:1.4
 #

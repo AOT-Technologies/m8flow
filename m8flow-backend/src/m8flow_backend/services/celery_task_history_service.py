@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery task history: recorded by the worker, read by the System -> Celery page.
 
 Celery keeps no task history; Flower rebuilds one in memory from worker events and loses

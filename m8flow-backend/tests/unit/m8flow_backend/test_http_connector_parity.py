@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """HTTP-family journeys that must hold together: Connectors, picker, execute.
 
 The host talks to node-wire at POST /v1/do/http/{command}. These tests stub

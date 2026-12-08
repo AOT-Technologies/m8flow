@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # This is M8Flow permissions configuration file. It defines users, groups and permissions for the M8FLow backend.
 # The permissions defined here are used to control access to different parts of the frontend and backend API.
 # The users and groups defined here should be managed in an OIDC provider, and mapped to these names.

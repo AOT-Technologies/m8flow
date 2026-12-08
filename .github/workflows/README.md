@@ -165,7 +165,7 @@ images released there stay until they are deleted.
 | `verify-image.yml` | Called by each component's caller before a deploy: refuses an `image_uri` that is another component's image or isn't on Docker Hub. |
 | `build-base-image.yml` | Rebuilds the Python base image the backend builds on (weekly and on change). |
 | `codex-pr-review.yml` | Automated pull request review. |
-| `compliance.yml` | On every PR and push, and daily: REUSE lint, Bandit (fails on high), `pip-audit` and `npm audit`, and the dependency license check that regenerates `DEPENDENCIES.md` (fails on GPL or AGPL runtime dependencies). |
+| `compliance.yml` | On every PR and push, and daily: REUSE lint, the SPDX header check on source files, Bandit (fails on high), `pip-audit` and `npm audit`, and the dependency license check that regenerates `DEPENDENCIES.md` (fails on GPL or AGPL runtime dependencies). |
 | `secret-scan.yml` | Gitleaks on the PR's commits, and on the full history for pushes and weekly. Reviewed values are allowlisted by exact value in `.gitleaks.toml`; one-off findings are listed by fingerprint in `.gitleaksignore`. |
 | `codeql.yml` | CodeQL for Python and TypeScript on every PR and push, and weekly. |
 | `.github/workflows/trivy-security-scans.yaml` | Builds and scans the fixed matrix of all five first-party images when path filters match a PR or push, weekly, or manually; uploads reports on every run and submits SARIF to Code Scanning on push, weekly, and manual runs. |

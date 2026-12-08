@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Grafana-managed alert rules for the M8Flow Vault nodes.
 #
 # Grafana-managed rather than Prometheus rules because the in-cluster

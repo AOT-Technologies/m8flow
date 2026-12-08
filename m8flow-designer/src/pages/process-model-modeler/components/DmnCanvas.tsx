@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Thin React host shell around `m8flow-bpmn/lib/DmnModeler`.
  * Stock dmn-js chrome, panel wiring, and DRD zoom (in / out / fit — the same

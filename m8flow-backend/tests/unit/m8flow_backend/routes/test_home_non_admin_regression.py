@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression: non-admin shared-realm Home + onboarding/tasks.
 
 Covers AGENTS.md's bar for this map's Home work:

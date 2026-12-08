@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
 
 /** Main-thread tokenizer id. Monaco's built-in `json` language spawns a

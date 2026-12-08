@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Checks the E2E seed catalog on the workflow engine, without the app.
 
     python -I e2e/seed/tools/validate_catalog.py [--fast] [--only <folder>] [--verbose]

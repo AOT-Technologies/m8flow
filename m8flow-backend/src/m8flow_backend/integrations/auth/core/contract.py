@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The m8flow claims contract v1: one versioned claim an identity provider can
 emit at token-mint time so m8flow needs no vendor-specific claim parsing
 (authProvider-analysis combined design, section 3.8).

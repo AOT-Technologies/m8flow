@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { ParseKeys } from 'i18next';
 import { Download, FileText, RotateCcw, Trash2, Upload } from 'lucide-react';

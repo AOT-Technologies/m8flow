@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The NATS trigger consumer starts instances through m8flow_backend.workflow.
 
 Regression: instantiate_process imported spiffworkflow_backend (not installed on this

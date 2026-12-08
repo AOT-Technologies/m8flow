@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak realization of ``AuthProvider``, on top of ``OidcAuthProvider``.
 
 Session/OIDC + JWKS ``verify_token`` are inherited; this module supplies claims mapping, directory

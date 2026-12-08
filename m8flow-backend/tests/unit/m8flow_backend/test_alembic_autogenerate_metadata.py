@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Alembic autogenerate must diff host tables as well as core tables.
 
 The historical bug: migrations/env.py built a combined target_metadata list

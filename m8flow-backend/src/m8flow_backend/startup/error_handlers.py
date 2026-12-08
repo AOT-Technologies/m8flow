@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Top-level Flask exception -> JSON response mapping.
 
 This is the last line of defense for every request: whatever a route, a host

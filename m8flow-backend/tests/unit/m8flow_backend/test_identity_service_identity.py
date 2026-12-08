@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A local user is one realm plus one Keycloak user id, whichever host issued the token.
 
 Keycloak is reached through a public URL by browsers and an internal one from inside the

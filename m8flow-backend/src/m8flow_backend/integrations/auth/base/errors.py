@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Neutral error hierarchy for the auth seam.
 
 Providers raise these; no HTTP status codes or provider-native payloads leak

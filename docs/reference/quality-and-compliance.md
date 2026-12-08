@@ -19,7 +19,7 @@ The following checks run on every pull request:
 | Bandit | `compliance.yml` | Python SAST on shipped source | Any high-severity finding |
 | Dependency vulnerabilities | `compliance.yml` | `pip-audit` on each Python service's runtime dependencies; `npm audit` on the designer's | Any known vulnerability (Python); a high or critical one (npm) |
 | Dependency licenses | `compliance.yml` | The license of every runtime dependency, written to `DEPENDENCIES.md` | A GPL or AGPL runtime dependency |
-| REUSE | `compliance.yml` | Every file declares a copyright and license, through `REUSE.toml` or a header | A file without one |
+| REUSE | `compliance.yml` | Every file declares a copyright and license, through `REUSE.toml` or a header, and every source file carries an SPDX header | A file without one, or a source file without a header |
 | Secrets | `secret-scan.yml` | Gitleaks on the pull request's commits; full history on pushes and weekly | A finding not allowlisted in `.gitleaks.toml` or triaged in `.gitleaksignore` |
 | Migrations | `check-migrations.yml` | Every Alembic migration compiles, and destructive operations are flagged | A migration that doesn't compile, or more than one head |
 
@@ -43,9 +43,16 @@ m8flow is licensed under Apache-2.0, recorded in [`LICENSE`](../../LICENSE)
 and [`NOTICE`](../../NOTICE). [`REUSE.toml`](../../REUSE.toml) declares the
 copyright and license of every file by path, and
 [`LICENSES/`](../../LICENSES/) holds each license's text, so the repository
-is [REUSE](https://reuse.software/) compliant without a header in every file.
-To add an explicit SPDX header to a file, run
-`bin/compliance/add-license-headers.sh <file>...`.
+is [REUSE](https://reuse.software/) compliant.
+
+Source files also carry an SPDX header (`SPDX-FileCopyrightText` and
+`SPDX-License-Identifier`). This covers code, scripts, Dockerfiles, templates,
+stylesheets, and YAML/TOML config. `bin/compliance/add-license-headers.sh --check`
+lists files without one, and the REUSE job fails on any. Add headers with
+`bin/compliance/add-license-headers.sh <file>...`, or with `--all` for the whole
+repository. Markdown, JSON, BPMN, images, and lockfiles rely on `REUSE.toml`.
+Migrations that are already merged aren't edited; new migrations get the header
+from `migrations/script.py.mako`.
 
 Third-party files in the repository, such as fonts, get their own annotation
 in `REUSE.toml`. A file whose license is unconfirmed or doesn't allow

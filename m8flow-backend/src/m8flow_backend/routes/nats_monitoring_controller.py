@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Read-only NATS monitoring endpoints. Super-admin only.
 
 Every endpoint is gated by ``@require_permission`` against the ``/m8flow/nats/*`` grant in

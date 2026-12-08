@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from 'react';
 import NavigatedViewer, { addCallActivityDrilldowns, applyTaskStateMarkers } from 'm8flow-bpmn/lib/NavigatedViewer';
 import i18n from '@/i18n';

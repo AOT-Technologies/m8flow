@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Pure sizing math for task shapes. `taskSizingBehavior.ts` owns the bpmn-js
  * seams. Geometry stays here (injected `measureText`) so the fit search is

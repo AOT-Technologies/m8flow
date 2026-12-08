@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Modeler helpers that used to live in designer BpmnCanvas — package-owned
  * distribution behavior (camunda-bpmn-js style), not host React.

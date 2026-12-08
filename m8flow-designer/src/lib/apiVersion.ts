@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { pathForApiVersion, resolveApiVersion } from './apiVersionConfig';
 
 export const API_VERSION = resolveApiVersion(import.meta.env.VITE_API_VERSION);

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Supported public API versions and route-prefix helpers.
 
 The API version is part of the URL. The original version remains the default

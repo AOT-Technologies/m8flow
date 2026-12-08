@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak settings: typed config resolved once, replacing config.py's
 per-call ``os.environ`` reads.
 

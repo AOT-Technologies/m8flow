@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 name: Snyk Container Image Scans
 run-name: Snyk ${{ inputs.component || 'automatic image scan' }} ${{ inputs.release_tag || github.event.release.tag_name || '' }}
 

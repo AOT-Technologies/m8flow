@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """An external-form task is completed by its emailed link and by nothing else.
 
 The point of an external-form task is that a specific recipient completes it through a

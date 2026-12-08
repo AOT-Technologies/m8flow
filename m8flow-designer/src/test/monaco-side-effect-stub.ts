@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Test stub for monaco-editor's side-effect-only submodule imports
 // (`editor.all`, and the per-language `*.contribution` modules). These only
 // register features/languages against the real Monaco runtime as a module

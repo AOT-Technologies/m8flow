@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """POST /m8flow/events/m8flow-trigger publishes the key's id, never the raw key."""
 
 from __future__ import annotations

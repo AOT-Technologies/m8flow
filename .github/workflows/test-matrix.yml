@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs the backend and designer unit tests across the supported Python and
 # Node.js versions and operating systems. The per-component DevX CI builds and
 # scans the images on Linux; this workflow checks that development and tests
@@ -68,6 +72,12 @@ jobs:
 
       - name: Unit tests
         run: uv run --frozen pytest -q -n auto
+
+      - name: Telemetry compatibility (locked and fresh dependencies)
+        run: |
+          uv run --frozen pytest -q ../m8flow-telemetry/tests
+          uv run --isolated --no-project --with-editable ../m8flow-telemetry --with pytest \
+            pytest -q ../m8flow-telemetry/tests
 
       - name: PostgreSQL core schema, tenant isolation, and grant revocation
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak-side behaviour added by the authProvider-analysis redesign: issuer
 classification, verification-time stamping, the opt-in strict issuer mode,
 the opt-in m8flow contract claim, and the OIDC authorize hooks.

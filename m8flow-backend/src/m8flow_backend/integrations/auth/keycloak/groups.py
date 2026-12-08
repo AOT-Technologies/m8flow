@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak organization-group Admin API as neutral groups + role mapping.
 
 HTTP plumbing lives in ``admin_client.py``. The provider returns Group / User / Membership.

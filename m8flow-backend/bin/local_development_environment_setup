@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Source (do not execute) this to populate the env vars the m8flow backend reads
 # for a local dev run:  `source bin/local_development_environment_setup [keycloak] [acceptance] [process_model_dir]`.
 # The SPIFFWORKFLOW_BACKEND_* names are the backend's config contract (kept as-is);

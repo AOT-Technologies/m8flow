@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Realm-template load/fill/sanitize for Keycloak spoke-realm provisioning.
 
 The JSON export stays on disk (out of scope); this module is the reader and

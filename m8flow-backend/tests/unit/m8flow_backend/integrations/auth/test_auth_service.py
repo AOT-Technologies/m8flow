@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for ``integrations.auth.core.AuthService`` -- the orchestrator
 that owns the auth flows on top of any provider (authProvider-analysis
 redesign). Equivalence with the pre-refactor host flows is pinned separately

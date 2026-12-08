@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """M8Flow host configuration from the environment.
 
 Keycloak accessors live in ``m8flow_backend.integrations.auth.keycloak.settings``.

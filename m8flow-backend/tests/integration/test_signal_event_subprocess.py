@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Signal handlers on the released core, migrated PostgreSQL schema and RLS."""
 
 import pytest

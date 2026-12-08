@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * "External Form URL" field on User Tasks — ported from m8flow-frontend's
  * `components/bpmn/ExternalFormPropertiesProvider.js` (a real m8flow-native

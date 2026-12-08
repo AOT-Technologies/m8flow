@@ -1,4 +1,9 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Seed configured local demo secrets after the backend has completed migrations."""
 from __future__ import annotations
 

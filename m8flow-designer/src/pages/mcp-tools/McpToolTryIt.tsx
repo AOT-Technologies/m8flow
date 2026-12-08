@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import type { ParseKeys } from 'i18next';
 import { Play } from 'lucide-react';
 import { useState } from 'react';

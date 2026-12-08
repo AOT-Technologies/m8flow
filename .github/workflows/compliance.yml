@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Open-source compliance gates: file licensing (REUSE), dependency licenses,
 # dependency vulnerabilities, and high-severity SAST findings. The same checks
 # run locally with bin/compliance/run-compliance-checks.sh.
@@ -50,6 +54,9 @@ jobs:
 
       - name: Every file declares a copyright and license
         run: uvx "reuse==${REUSE_VERSION}" lint
+
+      - name: Source files carry an SPDX header
+        run: bash bin/compliance/add-license-headers.sh --check
 
       - name: Flag files that block an open-source release
         run: |

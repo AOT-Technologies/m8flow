@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Internal HTTP service for Vault tenant-identity provisioning.
 
 This process owns the policy/role write credential. The API backend receives

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Service Task ↔ connector-profile binding. Pure functions so the Config
  * tab picker and the Parameters-tab hide list can be tested without Preact

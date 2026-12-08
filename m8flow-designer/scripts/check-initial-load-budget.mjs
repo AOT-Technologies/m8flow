@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // CI gate for the initial-load bundle-size budget decided in
 // .scratch/m8flow-designer-optimization/issues/07-derive-bundle-size-budgets.md:
 // the combined gzip size of the main entry chunk + `vendor-react` +

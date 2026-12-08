@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Configure Keycloak realms for HTTP access and shared-realm login policy.
 # Run after Keycloak is up; realms master and the configured shared realm must exist
 # (master is built-in; the shared realm is imported via --import-realm).
