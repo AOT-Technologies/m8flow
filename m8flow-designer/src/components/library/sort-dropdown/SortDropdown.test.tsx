@@ -133,4 +133,33 @@ describe('SortDropdown', () => {
     await user.type(await screen.findByRole('searchbox'), 'zzz');
     expect(screen.getByText('No matching groups')).toBeInTheDocument();
   });
+
+  it('caps the panel width and exposes long labels via title', async () => {
+    const user = userEvent.setup();
+    const long = 'Comprehensive End-to-End Business Process Management '.repeat(4).trim();
+    render(
+      <SortDropdown
+        label="Group"
+        options={[{ label: 'All groups', value: '' }, { label: long, value: 'long' }]}
+        value=""
+        onChange={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Group: All groups' }));
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'max-w-[min(22rem,var(--radix-dropdown-menu-content-available-width))]',
+    );
+    expect(screen.getByTitle(long)).toHaveClass('truncate');
+  });
+
+  it('clamps the minimum width to the available width on a constrained viewport', async () => {
+    // jsdom has no layout, so assert the clamp itself: without it the 220px /
+    // trigger-width minimum beats max-width and the panel overflows.
+    const user = userEvent.setup();
+    render(<SortDropdown label="Status" options={OPTIONS} value="all" onChange={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Status: All' }));
+    expect(await screen.findByRole('menu')).toHaveClass(
+      'min-w-[min(max(220px,var(--radix-dropdown-menu-trigger-width)),var(--radix-dropdown-menu-content-available-width))]',
+    );
+  });
 });

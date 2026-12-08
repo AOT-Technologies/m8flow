@@ -101,7 +101,11 @@ const SortDropdown = React.forwardRef<HTMLButtonElement, SortDropdownProps>(
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          className="min-w-[max(220px,var(--radix-dropdown-menu-trigger-width))]"
+          // Width follows the trigger, not the longest label: long option
+          // names truncate (full text in `title`) instead of widening the
+          // panel past the screen edge. Both bounds are clamped to the
+          // available width, since CSS lets min-width win over max-width.
+          className="min-w-[min(max(220px,var(--radix-dropdown-menu-trigger-width)),var(--radix-dropdown-menu-content-available-width))] max-w-[min(22rem,var(--radix-dropdown-menu-content-available-width))]"
         >
           {searchPlaceholder ? (
             <input
@@ -140,7 +144,7 @@ const SortDropdown = React.forwardRef<HTMLButtonElement, SortDropdownProps>(
                 className={option.description ? "items-start" : undefined}
               >
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{option.label}</span>
+                  <span className="truncate" title={option.label}>{option.label}</span>
                   {option.description ? (
                     <span className="text-xs font-normal text-muted-foreground">
                       {option.description}
