@@ -9,6 +9,7 @@ import { Modal } from '@/components/library/modal/Modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ApiError } from '@/lib/api';
 
 const TYPED = [
   { value: 'bpmn', label: 'BPMN', suffix: '.bpmn' },
@@ -91,7 +92,10 @@ export function AddProcessModelFileDialog({
       await onCreate(input);
       onCreated(resolved);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : t('processModelDetail.addFile.failed'));
+      setError(
+        (err instanceof ApiError && err.serverMessage)
+          || (err instanceof Error ? err.message : t('processModelDetail.addFile.failed')),
+      );
     } finally {
       setSubmitting(false);
     }
