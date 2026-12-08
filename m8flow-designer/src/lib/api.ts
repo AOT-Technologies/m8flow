@@ -726,6 +726,8 @@ export type ProcessModelDetail = ProcessModelVersionState & {
   timer_start_schedules: ProcessModelTimerStartSchedule[];
   files: ProcessModelDetailFile[];
   collaboration_participants?: CollaborationParticipant[] | null;
+  /** Set when every start event is conditional: starting needs matching data. */
+  start_conditions?: string[] | null;
 };
 
 export function processModelDetailPath(
@@ -884,8 +886,10 @@ export type StartProcessInstanceResult = {
 };
 
 export type ProcessStartOptions = {
-  bpmn_process_id: string;
+  bpmn_process_id?: string;
   collaboration_correlation_key?: string;
+  /** Start data; a conditional-only process starts when it meets a condition. */
+  variables?: Record<string, string>;
 };
 
 /** Starts a process instance from a model's latest definition (Processes

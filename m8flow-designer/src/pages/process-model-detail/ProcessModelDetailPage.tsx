@@ -218,7 +218,7 @@ export default function ProcessModelDetailPage() {
         onStart={
           canStart
             ? async () => {
-                const result = await start(modifiedId, tenantId, detail.collaboration_participants);
+                const result = await start(modifiedId, tenantId, detail.collaboration_participants, detail.start_conditions);
                 if (result) navigate(`/process-instances/${result.id}`);
               }
             : undefined

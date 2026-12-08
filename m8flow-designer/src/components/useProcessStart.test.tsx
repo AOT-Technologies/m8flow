@@ -10,11 +10,11 @@ import { useProcessStart } from './useProcessStart';
 
 vi.mock('@/lib/api', () => ({ startProcessInstance: vi.fn().mockResolvedValue({ id: 12 }) }));
 
-function Harness({ participants }: { participants?: CollaborationParticipant[] }) {
+function Harness({ participants, conditions }: { participants?: CollaborationParticipant[]; conditions?: string[] }) {
   const { start, picker } = useProcessStart();
   return (
     <>
-      <button onClick={() => void start('orders:collaboration', 'orders', participants)}>Open start</button>
+      <button onClick={() => void start('orders:collaboration', 'orders', participants, conditions)}>Open start</button>
       {picker}
     </>
   );
@@ -43,5 +43,21 @@ it('selects a manual pool and forwards the exact correlation key', async () => {
   expect(startProcessInstance).toHaveBeenCalledWith('orders:collaboration', 'orders', {
     bpmn_process_id: 'Order',
     collaboration_correlation_key: 'Order 123',
+  });
+});
+
+it('asks for start data when the process starts on a condition', async () => {
+  vi.clearAllMocks();
+  render(<Harness conditions={['stock_level < 10']} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Open start' }));
+  expect(startProcessInstance).not.toHaveBeenCalled();
+  expect(screen.getByText('stock_level < 10')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+  await user.type(screen.getByRole('textbox', { name: 'Variable' }), 'stock_level');
+  await user.type(screen.getByRole('textbox', { name: 'Value' }), '5');
+  await user.click(screen.getByRole('button', { name: 'Start' }));
+  expect(startProcessInstance).toHaveBeenCalledWith('orders:collaboration', 'orders', {
+    variables: { stock_level: '5' },
   });
 });

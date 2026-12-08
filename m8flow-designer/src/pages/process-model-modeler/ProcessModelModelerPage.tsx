@@ -623,7 +623,7 @@ export default function ProcessModelModelerPage() {
     setStartedWhileEditing(null);
     try {
       const detail = await fetchProcessModelDetail(modifiedId, effectiveTenantId).catch(() => null);
-      const result = await start(modifiedId, effectiveTenantId, detail?.collaboration_participants);
+      const result = await start(modifiedId, effectiveTenantId, detail?.collaboration_participants, detail?.start_conditions);
       if (!result) {
         setLifecycleBusy(null);
         return;
