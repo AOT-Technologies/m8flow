@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 import { validateProcessIoSetMembership } from 'm8flow-bpmn/lib/features/callActivityDataMappingModel';
 
 export type CallActivityProcessIo = {

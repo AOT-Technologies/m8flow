@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 /** BPMN moddle helpers for Call Activity data-association mappings. */
 
 export type CallActivityProcessIo = {
