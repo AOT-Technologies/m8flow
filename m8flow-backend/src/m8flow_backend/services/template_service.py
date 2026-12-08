@@ -176,6 +176,11 @@ class TemplateService:
         )
         if not has_bpmn:
             raise ApiError("missing_fields", "At least one BPMN file is required", status_code=400)
+        # Same catalog check a process model gets, so a template that could
+        # never become a model is refused at import instead of at use.
+        for file_name, content in files:
+            if file_type_from_filename(file_name) == "bpmn":
+                versioned.validate_bpmn(versioned.decode_xml(content, "BPMN"))
 
         file_entries: list[dict] = []
         for file_name, content in files:
