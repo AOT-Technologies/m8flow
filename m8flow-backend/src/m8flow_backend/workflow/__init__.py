@@ -34,6 +34,7 @@ from m8flow_core.models.bpmn_process_definition import (
 from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
 from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
+from m8flow_core.models.signals import SignalSubscriptionModel
 from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
 from m8flow_backend.errors import ApiError, map_bpmn_error
@@ -406,7 +407,7 @@ def reconcile_process_model_timer_starts(
     active_definition_id: int | None = None,
     tenant_lock_held: bool = False,
 ) -> None:
-    """Keep core timer-start jobs aligned with the catalog's deployed state.
+    """Keep core timer and signal starts aligned with the catalog's deployed state.
 
     Core owns BPMN parsing, timer evaluation, and scheduler execution. The host
     owns the catalog lifecycle, so it removes jobs for draft/paused models and
@@ -547,6 +548,26 @@ def reconcile_process_model_timer_starts(
             SchedulerJobModel.bpmn_process_definition_id != active_definition_id
         )
     session.execute(jobs_to_remove)
+    _sync_model_signal_starts(
+        session, tenant_id=tenant_id, model_id=process_model_identifier,
+        active_definition_ids={active_definition_id} if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED else set(),
+    )
+
+
+def _sync_model_signal_starts(
+    session: Session, *, tenant_id: str, model_id: str, active_definition_ids: set[int],
+) -> None:
+    # Core imports choose one definition per model. A host release can contain
+    # several BPMN files, and its published lifecycle determines which can start.
+    for subscription in session.scalars(select(SignalSubscriptionModel).where(
+        SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+        SignalSubscriptionModel.process_model_identifier == model_id,
+        SignalSubscriptionModel.kind == "start",
+    )):
+        subscription.active = subscription.definition_id in active_definition_ids
+    session.flush()
+
+
 def _model_definitions(session: Session, *, tenant_id: str, model_id: str):
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 
@@ -618,6 +639,7 @@ def deploy_release(
     for job in jobs:
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=current_ids)
     session.flush()
 
 
@@ -632,9 +654,11 @@ def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
 
 
 def disable_model_timers(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Disable new timer and signal starts; retain running instances and captured deliveries."""
     definitions = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
     for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}):
         session.delete(job)
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set())
     session.flush()
 
 
@@ -4053,7 +4077,33 @@ def run_due(
     worker_id: str = "inline",
     tenant_id: str | None = None,
 ) -> int:
-    """Poll due scheduler jobs, including collaboration message delivery.
+    """Poll due scheduler jobs and durable signal deliveries for an explicit tenant.
+
+    Reserve one slot for signals so a busy scheduler cannot starve them. A
+    positive limit of one allows one item from each queue (at most two total).
+    With no explicit tenant, only scheduler jobs run and the limit is unchanged.
+    """
+    return _run_due_bounded(
+        session, now=now, limit=2 if tenant_id is not None and limit == 1 else limit,
+        worker_id=worker_id, tenant_id=tenant_id,
+        queue_limit=1 if limit == 1 else None,
+    )
+
+
+def _run_due_bounded(
+    session: Session,
+    *,
+    now: datetime | None = None,
+    limit: int = 100,
+    worker_id: str = "inline",
+    tenant_id: str | None = None,
+    queue_limit: int | None = None,
+) -> int:
+    """Drain both queues within the caller's remaining aggregate budget.
+
+    ``queue_limit`` caps each queue separately for a public singleton poll.
+    A final single remaining slot goes to signals first, then scheduler jobs
+    if no signal is ready. It must not expand the caller's aggregate budget.
 
     The single-process timer-start, intermediate-timer, and
     process-retry job paths handled here call into m8flow_core
@@ -4076,13 +4126,40 @@ def run_due(
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
     try:
-        return api.run_due_scheduler_jobs(
-            session,
-            now=now,
-            limit=limit,
-            worker_id=worker_id,
-            tenant_id=tenant_id,
-        )
+        if limit <= 0:
+            # Preserve core's validation and the host's existing error mapping.
+            return api.run_due_scheduler_jobs(
+                session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        scheduler_limit = limit if tenant_id is None else limit - 1
+        if queue_limit is not None:
+            scheduler_limit = min(scheduler_limit, queue_limit)
+        scheduler_processed = 0
+        if scheduler_limit > 0:
+            scheduler_processed = api.run_due_scheduler_jobs(
+                session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        processed = scheduler_processed
+        # Core's timer/message scheduler does not drain the signal registry.
+        # The caller commits workflow advancement and consumption together.
+        if tenant_id is not None and processed < limit:
+            signal_limit = limit - processed
+            if queue_limit is not None:
+                signal_limit = min(signal_limit, queue_limit)
+            processed += len(api.execute_command(
+                session,
+                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=signal_limit),
+            ))
+        # Reuse the signal reservation when it was not needed, but do not
+        # repoll a scheduler queue that already returned an underfilled batch.
+        scheduler_remaining = limit - processed
+        if queue_limit is not None:
+            scheduler_remaining = min(scheduler_remaining, queue_limit - scheduler_processed)
+        if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
+            processed += api.run_due_scheduler_jobs(
+                session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        return processed
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
 

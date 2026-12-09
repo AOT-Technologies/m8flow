@@ -1047,7 +1047,7 @@ requires-dist = [
     { name = "opentelemetry-instrumentation-requests", marker = "extra == 'flask'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-starlette", marker = "extra == 'asgi'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-wsgi", marker = "extra == 'flask'", specifier = ">=0.48b0" },
-    { name = "opentelemetry-sdk", specifier = ">=1.27.0" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45.2,<1.46" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
 ]
 provides-extras = ["flask", "asgi", "dev"]

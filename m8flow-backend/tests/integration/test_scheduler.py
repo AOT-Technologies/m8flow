@@ -55,6 +55,8 @@ def test_intermediate_timer_waits_until_due_then_releases_the_user_task():
 
     tenant_id = new_tenant_id("timer")
     other_tenant = new_tenant_id("timer-other")
+    with tenant_session(other_tenant) as session:
+        provision_member(session, tenant_id=other_tenant, role="editor")
     with tenant_session(tenant_id) as session:
         editor = provision_member(session, tenant_id=tenant_id, role="editor")
         save_model(session, tenant_id=tenant_id, user_id=editor.id, path=MODEL, fixture="timer_then_approval.bpmn")
@@ -141,6 +143,7 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
 
     tenant_ids = [new_tenant_id("celery-multi-a"), new_tenant_id("celery-multi-b")]
     instances: dict[str, tuple[int, int]] = {}
+    due_times: list[datetime] = []
 
     for tenant_id in tenant_ids:
         with tenant_session(tenant_id) as session:
@@ -161,8 +164,8 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
             )
             instances[tenant_id] = (instance.id, editor.id)
 
-        # Make each persisted job due so one Beat task invocation can poll both
-        # tenants without relying on timer-duration sleeps or CI scheduling.
+        # The engine evaluates its persisted BPMN timer against the wall clock;
+        # backdating only the scheduler job does not make that timer expire.
         with tenant_session(tenant_id) as session:
             (job,) = session.scalars(
                 sa.select(SchedulerJobModel).where(
@@ -170,7 +173,11 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
                 )
             ).all()
             assert job.job_type == "intermediate_timer"
-            job.run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            due_times.append(job.run_at)
+
+    delay = (max(due_times) - datetime.now(timezone.utc)).total_seconds()
+    if delay > 0:
+        time.sleep(delay + 0.05)
 
     assert poll_due_task.apply().get() == 2
 

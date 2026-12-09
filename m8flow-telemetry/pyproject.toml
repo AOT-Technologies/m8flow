@@ -11,7 +11,7 @@ license = "Apache-2.0"
 authors = [{ name = "AOT Technologies", email = "opensource@aot-technologies.com" }]
 dependencies = [
   "opentelemetry-api>=1.45.2",
-  "opentelemetry-sdk>=1.27.0",
+  "opentelemetry-sdk>=1.45.2,<1.46",
   "opentelemetry-exporter-otlp>=1.27.0",
   "opentelemetry-instrumentation>=0.48b0",
   "opentelemetry-instrumentation-logging>=0.61b0",

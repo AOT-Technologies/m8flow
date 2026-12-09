@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from celery import Celery
 
 from m8flow_backend.identity import ensure_tenant
@@ -114,7 +115,7 @@ def test_poll_due_jobs_runs_per_active_tenant_never_none(monkeypatch, db_session
         calls.append((kwargs.get("tenant_id"), get_context_tenant_id()))
         return 0
 
-    monkeypatch.setattr("m8flow_backend.workflow.run_due", fake_run_due)
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     processed = poll_due_jobs(limit=100, worker_id="test-worker")
 
     assert processed == 0
@@ -129,7 +130,7 @@ def test_poll_due_jobs_with_no_tenants_does_not_call_run_due(monkeypatch, db_ses
         called.append(kwargs)
         return 1
 
-    monkeypatch.setattr("m8flow_backend.workflow.run_due", fake_run_due)
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     assert poll_due_jobs() == 0
     assert called == []
 
@@ -151,9 +152,28 @@ def test_poll_due_jobs_shares_remaining_limit_across_tenants(monkeypatch, db_ses
             return 20
         return 1
 
-    monkeypatch.setattr("m8flow_backend.workflow.run_due", fake_run_due)
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     assert poll_due_jobs(limit=100, worker_id="test-worker") == 100
     assert seen_limits == [100, 20]
+
+
+@pytest.mark.parametrize("limit,first_count,expected_limits", [(1, 1, [2, 1]), (3, 2, [3, 1])])
+def test_poll_due_jobs_does_not_expand_last_tenant_budget(
+    monkeypatch, db_session, limit, first_count, expected_limits,
+):
+    for tenant_id in ("t1", "t2", "t3"):
+        ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    db_session.commit()
+    seen_limits = []
+
+    def fake_run_due(session, **kwargs):
+        seen_limits.append(kwargs["limit"])
+        assert kwargs["queue_limit"] == (1 if limit == 1 else None)
+        return first_count if kwargs["tenant_id"] == "t1" else 1
+
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
+    assert poll_due_jobs(limit=limit) == max(2, limit)
+    assert seen_limits == expected_limits
 
 
 def test_worker_process_installs_postgres_rls_hook():
