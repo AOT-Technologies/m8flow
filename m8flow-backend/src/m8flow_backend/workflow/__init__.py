@@ -3152,9 +3152,12 @@ def get_instance_detail_for_designer(
             "typename": typename,
             "state": "ERROR" if guid in failed_task_guids else state,
             "last_state_change": _last_state_change(properties_json),
-            # Spiff's CallActivity spec is the BPMN process id it calls.
+            # Core's task-definition spec is the BPMN process id called by
+            # both the legacy and mapped call-activity task types.
             "called_process_identifier": (
-                (definition_json or {}).get("spec") if typename == "CallActivity" else None
+                (definition_json or {}).get("spec")
+                if typename in {"CallActivity", "MappedCallActivity"}
+                else None
             ),
         }
         for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows
