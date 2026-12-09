@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -16,6 +17,8 @@ from m8flow_core.models.bpmn_process_definition import (
 )
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel
+from m8flow_core.models.task import TaskModel
+from m8flow_core.models.task_definition import TaskDefinitionModel
 
 from m8flow_backend import catalog, workflow
 from m8flow_backend.catalog import versions
@@ -124,6 +127,19 @@ def _timer_jobs(session, tenant_id: str, model_id: str):
                 SchedulerJobModel.job_type.in_(("timer_start", "timer_start_occurrence")),
             )
             .order_by(SchedulerJobModel.job_type, SchedulerJobModel.run_at)
+        ).all()
+    )
+
+
+def _instance_task_ids(session, tenant_id: str, instance_id: int) -> set[str]:
+    return set(
+        session.scalars(
+            sa.select(TaskDefinitionModel.bpmn_identifier)
+            .join(TaskModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
+            .where(
+                TaskModel.process_instance_id == instance_id,
+                TaskModel.m8f_tenant_id == tenant_id,
+            )
         ).all()
     )
 
@@ -455,18 +471,131 @@ def test_timer_start_lifecycle_publishes_recurring_independent_instances_and_pau
     ]
 
 
-def test_process_model_api_publication_reconciles_timer_start_jobs(
-    client, db_session, monkeypatch, tmp_path
+def test_sample_with_manual_and_timer_starts_schedules_and_keeps_paths_independent(
+    db_session, monkeypatch, tmp_path
 ):
-    """Exercise the catalog lifecycle through the same API used by the designer."""
-    tenant_id = "timer-api-lifecycle-tenant"
-    model_id = "timers/api-published"
+    tenant_id = "timer-manual-start-tenant"
+    model_id = "timers/manual-and-timer"
+    sample_path = (
+        Path(__file__).parents[2]
+        / "fixtures"
+        / "timer_start"
+        / "row05-timer-plus-manual-start.bpmn"
+    )
+    sample_bpmn = sample_path.read_text(encoding="utf-8")
     user = _seed_model(
         db_session,
         monkeypatch,
         tmp_path,
         tenant_id=tenant_id,
         model_id=model_id,
+        bpmn=sample_bpmn,
+    )
+
+    # Importing the draft must not schedule it. Publishing should activate the
+    # timer even though the same process also has a plain start event.
+    assert _timer_jobs(db_session, tenant_id, model_id) == []
+    published = catalog.update_process_model_metadata(
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+        status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+    )
+    workflow.reconcile_process_model_timer_starts(
+        db_session,
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+        status=published["status"],
+        user_id=user.id,
+    )
+    schedule = _timer_jobs(db_session, tenant_id, model_id)
+    assert [job.job_type for job in schedule] == ["timer_start"]
+    initial_job_id = schedule[0].id
+    initial_run_at = schedule[0].run_at
+    assert len(
+        workflow.list_process_model_timer_start_schedules(
+            db_session,
+            tenant_id=tenant_id,
+            process_model_identifier=model_id,
+        )
+    ) == 1
+
+    # A direct/manual start must take the manual branch and leave the timer's
+    # identity and next-fire time untouched.
+    manual_instance = workflow.start(
+        db_session,
+        tenant_id=tenant_id,
+        user_id=user.id,
+        process_model_identifier=model_id,
+    )
+    manual_task_ids = _instance_task_ids(db_session, tenant_id, manual_instance.id)
+    assert "Task_manual" in manual_task_ids
+    assert "Task_timer" not in manual_task_ids
+    schedule_after_manual_start = _timer_jobs(db_session, tenant_id, model_id)
+    assert len(schedule_after_manual_start) == 1
+    assert schedule_after_manual_start[0].id == initial_job_id
+    assert schedule_after_manual_start[0].run_at == initial_run_at
+
+    # Drive all three R3/PT2M occurrences without waiting. Each scheduled
+    # instance must use the timer branch, and the manual instance remains a
+    # separate fourth instance.
+    timer_instance_ids: list[int] = []
+    recurring_job = schedule_after_manual_start[0]
+    now = datetime.now(timezone.utc)
+    for _ in range(3):
+        recurring_job.run_at = now - timedelta(seconds=1)
+        db_session.commit()
+        _poll_twice(db_session, tenant_id=tenant_id)
+
+        current_ids = set(
+            db_session.scalars(
+                sa.select(ProcessInstanceModel.id).where(
+                    ProcessInstanceModel.m8f_tenant_id == tenant_id
+                )
+            ).all()
+        )
+        new_ids = current_ids - {manual_instance.id, *timer_instance_ids}
+        assert len(new_ids) == 1
+        timer_instance_id = new_ids.pop()
+        timer_instance_ids.append(timer_instance_id)
+        timer_task_ids = _instance_task_ids(db_session, tenant_id, timer_instance_id)
+        assert "Task_timer" in timer_task_ids
+        assert "Task_manual" not in timer_task_ids
+
+        remaining_schedule = _timer_jobs(db_session, tenant_id, model_id)
+        if len(timer_instance_ids) < 3:
+            assert len(remaining_schedule) == 1
+            assert remaining_schedule[0].id == initial_job_id
+        else:
+            assert remaining_schedule == []
+
+    assert len(
+        db_session.scalars(
+            sa.select(ProcessInstanceModel.id).where(
+                ProcessInstanceModel.m8f_tenant_id == tenant_id
+            )
+        ).all()
+    ) == 4
+
+
+def test_process_model_api_publication_reconciles_timer_start_jobs(
+    client, db_session, monkeypatch, tmp_path
+):
+    """Exercise the catalog lifecycle through the same API used by the designer."""
+    tenant_id = "timer-api-lifecycle-tenant"
+    model_id = "timers/api-published"
+    sample_bpmn = (
+        Path(__file__).parents[2]
+        / "fixtures"
+        / "timer_start"
+        / "row05-timer-plus-manual-start.bpmn"
+    ).read_text(encoding="utf-8")
+    user = _seed_model(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        tenant_id=tenant_id,
+        model_id=model_id,
+        bpmn=sample_bpmn,
     )
     user = ensure_user(
         db_session,
@@ -509,28 +638,62 @@ def test_process_model_api_publication_reconciles_timer_start_jobs(
     manual_start = client.post(start_url, headers=headers)
     assert manual_start.status_code == 201, manual_start.get_json()
     manual_instance_id = manual_start.get_json()["id"]
+    manual_task_ids = _instance_task_ids(db_session, tenant_id, manual_instance_id)
+    assert "Task_manual" in manual_task_ids
+    assert "Task_timer" not in manual_task_ids
+    recurring_job_id = jobs[0].id
+    recurring_run_at = jobs[0].run_at
     assert len(_timer_jobs(db_session, tenant_id, model_id)) == 1
-    assert db_session.scalar(
-        sa.select(sa.func.count(ProcessInstanceModel.id)).where(
-            ProcessInstanceModel.m8f_tenant_id == tenant_id
-        )
-    ) == 1
+    assert _timer_jobs(db_session, tenant_id, model_id)[0].run_at == recurring_run_at
 
-    jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db_session.commit()
-    _poll_celery_twice()
+    # Exercise three R3/PT2M occurrences through the same Celery poll task used
+    # in production. Move each due time into the past so the test stays fast.
+    scheduled_instance_ids: list[int] = []
+    for occurrence in range(3):
+        recurring_job = next(
+            job
+            for job in _timer_jobs(db_session, tenant_id, model_id)
+            if job.job_type == "timer_start"
+        )
+        assert recurring_job.id == recurring_job_id
+        recurring_job.run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db_session.commit()
+        _poll_celery_twice()
+        db_session.expire_all()
+
+        current_instance_ids = set(
+            db_session.scalars(
+                sa.select(ProcessInstanceModel.id).where(
+                    ProcessInstanceModel.m8f_tenant_id == tenant_id
+                )
+            ).all()
+        )
+        new_instance_ids = current_instance_ids - {
+            manual_instance_id,
+            *scheduled_instance_ids,
+        }
+        assert len(new_instance_ids) == 1
+        scheduled_instance_id = new_instance_ids.pop()
+        scheduled_instance_ids.append(scheduled_instance_id)
+        timer_task_ids = _instance_task_ids(
+            db_session, tenant_id, scheduled_instance_id
+        )
+        assert "Task_timer" in timer_task_ids
+        assert "Task_manual" not in timer_task_ids
+
+        remaining_jobs = _timer_jobs(db_session, tenant_id, model_id)
+        if occurrence < 2:
+            assert len(remaining_jobs) == 1
+            assert remaining_jobs[0].id == recurring_job_id
+        else:
+            assert remaining_jobs == []
+
+    assert len(scheduled_instance_ids) == 3
     assert db_session.scalar(
         sa.select(sa.func.count(ProcessInstanceModel.id)).where(
             ProcessInstanceModel.m8f_tenant_id == tenant_id
         )
-    ) == 2
-    scheduled_instance_ids = db_session.scalars(
-        sa.select(ProcessInstanceModel.id).where(
-            ProcessInstanceModel.m8f_tenant_id == tenant_id,
-            ProcessInstanceModel.id != manual_instance_id,
-        )
-    ).all()
-    assert len(scheduled_instance_ids) == 1
+    ) == 4
 
     # Both pause and unpublish stop already queued future starts/occurrences.
     paused = client.put(model_url, headers=headers, json={"status": "paused"})
