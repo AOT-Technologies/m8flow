@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   associationMappings,
+  removeMapping,
   validateMappingReferences,
   validateProcessIoSetMembership,
   writeMappings,
@@ -175,6 +176,109 @@ describe('call activity data mappings', () => {
       )).toHaveLength(1);
     },
   );
+
+  it.each([
+    ['input' as const],
+    ['output' as const],
+  ])('removes one persisted %s mapping without clearing the other rows', async (direction) => {
+    const first = direction === 'input'
+      ? { source: 'customerName', target: 'patientName' }
+      : { source: 'eligible', target: 'decision' };
+    const second = direction === 'input'
+      ? { source: 'backupCustomerName', target: 'alternateName' }
+      : { source: 'approved', target: 'backupDecision' };
+    const expandedBpmn = direction === 'input'
+      ? BPMN
+        .replace('<bpmn:property id="customerName" />', '<bpmn:property id="customerName" />\n    <bpmn:property id="backupCustomerName" />')
+        .replace('<bpmn:dataInput id="patientName" name="patientName" />', '<bpmn:dataInput id="patientName" name="patientName" />\n      <bpmn:dataInput id="alternate" name="alternateName" />')
+        .replace('<bpmn:dataInputRefs>patientName</bpmn:dataInputRefs>', '<bpmn:dataInputRefs>patientName</bpmn:dataInputRefs><bpmn:dataInputRefs>alternate</bpmn:dataInputRefs>')
+      : BPMN
+        .replace('<bpmn:property id="decision" />', '<bpmn:property id="decision" />\n    <bpmn:property id="backupDecision" />')
+        .replace('<bpmn:dataOutput id="eligible" name="eligible" />', '<bpmn:dataOutput id="eligible" name="eligible" />\n      <bpmn:dataOutput id="approved" name="approved" />')
+        .replace('<bpmn:dataOutputRefs>eligible</bpmn:dataOutputRefs>', '<bpmn:dataOutputRefs>eligible</bpmn:dataOutputRefs><bpmn:dataOutputRefs>approved</bpmn:dataOutputRefs>');
+    const { moddle, rootElement, callActivity } = await importBpmn(expandedBpmn);
+    const commandStack = { execute: applyModdleUpdateCommand() };
+    const mappings = [first, second];
+    const childOptions = direction === 'input'
+      ? [{ id: 'patientName', name: 'patientName' }, { id: 'alternate', name: 'alternateName' }]
+      : [{ id: 'eligible', name: 'eligible' }, { id: 'approved', name: 'approved' }];
+    const processIo: CallActivityProcessIo = direction === 'input'
+      ? { inputs: childOptions, outputs: childIo.outputs }
+      : { inputs: childIo.inputs, outputs: childOptions };
+
+    writeMappings({ businessObject: callActivity }, direction, mappings, moddle, commandStack);
+    const openedMappings = associationMappings({ businessObject: callActivity }, direction);
+    expect(removeMapping(
+      { businessObject: callActivity },
+      direction,
+      openedMappings,
+      0,
+      rootElement,
+      processIo,
+      moddle,
+      commandStack,
+    )).toBeNull();
+
+    const { xml } = await moddle.toXML(rootElement, { format: true });
+    const reloaded = await importBpmn(xml);
+    expect(associationMappings({ businessObject: reloaded.callActivity }, direction)).toEqual([second]);
+  });
+
+  it.each([
+    [
+      'assignment',
+      '<bpmn:assignment><bpmn:from>customerName</bpmn:from><bpmn:to>calculatedName</bpmn:to></bpmn:assignment>',
+      '<bpmn:assignment',
+    ],
+    [
+      'transformation',
+      '<bpmn:transformation>customerName + "-calculated"</bpmn:transformation>',
+      '<bpmn:transformation',
+    ],
+  ])('preserves a one-to-one association with a %s when saving editable mappings', async (
+    _kind,
+    complexAssociationChild,
+    expectedXml,
+  ) => {
+    const withComplexAssociation = BPMN.replace(
+      '<bpmn:callActivity id="Call_Child" calledElement="Child_Process" />',
+      `<bpmn:callActivity id="Call_Child" calledElement="Child_Process">
+        <bpmn:ioSpecification id="Call_IOSpec">
+          <bpmn:dataInput id="callPatientName" name="patientName" />
+          <bpmn:dataInput id="callCalculatedName" name="calculatedName" />
+          <bpmn:inputSet id="Call_InputSet">
+            <bpmn:dataInputRefs>callPatientName</bpmn:dataInputRefs>
+            <bpmn:dataInputRefs>callCalculatedName</bpmn:dataInputRefs>
+          </bpmn:inputSet>
+        </bpmn:ioSpecification>
+        <bpmn:dataInputAssociation id="Simple_Association">
+          <bpmn:sourceRef>customerName</bpmn:sourceRef>
+          <bpmn:targetRef>callPatientName</bpmn:targetRef>
+        </bpmn:dataInputAssociation>
+        <bpmn:dataInputAssociation id="Complex_Association">
+          <bpmn:sourceRef>customerName</bpmn:sourceRef>
+          <bpmn:targetRef>callCalculatedName</bpmn:targetRef>
+          ${complexAssociationChild}
+        </bpmn:dataInputAssociation>
+      </bpmn:callActivity>`,
+    );
+    const { moddle, rootElement, callActivity } = await importBpmn(withComplexAssociation);
+    const element = { businessObject: callActivity };
+    const commandStack = { execute: applyModdleUpdateCommand() };
+    const visibleMappings = associationMappings(element, 'input');
+
+    expect(visibleMappings).toEqual([{ source: 'customerName', target: 'patientName' }]);
+
+    writeMappings(element, 'input', visibleMappings, moddle, commandStack);
+
+    const { xml } = await moddle.toXML(rootElement, { format: true });
+    expect(xml).toContain(expectedXml);
+    const reloaded = await importBpmn(xml);
+    expect(associationMappings({ businessObject: reloaded.callActivity }, 'input')).toEqual([
+      { source: 'customerName', target: 'patientName' },
+    ]);
+    expect(reloaded.callActivity.dataInputAssociations).toHaveLength(2);
+  });
 
   it('reports missing parent references and stale child declarations', async () => {
     const { rootElement, callActivity } = await importBpmn(BPMN);

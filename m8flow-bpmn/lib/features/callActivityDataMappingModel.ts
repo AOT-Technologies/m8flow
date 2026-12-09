@@ -14,6 +14,13 @@ export type MappingDraft = { source: string; target: string };
 
 export type ProcessIoSet = { refs: string[] };
 
+function isEditableSimpleAssociation(association: any): boolean {
+  return (association.sourceRef ?? []).length === 1
+    && Boolean(association.targetRef)
+    && !(association.assignment ?? []).length
+    && !association.transformation;
+}
+
 export function validateProcessIoSetMembership(
   items: { id: string; name: string }[],
   sets: ProcessIoSet[],
@@ -63,9 +70,10 @@ export function associationMappings(element: any, direction: 'input' | 'output')
     const sources = association.sourceRef ?? [];
     const source = sources[0];
     const target = association.targetRef;
-    // Keep complex BPMN associations untouched. This first UI supports a
-    // single source and target, which is the runtime-supported mapping subset.
-    if (!source || !target || sources.length !== 1) return [];
+    // Keep associations with assignments or transformations untouched. The
+    // editor only supports plain one-to-one mappings and must not discard the
+    // additional BPMN execution logic when the user saves another row.
+    if (!isEditableSimpleAssociation(association) || !source || !target) return [];
     return direction === 'input'
       ? [{ source: source.id ?? '', target: target.name ?? '' }]
       : [{ source: source.name ?? '', target: target.id ?? '' }];
@@ -209,6 +217,37 @@ export function validateMappingReferences(
   return errors;
 }
 
+/** Remove one mapping and persist the remaining valid rows. A null result means
+ * there are no unsaved drafts; an array result keeps incomplete/invalid rows
+ * editable until they can be saved. */
+export function removeMapping(
+  element: any,
+  direction: 'input' | 'output',
+  mappings: MappingDraft[],
+  index: number,
+  definitions: any,
+  processIo: CallActivityProcessIo | null,
+  moddle: any,
+  commandStack: any,
+): MappingDraft[] | null {
+  const next = mappings.filter((_item, mappingIndex) => mappingIndex !== index);
+  if (next.length === 0) {
+    writeMappings(element, direction, [], moddle, commandStack);
+    return null;
+  }
+
+  const canPersist = next.every((item) => item.source.trim() && item.target.trim())
+    && next.every((item) =>
+      validateMappingReferences(item, direction, definitions, processIo, element.businessObject).length === 0,
+    );
+  if (canPersist) {
+    writeMappings(element, direction, next, moddle, commandStack);
+    return null;
+  }
+
+  return next;
+}
+
 function nextId(moddle: any, prefix: string): string {
   return moddle.ids?.nextPrefixed?.(prefix) ?? `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -230,9 +269,9 @@ export function writeMappings(
 
   // Preserve associations this panel cannot represent, including multi-source
   // associations, rather than silently deleting XML authored elsewhere.
-  const isSimpleAssociation = (association: any) =>
-    (association.sourceRef ?? []).length === 1 && Boolean(association.targetRef);
-  const preserved = currentAssociations.filter((association: any) => !isSimpleAssociation(association));
+  const preserved = currentAssociations.filter((association: any) =>
+    !isEditableSimpleAssociation(association),
+  );
   const associationObjects: any[] = [...preserved];
   const nextDataObjects: any[] = [];
   for (const draft of mappings) {
@@ -279,7 +318,7 @@ export function writeMappings(
   const dataProperty = direction === 'input' ? 'dataInputs' : 'dataOutputs';
   const setProperty = direction === 'input' ? 'inputSets' : 'outputSets';
   const refsProperty = direction === 'input' ? 'dataInputRefs' : 'dataOutputRefs';
-  const oldAssociatedIds = new Set(currentAssociations.filter(isSimpleAssociation).map((association: any) =>
+  const oldAssociatedIds = new Set(currentAssociations.filter(isEditableSimpleAssociation).map((association: any) =>
     (direction === 'input' ? association.targetRef : association.sourceRef?.[0])?.id,
   ).filter(Boolean));
   const oldDataObjects = ioSpecification[dataProperty] ?? [];

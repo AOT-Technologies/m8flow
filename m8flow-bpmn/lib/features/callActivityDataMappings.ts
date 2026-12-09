@@ -22,6 +22,7 @@ import {
 } from './callActivityDataMappingEvents';
 import {
   associationMappings,
+  removeMapping,
   validateMappingReferences,
   validateProcessIoSetMembership,
   writeMappings,
@@ -157,18 +158,16 @@ function MappingList(props: any) {
   };
   const remove = (index: number) => (event: any) => {
     event?.stopPropagation?.();
-    const next = mappings.filter((_item, mappingIndex) => mappingIndex !== index);
-    if (drafts === null || next.length === 0) {
-      writeMappings(element, direction, [], moddle, commandStack);
-      setDrafts(null);
-    } else if (next.length && next.every((item) => item.source.trim() && item.target.trim()) && next.every((item) =>
-      validateMappingReferences(item, direction, definitions, processIo, element.businessObject).length === 0,
-    )) {
-      writeMappings(element, direction, next, moddle, commandStack);
-      setDrafts(null);
-    } else {
-      setDrafts(next);
-    }
+    setDrafts(removeMapping(
+      element,
+      direction,
+      mappings,
+      index,
+      definitions,
+      processIo,
+      moddle,
+      commandStack,
+    ));
   };
 
   const items = mappings.map((mapping, index) => {
