@@ -57,6 +57,11 @@ def setup_logging() -> None:
                 pass
 
 
+def log_safe(value: object) -> str:
+    """Escape CR/LF so caller-supplied values cannot forge extra log lines."""
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
+
 def get_logger(name: str | None = None) -> logging.Logger:
     """Get a logger instance."""
     if name is None:

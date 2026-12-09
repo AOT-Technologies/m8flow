@@ -18,7 +18,7 @@ from mcp.types import ToolAnnotations
 from src.api_client import M8flowAPIClient
 from src.utils.context import get_auth_token
 from src.utils.instances import get_instance, list_instances
-from src.utils.logging import get_logger
+from src.utils.logging import get_logger, log_safe
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -154,7 +154,7 @@ def register_error_tools(mcp: FastMCP) -> None:
             errors = []
             for instance_id, detail in zip(ids, details, strict=True):
                 if isinstance(detail, Exception):
-                    logger.warning(f"Could not read process instance {instance_id}: {detail}")
+                    logger.warning("Could not read process instance %s: %s", log_safe(instance_id), log_safe(detail))
                     continue
                 errors += _extract_errors_from_instance(detail)
             if severity:
