@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Conditional start events on a process pass catalog validation.
 
 m8flow-core watches the process model's facts and starts an instance when the
