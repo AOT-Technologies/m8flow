@@ -180,6 +180,7 @@ export default function ProcessModelModelerPage() {
   const updateVersion = useCallback((version: ProcessModelVersionState) => {
     revisionRef.current = version.working_revision;
     setVersionState({
+      manual_start_available: version.manual_start_available,
       working_revision: version.working_revision,
       published_version: version.published_version,
       draft_version: version.draft_version,
@@ -738,6 +739,7 @@ export default function ProcessModelModelerPage() {
               && !needsTenantToWrite ? () => void handlePublish() : undefined
           }
           onStart={(versionState.working_revision ? versionPermissions?.start : canStartProcesses)
+            && versionState.manual_start_available !== false
             && !needsTenantToWrite ? () => void handleStart() : undefined}
           lifecycleBusy={lifecycleBusy}
         />

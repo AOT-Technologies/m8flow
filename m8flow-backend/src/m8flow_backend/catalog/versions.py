@@ -207,8 +207,15 @@ def draft_number(session: Session, model: ProcessModelState) -> int | None:
 
 
 def fields(session: Session, model: ProcessModelState) -> dict[str, Any]:
+    from m8flow_backend.catalog.versioned import release_manual_start_available
+
     draft = draft_number(session, model)
+    latest = release(session, model, model.latest_version)
     return {
+        "manual_start_available": (
+            release_manual_start_available(latest.contents, model.model_id, model.status)
+            if latest is not None and not model.deleted else False
+        ),
         "published_version": model.latest_version,
         "draft_version": draft,
         "has_unpublished_changes": model.latest_version is not None and draft is not None,

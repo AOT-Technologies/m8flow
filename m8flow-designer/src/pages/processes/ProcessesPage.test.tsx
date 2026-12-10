@@ -348,7 +348,7 @@ describe('ProcessesPage', () => {
     });
   });
 
-  function stubOneModel() {
+  function stubOneModel(manualStartAvailable = true) {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -362,6 +362,7 @@ describe('ProcessesPage', () => {
             last_run_at: null,
             runs_30d: 0,
             status: 'published',
+            manual_start_available: manualStartAvailable,
           },
         ],
       }),
@@ -381,6 +382,15 @@ describe('ProcessesPage', () => {
     // The overflow menu also offers no Delete for these users.
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  it('hides the list Start action for a signal-only release', async () => {
+    stubOneModel(false);
+    renderWithOutlet({
+      scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false, canStartProcesses: true,
+    });
+    expect(await screen.findByText('Invoice Approval')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
   });
 
   it('shows Start for users who can manage processes', async () => {

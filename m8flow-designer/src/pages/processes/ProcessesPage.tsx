@@ -405,7 +405,9 @@ export default function ProcessesPage() {
         }}
         onStartModel={!needsTenantForWrite ? handleStartModel : undefined}
         startPending={startPending}
-        mayStart={(model) => model.working_revision ? Boolean(currentActions?.start.has(model.id)) : Boolean(canStartProcesses)}
+        mayStart={(model) => model.manual_start_available !== false && (
+          model.working_revision ? Boolean(currentActions?.start.has(model.id)) : Boolean(canStartProcesses)
+        )}
         mayPublish={(model) => model.working_revision ? Boolean(currentActions?.publish.has(model.id)) : Boolean(canManageProcessModels)}
         onDeleteModel={canDeleteModel ? handleDeleteModel : undefined}
         onCreateModel={canCreateModel ? () => setCreateOpen(true) : undefined}

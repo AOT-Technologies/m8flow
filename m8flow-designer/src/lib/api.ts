@@ -404,6 +404,7 @@ export function fetchHomeMyTasks(
 export type ProcessModelStatus = 'draft' | 'published' | 'paused';
 
 export type ProcessModelVersionState = {
+  manual_start_available?: boolean;
   published_version?: number | null;
   draft_version?: number | null;
   has_unpublished_changes?: boolean;

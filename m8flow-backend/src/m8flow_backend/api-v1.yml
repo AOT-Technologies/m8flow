@@ -3238,7 +3238,8 @@ paths:
         "409":
           description: >-
             Model cannot start (process_model_not_startable), participant starts through a modeled event
-            (collaboration_participant_not_startable), or core lacks collaboration support
+            (collaboration_participant_not_startable), a modeled signal is required
+            (process_model_signal_start_required), or core lacks collaboration support
             (collaboration_core_upgrade_required).
           content:
             application/json:
@@ -6626,6 +6627,9 @@ components:
     ProcessModelVersionFields:
       type: object
       properties: &process_model_version_fields
+        manual_start_available:
+          type: boolean
+          description: Whether the deployed process model offers a manual Start action
         published_version:
           type: integer
           nullable: true

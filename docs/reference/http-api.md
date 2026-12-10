@@ -160,6 +160,7 @@ instances also include `collaboration_correlation_key` in the response.
 | 400 | `collaboration_participant_required` | No participant was selected |
 | 404 | `collaboration_participant_not_found` | The selected process is outside the executable participants |
 | 409 | `collaboration_participant_not_startable` | The participant starts through a modeled event |
+| 409 | `process_model_signal_start_required` | The published model starts through a modeled signal |
 | 409 | `collaboration_core_upgrade_required` | The installed core version lacks collaboration support |
 
 ## Related pages

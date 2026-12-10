@@ -62,6 +62,22 @@ def poll_due_jobs(*, limit: int = 100, worker_id: str | None = None) -> int:
     return processed
 
 
+def poll_signal_deliveries(*, limit: int = 100) -> int:
+    """Drain a bounded batch for each active tenant in its own transaction."""
+    now = datetime.now(timezone.utc)
+    with session_scope() as session:
+        tenant_ids = _active_tenant_ids(session)
+    processed = 0
+    for tenant_id in tenant_ids:
+        token = set_context_tenant_id(tenant_id)
+        try:
+            with session_scope() as session:
+                processed += workflow.run_signal_jobs(session, tenant_id=tenant_id, now=now, limit=limit)
+        finally:
+            reset_context_tenant_id(token)
+    return processed
+
+
 def create_celery_app():
     app = TenantAwareCelery("m8flow_backend")
     # Worker, Flower and the monitoring page may read this before (or without)
@@ -74,10 +90,15 @@ def create_celery_app():
     )
     app.conf.broker_url = broker
     app.conf.result_backend = os.environ.get("M8FLOW_BACKEND_CELERY_RESULT_BACKEND") or broker
+    poll_seconds = float(os.environ.get("M8FLOW_SCHEDULER_POLL_SECONDS") or 10)
     app.conf.beat_schedule = {
+        "m8flow-signal-deliveries": {
+            "task": "m8flow_backend.scheduler.poll_signal_deliveries_task",
+            "schedule": poll_seconds,
+        },
         "m8flow-run-due": {
             "task": "m8flow_backend.scheduler.poll_due_task",
-            "schedule": float(os.environ.get("M8FLOW_SCHEDULER_POLL_SECONDS") or 10),
+            "schedule": poll_seconds,
         }
     }
     # Set as config rather than --statedb so the worker reports it through inspect conf,
@@ -102,3 +123,8 @@ celery_app = create_celery_app()
 @celery_app.task(name="m8flow_backend.scheduler.poll_due_task")
 def poll_due_task() -> int:
     return poll_due_jobs()
+
+
+@celery_app.task(name="m8flow_backend.scheduler.poll_signal_deliveries_task")
+def poll_signal_deliveries_task() -> int:
+    return poll_signal_deliveries()
