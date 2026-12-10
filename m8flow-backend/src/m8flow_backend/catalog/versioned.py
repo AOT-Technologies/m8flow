@@ -11,7 +11,6 @@ from typing import Any
 from xml.etree.ElementTree import Element, ParseError
 
 from defusedxml.common import DefusedXmlException
-from m8flow_core import api
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
@@ -37,25 +36,8 @@ def version_fields(tenant_id: str, model_id: str, status: str) -> dict[str, Any]
         "draft_version": 1 if status == "draft" else None,
         "has_unpublished_changes": False,
         "working_revision": versions.legacy_revision(legacy[1]) if legacy else None,
-        "manual_start_available": release_manual_start_available(legacy[1], model_id, status) if legacy else False,
+        "manual_start_available": versions.release_manual_start_available(legacy[1], model_id, status) if legacy else False,
     }
-
-
-def manual_start_available(xml: str, *, bpmn_process_id: str | None = None) -> bool:
-    requires_signal = getattr(api, "signal_start_requires_event", None)
-    return requires_signal is None or not requires_signal(xml, bpmn_process_id=bpmn_process_id)
-
-
-def release_manual_start_available(contents: dict[str, Any], model_id: str, status: str) -> bool:
-    if status != "published":
-        return False
-    name = versions.primary_bpmn(contents, model_id)
-    if name is None:
-        return False
-    try:
-        return manual_start_available(bpmn_xml(contents, name), bpmn_process_id=contents.get("primary_process_id"))
-    except (ApiError, api.ValidationError):
-        return False
 
 
 def decode_xml(body: bytes, kind: str) -> str:

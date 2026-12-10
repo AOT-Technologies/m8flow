@@ -4268,7 +4268,7 @@ def _validate_collaboration_start(
 
 
 def _require_manual_start(xml: str, *, bpmn_process_id: str | None = None) -> None:
-    from m8flow_backend.catalog.versioned import manual_start_available
+    from m8flow_backend.catalog.versions import manual_start_available
 
     if not manual_start_available(xml, bpmn_process_id=bpmn_process_id):
         raise ApiError("process_model_signal_start_required", "This process starts through a modeled signal.", 409)

@@ -37,11 +37,14 @@ def upgrade() -> None:
             ),
         )
     if bind.dialect.name == "postgresql":
-        predicate = "m8f_tenant_id = current_setting('app.current_tenant', true)"
-        op.execute(f"ALTER TABLE {_TABLE} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"ALTER TABLE {_TABLE} FORCE ROW LEVEL SECURITY")
-        op.execute(f"DROP POLICY IF EXISTS tenant_scope ON {_TABLE}")
-        op.execute(f"CREATE POLICY tenant_scope ON {_TABLE} USING ({predicate}) WITH CHECK ({predicate})")
+        op.execute("ALTER TABLE signal_start_progress ENABLE ROW LEVEL SECURITY")
+        op.execute("ALTER TABLE signal_start_progress FORCE ROW LEVEL SECURITY")
+        op.execute("DROP POLICY IF EXISTS tenant_scope ON signal_start_progress")
+        op.execute(
+            "CREATE POLICY tenant_scope ON signal_start_progress "
+            "USING (m8f_tenant_id = current_setting('app.current_tenant', true)) "
+            "WITH CHECK (m8f_tenant_id = current_setting('app.current_tenant', true))"
+        )
     _register_deployed_starts(bind)
 
 

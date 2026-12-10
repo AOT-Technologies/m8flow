@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from flask import g, has_app_context
+from m8flow_core import api
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
@@ -206,9 +207,27 @@ def draft_number(session: Session, model: ProcessModelState) -> int | None:
     return latest.version + 1 if latest.contents != model.working else None
 
 
-def fields(session: Session, model: ProcessModelState) -> dict[str, Any]:
-    from m8flow_backend.catalog.versioned import release_manual_start_available
+def manual_start_available(xml: str, *, bpmn_process_id: str | None = None) -> bool:
+    requires_signal = getattr(api, "signal_start_requires_event", None)
+    return requires_signal is None or not requires_signal(xml, bpmn_process_id=bpmn_process_id)
 
+
+def release_manual_start_available(contents: dict[str, Any], model_id: str, status: str) -> bool:
+    if status != "published":
+        return False
+    name = primary_bpmn(contents, model_id)
+    if name is None:
+        return False
+    try:
+        source = read_file(contents, name)
+        return source is not None and manual_start_available(
+            source.decode("utf-8"), bpmn_process_id=contents.get("primary_process_id"),
+        )
+    except (ApiError, UnicodeDecodeError, api.ValidationError):
+        return False
+
+
+def fields(session: Session, model: ProcessModelState) -> dict[str, Any]:
     draft = draft_number(session, model)
     latest = release(session, model, model.latest_version)
     return {
