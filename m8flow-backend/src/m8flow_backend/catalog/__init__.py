@@ -399,7 +399,7 @@ def read_primary_bpmn(*, tenant_id: str, process_model_identifier: str) -> tuple
         return None  # deleted since the checks above: same 404 as never there
     except UnicodeDecodeError as exc:
         raise ApiError("invalid_file_content", "File is not valid UTF-8", 400) from exc
-    _reject_unsupported_constructs(xml)
+    _reject_unsupported_constructs(xml, authoring=False)
     return path.name, xml
 
 
@@ -1412,7 +1412,7 @@ def _sequence_flow_references(xml: str, target_namespace: str):
             scopes.pop()
 
 
-def _reject_unsupported_constructs(xml: str) -> Element:
+def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Element:
     # Parse first so malformed input always has the same error contract, even
     # when its partial text also resembles an unsupported BPMN construct.
     try:
@@ -1420,10 +1420,12 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     except ParseError as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
 
-    names = {node.tag.removeprefix(BPMN) for node in root.iter() if isinstance(node.tag, str)}
-    for message, constructs in _MODELING_ONLY_CONSTRUCTS.items():
-        if names & constructs:
-            raise ApiError("unsupported_bpmn", message, 400)
+    # Authoring only: releases published before this rule keep starting.
+    if authoring:
+        tags = {node.tag for node in root.iter() if isinstance(node.tag, str)}
+        for message, constructs in _MODELING_ONLY_CONSTRUCTS.items():
+            if tags & {BPMN + name for name in constructs}:
+                raise ApiError("unsupported_bpmn", message, 400)
 
     event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
     signal_catches = {

@@ -54,9 +54,9 @@ def bpmn_xml(contents: dict[str, Any], name: str) -> str:
     return xml
 
 
-def validate_bpmn(xml: str) -> Element:
+def validate_bpmn(xml: str, *, authoring: bool = True) -> Element:
     try:
-        root = catalog._reject_unsupported_constructs(xml)
+        root = catalog._reject_unsupported_constructs(xml, authoring=authoring)
     except (ParseError, DefusedXmlException) as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
     if not any(catalog._xml_local_name(node.tag) == "process" and node.get("id") for node in root):
@@ -69,7 +69,7 @@ def selected_process_id(contents: dict[str, Any], model_id: str, *, validate_sta
     if primary is None:
         raise ApiError("invalid_process_model", "Select a primary BPMN file.", 400)
     xml = bpmn_xml(contents, primary)
-    root = validate_bpmn(xml)
+    root = validate_bpmn(xml, authoring=validate_start)
     participants = catalog.collaboration_participants(xml, strict=True)
     if participants is not None:
         # Collaboration participants are selected when starting an instance,

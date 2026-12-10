@@ -302,3 +302,26 @@ def test_catalog_ignores_extension_elements_named_like_conversations():
 
     _reject_unsupported_constructs(xml)
 
+
+
+def test_catalog_ignores_unqualified_conversation_markup_in_documentation():
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:process id="process" isExecutable="true"><bpmn:documentation>'
+        '<conversation>Call supplier</conversation><choreography/></bpmn:documentation>'
+        '<bpmn:startEvent id="begin"/></bpmn:process></bpmn:definitions>'
+    )
+
+    _reject_unsupported_constructs(xml)
+
+
+def test_catalog_lets_existing_releases_with_conversations_run():
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:globalConversation id="talk"/><bpmn:process id="process" isExecutable="true">'
+        '<bpmn:startEvent id="begin"/></bpmn:process></bpmn:definitions>'
+    )
+
+    _reject_unsupported_constructs(xml, authoring=False)
+    with pytest.raises(ApiError, match="Conversations are not supported"):
+        _reject_unsupported_constructs(xml)
