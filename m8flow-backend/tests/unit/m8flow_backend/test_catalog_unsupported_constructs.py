@@ -319,3 +319,62 @@ def test_catalog_names_compensation_event_subprocess_before_core_validation(monk
 
     assert error.value.error_code == "unsupported_bpmn"
     assert validated == []
+
+
+# Starts the host otherwise supports, so only the compensation rule refuses them.
+_EVENT_SUBPROCESS_STARTS = {
+    "error": ("", "<bpmn:errorEventDefinition/>"),
+    "timer": (
+        ' isInterrupting="false"',
+        "<bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition>",
+    ),
+}
+_COMPENSATION_HANDLER = (
+    '<bpmn:startEvent id="begin"/><bpmn:task id="book"/>'
+    '<bpmn:boundaryEvent id="undo_book" attachedToRef="book"><bpmn:compensateEventDefinition/></bpmn:boundaryEvent>'
+    '<bpmn:task id="cancel_booking" isForCompensation="true"/>'
+    '<bpmn:association id="undo_link" associationDirection="One" sourceRef="undo_book" targetRef="cancel_booking"/>'
+    '<bpmn:intermediateThrowEvent id="compensate"><bpmn:compensateEventDefinition/></bpmn:intermediateThrowEvent>'
+    '<bpmn:endEvent id="finish"/>'
+    '<bpmn:sequenceFlow id="to_book" sourceRef="begin" targetRef="book"/>'
+    '<bpmn:sequenceFlow id="to_compensate" sourceRef="book" targetRef="compensate"/>'
+    '<bpmn:sequenceFlow id="to_finish" sourceRef="compensate" targetRef="finish"/>'
+)
+_CANCEL_TRANSACTION = (
+    '<bpmn:startEvent id="begin"/><bpmn:transaction id="booking"><bpmn:startEvent id="booking_begin"/>'
+    '<bpmn:endEvent id="booking_cancel"><bpmn:cancelEventDefinition/></bpmn:endEvent>'
+    '<bpmn:sequenceFlow id="to_cancel" sourceRef="booking_begin" targetRef="booking_cancel"/></bpmn:transaction>'
+    '<bpmn:boundaryEvent id="cancelled" attachedToRef="booking"><bpmn:cancelEventDefinition/></bpmn:boundaryEvent>'
+    '<bpmn:endEvent id="finish"/><bpmn:endEvent id="after_cancel"/>'
+    '<bpmn:sequenceFlow id="to_booking" sourceRef="begin" targetRef="booking"/>'
+    '<bpmn:sequenceFlow id="to_finish" sourceRef="booking" targetRef="finish"/>'
+    '<bpmn:sequenceFlow id="to_after_cancel" sourceRef="cancelled" targetRef="after_cancel"/>'
+)
+
+
+def _model_with_event_subprocess(body: str, start: str | None) -> str:
+    attributes, definition = _EVENT_SUBPROCESS_STARTS.get(start or "", ("", ""))
+    handler = "" if start is None else (
+        f'<bpmn:subProcess id="handler" triggeredByEvent="true"><bpmn:startEvent id="handler_begin"{attributes}>'
+        f'{definition}</bpmn:startEvent><bpmn:endEvent id="handler_finish"/>'
+        '<bpmn:sequenceFlow id="handler_flow" sourceRef="handler_begin" targetRef="handler_finish"/></bpmn:subProcess>'
+    )
+    return (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<bpmn:process id="process" isExecutable="true">{body}{handler}</bpmn:process></bpmn:definitions>'
+    )
+
+
+@pytest.mark.parametrize("body", [_COMPENSATION_HANDLER, _CANCEL_TRANSACTION], ids=["compensation", "cancel"])
+@pytest.mark.parametrize("start", ["error", "timer"])
+def test_catalog_rejects_any_event_subprocess_in_a_compensation_model(body, start):
+    with pytest.raises(ApiError, match="Event subprocesses in compensation models are unsupported") as error:
+        _reject_unsupported_constructs(_model_with_event_subprocess(body, start))
+
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+
+
+@pytest.mark.parametrize("body", [_COMPENSATION_HANDLER, _CANCEL_TRANSACTION], ids=["compensation", "cancel"])
+def test_catalog_accepts_a_compensation_model_without_event_subprocesses(body):
+    _reject_unsupported_constructs(_model_with_event_subprocess(body, None))

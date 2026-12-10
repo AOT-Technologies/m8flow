@@ -1292,6 +1292,37 @@ def test_editor_saves_bpmn_as_a_draft_without_a_runtime_import(client, db_sessio
     assert db_session.scalar(select(func.count()).select_from(BpmnProcessDefinitionModel)) == 0
 
 
+def test_save_bpmn_refuses_event_subprocess_in_a_compensation_model(client, db_session, tmp_path, monkeypatch):
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _user, token = _login_user(
+        client, db_session, username="editor-save-comp-esp", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    path = "/v1.0/m8flow/process-models/finance:invoice-approval/files/invoice-approval.bpmn"
+    before = client.get(path, headers=headers).data
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:process id="simple_approval" isExecutable="true"><bpmn:startEvent id="begin"/><bpmn:task id="book"/>'
+        '<bpmn:boundaryEvent id="undo_book" attachedToRef="book"><bpmn:compensateEventDefinition/></bpmn:boundaryEvent>'
+        '<bpmn:task id="cancel_booking" isForCompensation="true"/>'
+        '<bpmn:association id="undo_link" associationDirection="One" sourceRef="undo_book" targetRef="cancel_booking"/>'
+        '<bpmn:endEvent id="finish"/><bpmn:sequenceFlow id="to_book" sourceRef="begin" targetRef="book"/>'
+        '<bpmn:sequenceFlow id="to_finish" sourceRef="book" targetRef="finish"/>'
+        '<bpmn:subProcess id="handler" triggeredByEvent="true"><bpmn:startEvent id="handler_begin" isInterrupting="false">'
+        '<bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition>'
+        '</bpmn:startEvent><bpmn:endEvent id="handler_finish"/>'
+        '<bpmn:sequenceFlow id="handler_flow" sourceRef="handler_begin" targetRef="handler_finish"/>'
+        '</bpmn:subProcess></bpmn:process></bpmn:definitions>'
+    )
+
+    response = client.put(path, data=xml, headers=headers, content_type="application/octet-stream")
+
+    assert response.status_code == 400, response.get_json()
+    assert response.get_json()["error_code"] == "unsupported_bpmn"
+    assert "Event subprocesses in compensation models are unsupported" in response.get_json()["message"]
+    assert client.get(path, headers=headers).data == before
+
+
 def test_save_file_missing_model_is_404(client, db_session, tmp_path, monkeypatch):
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
     _user, token = _login_user(
