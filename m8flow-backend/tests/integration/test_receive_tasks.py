@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+# SPDX-License-Identifier: Apache-2.0
+
 """Receive-task HTTP delivery using the real core wheel and PostgreSQL RLS."""
 
 from pathlib import Path

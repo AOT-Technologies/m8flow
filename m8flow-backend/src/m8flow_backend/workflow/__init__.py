@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 
 from m8flow_core import api
 from m8flow_core.errors import BpmnCoreError, InvalidStateError, ServiceTaskExecutionError
-from m8flow_core.services.call_activities import CallActivityContext, CallActivityDefinition, CallActivityResolver
 from m8flow_core.models.bpmn_process_definition import (
     BpmnProcessDefinitionModel,
     PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY,
@@ -2207,9 +2206,8 @@ def recover_message_subscriptions(
     legacy_resolver: api.CallActivityResolver | None = None,
 ) -> int:
     """Reindex waits under tenant RLS using the child release pinned to each instance."""
-    from m8flow_core.message_upgrade import reindex_message_subscriptions
-
     from m8flow_backend.catalog import versioned
+    from m8flow_core.message_upgrade import reindex_message_subscriptions
 
     def resolve_original(context: api.CallActivityContext):
         pinned = None
@@ -2227,7 +2225,7 @@ def recover_message_subscriptions(
         if pinned is None:
             return legacy_resolver(context) if legacy_resolver is not None else None
         entry, file_name = pinned
-        return CallActivityDefinition(
+        return api.CallActivityDefinition(
             context.called_element, versioned.bpmn_xml(entry.contents, file_name)
         )
 
