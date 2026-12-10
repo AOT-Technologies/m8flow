@@ -25,7 +25,12 @@ MINIMAL_BPMN = b"""<?xml version="1.0" encoding="UTF-8"?>
 POC_BPMN = Path(__file__).resolve().parents[3] / "fixtures" / "invoice_approval_poc.bpmn"
 
 
-@pytest.mark.parametrize("sample", ["row47-receive-task-correlation.bpmn", "row47b-receive-task-simple.bpmn"])
+@pytest.mark.parametrize("sample", [
+    "row47-receive-task-correlation.bpmn",
+    "row47b-receive-task-simple.bpmn",
+    "mixed-receive.bpmn",
+    "call-activity-receive-parent.bpmn",
+])
 def test_receive_task_template_import_create_and_publish(client, db_session, app, tmp_path, monkeypatch, sample):
     from lxml import etree
 
@@ -38,7 +43,7 @@ def test_receive_task_template_import_create_and_publish(client, db_session, app
     (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
     fixtures = POC_BPMN.parent / "receive_tasks"
     files = {sample: (fixtures / sample).read_bytes()}
-    if sample == "row47-receive-task-correlation.bpmn":
+    if sample in {"row47-receive-task-correlation.bpmn", "mixed-receive.bpmn"}:
         files.update({path.name: path.read_bytes() for path in fixtures.glob("*.json")})
     archive = BytesIO()
     with ZipFile(archive, "w") as package:

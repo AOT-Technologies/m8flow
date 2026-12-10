@@ -2178,6 +2178,22 @@ def test_versioned_instances_keep_their_form_and_called_process(db_session, tmp_
         db_session, tenant_id=tenant.id, process_instance_id=original.id, bpmn_process_identifier=process_id,
     )
     assert "child-schema.json" in detail["bpmn_xml"]
+
+    from m8flow_core import api, message_upgrade
+
+    def reindex(session, tenant_id, *, call_activity_resolver):
+        assert session is db_session
+        assert tenant_id == tenant.id
+        definition = call_activity_resolver(
+            api.CallActivityContext(tenant_id, process_id, original.id, original.bpmn_process_definition_id)
+        )
+        assert definition.process_id == process_id
+        assert definition.bpmn_xml == child_xml
+        return 1
+
+    monkeypatch.setattr(message_upgrade, "reindex_message_subscriptions", reindex)
+    assert workflow.recover_message_subscriptions(db_session, tenant_id=tenant.id) == 1
+
     recorded.releases = {process_id: {"file_name": "child.bpmn"}}
     db_session.commit()
     with pytest.raises(ApiError) as bad_form:

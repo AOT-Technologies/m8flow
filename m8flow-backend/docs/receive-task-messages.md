@@ -54,25 +54,29 @@ tenant. Template tests build ZIPs in memory from the original BPMN and forms.
 
 ## Recover existing stuck instances
 
-After deploying the fixed core, stop workflow writers and use the existing
-`m8flow_core.message_upgrade.reindex_message_subscriptions(session, tenant_id)`
-maintenance function in a host-managed transaction for each affected tenant.
-Use the host tenant context and session so PostgreSQL RLS remains active.
+After deploying the fixed core, stop workflow writers and run the maintenance
+function in a host-managed transaction for each affected tenant. Use the host
+tenant context and session so PostgreSQL RLS remains active. The host resolves
+called-process BPMN from the release recorded when the parent instance started.
 
 ```python
 from m8flow_backend.auth.tenant_context import reset_context_tenant_id, set_context_tenant_id
 from m8flow_backend.db import get_session_factory
-from m8flow_core.message_upgrade import reindex_message_subscriptions
+from m8flow_backend.workflow import recover_message_subscriptions
 
 context = set_context_tenant_id(tenant_id)
 try:
     with get_session_factory()() as session, session.begin():
-        upgraded = reindex_message_subscriptions(session, tenant_id)
+        upgraded = recover_message_subscriptions(session, tenant_id=tenant_id)
 finally:
     reset_context_tenant_id(context)
 ```
 
 Run this from an initialized host environment with its RLS hook installed.
+For unversioned instances, pass `legacy_resolver=` to supply the original child
+BPMN for the instance ID and called element. The maintenance logs waits whose
+original source cannot be resolved. Supply their archived BPMN and rerun the
+operation.
 The operation preserves task IDs, workflow data and completed tasks; it does not
 execute workflow steps. Repeating it is safe. Suspended snapshots are upgraded
 but remain ineligible until resumed; terminal instances are untouched. No schema
