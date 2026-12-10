@@ -48,6 +48,7 @@ def test_template_process_id_remap_preserves_external_call_activity_reference():
 
 def test_template_process_id_remap_preserves_prefix_on_internal_qname_reference():
     source = b"""<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"
+      targetNamespace=\"http://m8flow.test/processes\"
       xmlns:tns=\"http://m8flow.test/processes\">
       <bpmn:process id=\"parent\">
         <bpmn:callActivity id=\"internal-call\" calledElement='tns:child' />
@@ -68,3 +69,21 @@ def test_template_process_id_remap_preserves_prefix_on_internal_qname_reference(
 
     assert calls["internal-call"].get("calledElement") == f"tns:{process_ids[1]}"
     assert calls["external-call"].get("calledElement") == "tns:external-child"
+
+
+def test_template_process_id_remap_does_not_rewrite_external_namespace_collision():
+    source = b"""<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"
+      targetNamespace=\"http://m8flow.test/processes\"
+      xmlns:tns=\"http://external.test/processes\">
+      <bpmn:process id=\"parent\">
+        <bpmn:callActivity id=\"external-call\" calledElement=\"tns:child\" />
+      </bpmn:process>
+      <bpmn:process id=\"child\" />
+    </bpmn:definitions>"""
+
+    transformed, _ = TemplateService._transform_bpmn_content(source, "imported-model")
+
+    root = ElementTree.fromstring(transformed)
+    call = root.find(".//{http://www.omg.org/spec/BPMN/20100524/MODEL}callActivity")
+    assert call is not None
+    assert call.get("calledElement") == "tns:child"

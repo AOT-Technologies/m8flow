@@ -95,11 +95,14 @@ one item by name in the called process. Camunda-specific `camunda:in` / `camunda
 `calledElementBinding`, and `versionTag` extensions are separate compatibility
 work and are not covered by these standard BPMN mappings.
 
-The Process Modeler currently shows Called Element settings but does not have
-dedicated controls for authoring these input/output associations. The editable
-**View XML** dialog is the in-app authoring path; mappings can also be authored
-in an external BPMN editor. The browser regression test covers preservation
-when a mapped diagram is imported, saved, and reloaded.
+The Process Modeler provides **Input mappings** and **Output mappings** groups
+in the Call Activity properties panel. Use them to select a supported parent
+data item and a declared child input or output name. The editor validates that
+parent references belong to the containing process, child names are declared
+unambiguously, and the child process I/O sets are supported; incomplete or
+invalid mappings cannot be saved. The browser regression test authors mappings
+through these controls, saves and reloads the BPMN, then executes the sample to
+verify the mapped data transfer.
 The [Call Activity Data Mapping sample template](../../m8flow-backend/sample_templates/README.md#template-10)
 demonstrates a renamed input, a mapped output, and data that remains private to
 each process.

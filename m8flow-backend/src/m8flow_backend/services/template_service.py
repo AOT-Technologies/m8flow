@@ -4,9 +4,11 @@ import logging
 import random
 import re
 import string
+from io import BytesIO
 from datetime import datetime, timezone
 from typing import Any
 
+from defusedxml import ElementTree as SafeElementTree
 from flask import g
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
@@ -1211,15 +1213,39 @@ class TemplateService:
 
         content_str = process_id_pattern.sub(replace_process_id, content_str)
 
+        namespace_uris: dict[str, str] = {}
+        target_namespace = ""
+        try:
+            for event, value in SafeElementTree.iterparse(
+                BytesIO(content), events=("start-ns", "start")
+            ):
+                if event == "start-ns":
+                    prefix, namespace_uri = value
+                    namespace_uris[prefix] = namespace_uri
+                else:
+                    target_namespace = value.attrib.get("targetNamespace", "")
+                    break
+        except Exception:
+            # If namespace resolution is unavailable, do not risk changing a
+            # prefixed call to a different process with the same local name.
+            namespace_uris = {}
+            target_namespace = ""
+
         # A template can contain a parent and child process in the same BPMN
         # file. Template creation gives each process a unique ID, so keep
         # internal Call Activity references aligned with those rewritten IDs.
-        # References to processes outside this file are left unchanged.
+        # Prefixed references are internal only when their QName namespace is
+        # this file's targetNamespace; references to external processes stay as-is.
         def replace_called_element(match: re.Match[str]) -> str:
             reference = match.group("reference")
             if ":" in reference:
                 prefix, separator, local_id = reference.rpartition(":")
                 if not separator or ":" in prefix:
+                    return match.group(0)
+                if (
+                    not target_namespace
+                    or namespace_uris.get(prefix) != target_namespace
+                ):
                     return match.group(0)
                 prefix = f"{prefix}:"
             else:
