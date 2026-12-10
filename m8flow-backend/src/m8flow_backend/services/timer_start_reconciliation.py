@@ -11,10 +11,17 @@ from xml.etree.ElementTree import ParseError
 
 from defusedxml import ElementTree as SafeElementTree
 from flask import g, has_app_context
+from m8flow_core import api
+from m8flow_core.models.user import UserModel
+from m8flow_core.services.tenant_users import (
+    tenant_identifiers_for,
+    user_belongs_to_tenant,
+)
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from m8flow_backend import catalog, workflow
-from m8flow_backend.models.m8flow_tenant import M8flowTenantModel
+from m8flow_backend.models.m8flow_tenant import M8flowTenantModel, TenantStatus
 
 
 @dataclass
@@ -22,6 +29,31 @@ class TimerStartReconciliationResult:
     candidates: list[str] = field(default_factory=list)
     reconciled: list[str] = field(default_factory=list)
     failures: dict[str, str] = field(default_factory=dict)
+
+
+class _TimerStartBackfillImportPolicy:
+    """Authorize only the internal import needed for one backfill model."""
+
+    def __init__(self, *, tenant_id: str, model_id: str) -> None:
+        self.tenant_id = tenant_id
+        self.model_id = model_id
+
+    def authorize(
+        self, session: Session, request: api.AuthorizationRequest
+    ) -> api.AuthorizationDecision:
+        del session
+        if (
+            request.command_key == api.PROCESS_DEFINITION_IMPORT_COMMAND
+            and request.tenant_id == self.tenant_id
+            and request.resource_type == "process_definition"
+            and request.resource_id == self.model_id
+        ):
+            return api.AuthorizationDecision(
+                allowed=True, reason="timer_start_backfill"
+            )
+        return api.AuthorizationDecision(
+            allowed=False, reason="outside_timer_start_backfill_scope"
+        )
 
 
 def _local_name(tag: object) -> str:
@@ -168,4 +200,94 @@ def reconcile_published_timer_start_models(
     finally:
         g.db_session = previous_session
         g.m8flow_owns_db_session = previous_ownership
+    return result
+
+
+def backfill_active_tenants_timer_start_models(
+    session: Session,
+) -> TimerStartReconciliationResult:
+    """Restore missing schedules for all active tenants during backend startup.
+
+    Core requires a tenant member as the import actor. The internal policy is
+    scoped to the exact tenant/model import performed here; it does not alter
+    authorization for API requests or any other core command. If no local
+    member exists, report the tenant and retry on a later backend startup.
+    """
+    if not has_app_context():
+        raise RuntimeError("Timer-start startup backfill requires a Flask app context")
+
+    result = TimerStartReconciliationResult()
+    tenants = session.scalars(
+        select(M8flowTenantModel)
+        .where(M8flowTenantModel.status == TenantStatus.ACTIVE)
+        .order_by(M8flowTenantModel.id)
+    ).all()
+    for tenant in tenants:
+        tenant_id = tenant.id
+        tenant_failures: dict[str, str] = {}
+        try:
+            model_ids = find_published_timer_start_models(
+                session,
+                tenant_id=tenant_id,
+                failures=tenant_failures,
+            )
+        except Exception as exc:
+            result.failures[tenant_id] = str(exc)
+            session.rollback()
+            continue
+
+        if tenant_failures:
+            session.rollback()
+        if not model_ids:
+            result.failures.update(
+                {
+                    f"{tenant_id}/{model_id}": message
+                    for model_id, message in tenant_failures.items()
+                }
+            )
+            continue
+
+        tenant_identifiers = tenant_identifiers_for(session, tenant_id)
+        tenant_users = session.scalars(select(UserModel).order_by(UserModel.id)).all()
+        actor = next(
+            (
+                user
+                for user in tenant_users
+                if user_belongs_to_tenant(user, tenant_identifiers)
+            ),
+            None,
+        )
+        for model_id in model_ids:
+            key = f"{tenant_id}/{model_id}"
+            result.candidates.append(key)
+            if actor is None:
+                result.failures[key] = (
+                    "No local user belongs to this tenant; startup backfill "
+                    "will retry later."
+                )
+                continue
+            try:
+                with api.authorization_policy_scope(
+                    _TimerStartBackfillImportPolicy(
+                        tenant_id=tenant_id, model_id=model_id
+                    )
+                ):
+                    workflow.reconcile_process_model_timer_starts(
+                        session,
+                        tenant_id=tenant_id,
+                        process_model_identifier=model_id,
+                        status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+                        user_id=actor.id,
+                    )
+                session.commit()
+                result.reconciled.append(key)
+            except Exception as exc:
+                session.rollback()
+                result.failures[key] = str(exc)
+        result.failures.update(
+            {
+                f"{tenant_id}/{model_id}": message
+                for model_id, message in tenant_failures.items()
+            }
+        )
     return result

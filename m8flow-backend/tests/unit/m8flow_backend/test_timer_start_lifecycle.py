@@ -1070,3 +1070,79 @@ def test_reconciliation_restores_missing_job_for_published_versioned_model(
             assert repeated_jobs[0].run_at == restored_next_fire
         finally:
             g.db_session = None
+
+
+def test_startup_backfill_reconciles_active_tenants_and_preserves_existing_jobs(
+    db_session, app, monkeypatch, tmp_path
+):
+    from flask import g
+    from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+
+    from m8flow_backend.services.timer_start_reconciliation import (
+        backfill_active_tenants_timer_start_models,
+    )
+
+    model_id = "timers/startup-backfill"
+    tenant_a = "timer-startup-backfill-a"
+    tenant_b = "timer-startup-backfill-b"
+    user_a = _seed_model(
+        db_session, monkeypatch, tmp_path, tenant_id=tenant_a, model_id=model_id
+    )
+    user_b = _seed_model(
+        db_session, monkeypatch, tmp_path, tenant_id=tenant_b, model_id=model_id
+    )
+    for tenant_id in (tenant_a, tenant_b):
+        catalog.update_process_model_metadata(
+            tenant_id=tenant_id,
+            process_model_identifier=model_id,
+            status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+        )
+
+    # Leave tenant A with membership but without any import grant. The startup
+    # path should use its narrowly scoped system policy for this internal repair.
+    db_session.execute(
+        sa.delete(UserGroupAssignmentModel).where(
+            UserGroupAssignmentModel.user_id == user_a.id
+        )
+    )
+    db_session.commit()
+
+    # Tenant B already has a valid pending job; its identity and scheduled time
+    # must survive the all-tenant startup sweep unchanged.
+    workflow.reconcile_process_model_timer_starts(
+        db_session,
+        tenant_id=tenant_b,
+        process_model_identifier=model_id,
+        status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+        user_id=user_b.id,
+    )
+    db_session.commit()
+    tenant_b_job = _timer_jobs(db_session, tenant_b, model_id)[0]
+    tenant_b_job.run_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    db_session.commit()
+    tenant_b_job_id = tenant_b_job.id
+    tenant_b_next_fire = tenant_b_job.run_at
+    assert _timer_jobs(db_session, tenant_a, model_id) == []
+
+    with app.app_context():
+        g.db_session = db_session
+        g.m8flow_owns_db_session = False
+        try:
+            result = backfill_active_tenants_timer_start_models(db_session)
+            db_session.expire_all()
+
+            assert result.candidates == [
+                f"{tenant_a}/{model_id}",
+                f"{tenant_b}/{model_id}",
+            ]
+            assert result.reconciled == result.candidates
+            assert result.failures == {}
+
+            tenant_a_jobs = _timer_jobs(db_session, tenant_a, model_id)
+            assert len(tenant_a_jobs) == 1
+            tenant_b_jobs = _timer_jobs(db_session, tenant_b, model_id)
+            assert len(tenant_b_jobs) == 1
+            assert tenant_b_jobs[0].id == tenant_b_job_id
+            assert tenant_b_jobs[0].run_at == tenant_b_next_fire
+        finally:
+            g.db_session = None

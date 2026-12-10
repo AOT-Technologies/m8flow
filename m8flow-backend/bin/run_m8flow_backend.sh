@@ -113,6 +113,19 @@ run_m8flow_db_upgrade() {
   run_python_module alembic -c "$repo_root/m8flow-backend/migrations/alembic.ini" upgrade head
 }
 
+run_timer_start_backfill() {
+  if [[ "$use_uv_runner" == "true" ]]; then
+    (
+      cd "$repo_root/m8flow-backend"
+      exec_uv_python bin/reconcile_published_timer_starts.py --all-tenants --apply --system-backfill
+    )
+    return
+  fi
+
+  python "$repo_root/m8flow-backend/bin/reconcile_published_timer_starts.py" \
+    --all-tenants --apply --system-backfill
+}
+
 run_python_module() {
   local module="$1"
   shift
@@ -225,6 +238,8 @@ fi
 if [[ "${M8FLOW_BACKEND_UPGRADE_DB:-true}" != "false" ]]; then
   run_timed_step "Running M8Flow migrations" run_m8flow_db_upgrade
 fi
+
+run_timed_step "Reconciling published timer-start schedules" run_timer_start_backfill
 
 log_config="$repo_root/uvicorn-log.yaml"
 default_backend_port="6840"
