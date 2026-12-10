@@ -288,8 +288,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            # No exc_info: the traceback would write the exception text unescaped.
-            logger.error("Unexpected error during request to %s: %s: %s", log_safe(path), type(e).__name__, log_safe(e))
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def get(
@@ -350,8 +349,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            # No exc_info: the traceback would write the exception text unescaped.
-            logger.error("Unexpected error during request to %s: %s: %s", log_safe(path), type(e).__name__, log_safe(e))
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def post(
@@ -433,8 +431,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            # No exc_info: the traceback would write the exception text unescaped.
-            logger.error("Unexpected error during request to %s: %s: %s", log_safe(path), type(e).__name__, log_safe(e))
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def put(
@@ -500,8 +497,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            # No exc_info: the traceback would write the exception text unescaped.
-            logger.error("Unexpected error during request to %s: %s: %s", log_safe(path), type(e).__name__, log_safe(e))
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def delete(

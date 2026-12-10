@@ -284,7 +284,7 @@ def register_cleanup_tools(mcp: FastMCP) -> None:
             try:
                 await client.delete(model_path(workflow_id), token)
                 deleted.append(workflow_id)
-                logger.info(f"Deleted: {workflow_id}")
+                logger.info("Deleted: %s", log_safe(workflow_id))
             except M8flowAPIError as e:
                 reason = "has process instances, cannot be deleted" if e.status_code == 409 else str(e)
                 failed.append(f"{workflow_id} - {reason}")

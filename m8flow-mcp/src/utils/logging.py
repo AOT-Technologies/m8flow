@@ -28,12 +28,9 @@ def setup_logging() -> None:
     """Configure logging for the application."""
     log_level = getattr(logging, settings.log_level.upper(), logging.INFO)
 
-    logging.basicConfig(
-        level=log_level,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        handlers=[logging.StreamHandler(sys.stderr)],
-        force=True,
-    )
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(SafeFormatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s"))
+    logging.basicConfig(level=log_level, handlers=[handler], force=True)
 
     logging.getLogger().setLevel(log_level)
     for logger_name in list(logging.Logger.manager.loggerDict.keys()):
@@ -57,9 +54,37 @@ def setup_logging() -> None:
                 pass
 
 
+# Line breaks other than CR/LF (the boundaries str.splitlines() uses) plus ESC, which starts ANSI sequences.
+_BREAKS = {
+    c: (f"\\x{c:02x}" if c < 0x100 else f"\\u{c:04x}")
+    for c in (0x0B, 0x0C, 0x1B, 0x1C, 0x1D, 0x1E, 0x85, 0x2028, 0x2029)
+}
+
+
+def _escape_breaks(text: str) -> str:
+    # The final replace("\n", ...) is the shape CodeQL's log-injection check recognises as a sanitizer.
+    return text.translate(_BREAKS).replace("\r", "\\r").replace("\n", "\\n")
+
+
 def log_safe(value: object) -> str:
-    """Escape CR/LF so caller-supplied values cannot forge extra log lines."""
-    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+    """Escape backslashes, line breaks and ESC so a caller-supplied value stays on one unambiguous log line."""
+    return _escape_breaks(str(value).replace("\\", "\\\\"))
+
+
+class SafeFormatter(logging.Formatter):
+    """Keep every record on its own line: escape breaks in the message, indent traceback lines.
+
+    Covers log calls that do not use log_safe(), and exception text inside tracebacks.
+    """
+
+    def formatMessage(self, record: logging.LogRecord) -> str:  # noqa: N802 - logging.Formatter API
+        record.message = _escape_breaks(record.message)
+        return super().formatMessage(record)
+
+    def format(self, record: logging.LogRecord) -> str:
+        # The message is already one line, so any further lines are traceback or stack text:
+        # indent them so nothing inside an exception message can pass for a new record.
+        return "\n    ".join(line.translate({0x1B: "\\x1b"}) for line in super().format(record).splitlines())
 
 
 def get_logger(name: str | None = None) -> logging.Logger:
