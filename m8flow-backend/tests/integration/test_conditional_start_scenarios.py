@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Real-world conditional start scenarios through the designer's publish path.
 
 Each model is created as a versioned process model, published over HTTP like

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Conditional start events over HTTP against the real Postgres runtime role."""
 
 from __future__ import annotations
