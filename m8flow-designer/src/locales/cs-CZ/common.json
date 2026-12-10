@@ -13,6 +13,7 @@
     "condition": "Podmínka",
     "name": "Proměnná",
     "value": "Hodnota",
+    "valueHint": "Čísla a true/false se odešlou jako hodnoty. Text dejte do dvojitých uvozovek, například \"123\", aby se odeslal jako text.",
     "addVariable": "Přidat proměnnou",
     "start": "Spustit"
   },

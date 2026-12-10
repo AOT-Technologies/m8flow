@@ -58,6 +58,22 @@ it('asks for start data when the process starts on a condition', async () => {
   await user.type(screen.getByRole('textbox', { name: 'Value' }), '5');
   await user.click(screen.getByRole('button', { name: 'Start' }));
   expect(startProcessInstance).toHaveBeenCalledWith('orders:collaboration', 'orders', {
-    variables: { stock_level: '5' },
+    variables: { stock_level: 5 },
+  });
+});
+
+it('sends quoted values as text and other text unchanged', async () => {
+  vi.clearAllMocks();
+  render(<Harness conditions={['reference == "123"']} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Open start' }));
+  await user.type(screen.getByRole('textbox', { name: 'Variable' }), 'reference');
+  await user.type(screen.getByRole('textbox', { name: 'Value' }), '"123"');
+  await user.click(screen.getByRole('button', { name: 'Add variable' }));
+  await user.type(screen.getAllByRole('textbox', { name: 'Variable' })[1], 'owner');
+  await user.type(screen.getAllByRole('textbox', { name: 'Value' })[1], 'Ann Lee');
+  await user.click(screen.getByRole('button', { name: 'Start' }));
+  expect(startProcessInstance).toHaveBeenCalledWith('orders:collaboration', 'orders', {
+    variables: { reference: '123', owner: 'Ann Lee' },
   });
 });

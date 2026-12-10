@@ -23,6 +23,7 @@
     "condition": "Condition",
     "name": "Variable",
     "value": "Value",
+    "valueHint": "Numbers and true/false are sent as values. Put text in double quotes, like \"123\", to send it as text.",
     "addVariable": "Add variable",
     "start": "Start"
   },

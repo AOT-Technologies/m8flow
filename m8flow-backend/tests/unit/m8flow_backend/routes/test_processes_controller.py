@@ -3393,19 +3393,27 @@ CONDITIONAL_START_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>"""
 
 
-def _conditional_start_model(client, db_session, tmp_path, monkeypatch) -> dict[str, str]:
+def _conditional_start_model(client, db_session, tmp_path, monkeypatch, *, single_pool=False) -> dict[str, str]:
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
     user, token = _login_user(
         client, db_session, username="conditional-editor", groups=["t1:editor"], tenant_id="t1", v1_role="admin"
     )
     _import_definition(db_session, tenant_id="t1", user_id=user.id, model_id="finance/invoice-approval")
     primary = tmp_path / "bpmn/t1/finance/invoice-approval/invoice-approval.bpmn"
-    primary.write_text(CONDITIONAL_START_BPMN, encoding="utf-8")
+    xml = CONDITIONAL_START_BPMN
+    if single_pool:
+        xml = xml.replace(
+            "</bpmn:definitions>",
+            '<bpmn:collaboration id="SinglePool"><bpmn:participant id="Pool" '
+            'processRef="simple_approval"/></bpmn:collaboration></bpmn:definitions>',
+        )
+    primary.write_text(xml, encoding="utf-8")
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_detail_lists_start_conditions(client, db_session, tmp_path, monkeypatch):
-    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+@pytest.mark.parametrize("single_pool", [False, True], ids=["process", "single-pool"])
+def test_detail_lists_start_conditions(client, db_session, tmp_path, monkeypatch, single_pool):
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch, single_pool=single_pool)
 
     detail = client.get("/v1.0/m8flow/process-models/finance:invoice-approval", headers=headers)
 
@@ -3430,6 +3438,28 @@ def test_conditional_start_runs_with_variables(start_invoice, client, db_session
     assert ("stock_level", "5") in metadata
 
 
+def test_start_variables_keep_their_types(start_invoice, client, db_session, tmp_path, monkeypatch):
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+    from sqlalchemy import select
+
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(
+        headers, variables={"stock_level": 5, "reference": "123", "urgent": True, "note": "it's"}
+    )
+
+    assert response.status_code == 201, response.get_json()
+    stored = dict(
+        db_session.execute(
+            select(ProcessInstanceMetadataModel.key, ProcessInstanceMetadataModel.value).where(
+                ProcessInstanceMetadataModel.process_instance_id == response.get_json()["id"]
+            )
+        ).all()
+    )
+    # Core reads these back with ast.literal_eval: the string stays a string.
+    assert stored == {"stock_level": "5", "reference": "'123'", "urgent": "true", "note": '"it\'s"'}
+
+
 @pytest.mark.skipif(
     not hasattr(__import__("m8flow_core.errors").errors, "StartConditionNotMetError"),
     reason="core checks conditional starts from the release that adds StartConditionNotMetError",
@@ -3448,7 +3478,18 @@ def test_unmet_start_condition_starts_nothing(start_invoice, client, db_session,
     assert db_session.scalar(select(func.count()).select_from(ProcessInstanceModel)) == 0
 
 
-@pytest.mark.parametrize("variables", [["stock_level"], {"1st": 1}, {"class": 1}, {f"v{i}": i for i in range(51)}])
+@pytest.mark.parametrize(
+    "variables",
+    [
+        ["stock_level"],
+        {"1st": 1},
+        {"class": 1},
+        {f"v{i}": i for i in range(51)},
+        {"stock_level": 5, "note": "x" * 300},
+        {"stock_level": [5]},
+        {"stock_level": None},
+    ],
+)
 def test_start_rejects_invalid_variables(start_invoice, client, db_session, tmp_path, monkeypatch, variables):
     headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
 

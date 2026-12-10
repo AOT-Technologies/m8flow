@@ -13,6 +13,7 @@
     "condition": "Condition",
     "name": "Variable",
     "value": "Valeur",
+    "valueHint": "Les nombres et true/false sont envoyés comme valeurs. Mettez le texte entre guillemets droits, par exemple \"123\", pour l'envoyer comme texte.",
     "addVariable": "Ajouter une variable",
     "start": "Démarrer"
   },

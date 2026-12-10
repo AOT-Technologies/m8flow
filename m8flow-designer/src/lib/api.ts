@@ -889,7 +889,7 @@ export type ProcessStartOptions = {
   bpmn_process_id?: string;
   collaboration_correlation_key?: string;
   /** Start data; a conditional-only process starts when it meets a condition. */
-  variables?: Record<string, string>;
+  variables?: Record<string, string | number | boolean>;
 };
 
 /** Starts a process instance from a model's latest definition (Processes

@@ -13,6 +13,7 @@
     "condition": "Condição",
     "name": "Variável",
     "value": "Valor",
+    "valueHint": "Os números e true/false são enviados como valores. Coloque o texto entre aspas duplas, por exemplo \"123\", para o enviar como texto.",
     "addVariable": "Adicionar variável",
     "start": "Iniciar"
   },

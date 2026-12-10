@@ -178,7 +178,7 @@ def register_v1_routes(app: Flask) -> None:
             tenant_id=tenant_id,
             user_id=user.id,
             process_model_identifier=process_model_identifier,
-            submission_metadata=body.get("variables"),
+            submission_metadata=workflow.start_variables(body.get("variables")),
             bpmn_process_id=body.get("bpmn_process_id"),
             collaboration_correlation_key=body.get("collaboration_correlation_key"),
         )

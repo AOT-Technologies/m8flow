@@ -18,7 +18,7 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # (effective_status, stuck_sending, resendable, task_name, task_title);
 # optional process-start ``variables``, the process-model ``start_conditions``
 # field, and the start route's 422 (start_condition_not_met) response.
-_LEGACY_V1_CONTRACT_SHA256 = "91cd94e42ff40f5e4ef9005e5d85b26bd9d62ca685704bf97a6d27d6a5379317"
+_LEGACY_V1_CONTRACT_SHA256 = "3832f9161b973a7eb107787be05e9103ad0199c850ef37858c4f4bee05abc697"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
