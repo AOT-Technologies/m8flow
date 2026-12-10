@@ -20,6 +20,14 @@ after you upgrade.
 
 ### Fixed
 
+* Signal intermediate catches after exclusive event-based gateways can be saved
+  and published. With the corresponding core race fixes, signal/timer and modeled
+  collaboration-message races execute only the winning branch. Shipping this
+  change requires updating the core pin to a release containing those fixes.
+  The first event consumed by the runtime wins: a signal published after a timer
+  deadline can win while timer processing is delayed. Each gateway supports at
+  most one timer catch branch; additional branches are rejected on save/publish.
+
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 
 * Collaboration participants can start after workflow locking expires the authenticated user. PostgreSQL RLS transaction hooks now use resolved request authorization without loading ORM state while a transaction or savepoint is opening.

@@ -12,7 +12,6 @@ import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
-from io import StringIO
 from pathlib import Path
 from urllib.parse import unquote
 from xml.etree.ElementTree import Element, ParseError
@@ -1370,32 +1369,6 @@ def get_model_identity(
     }
 
 
-def _sequence_flow_references(xml: str, target_namespace: str):
-    """Resolve local QName references using each flow's in-scope namespaces."""
-    scopes: list[dict[str, str]] = [{}]
-    declarations: dict[str, str] = {}
-    for event, node in SafeElementTree.iterparse(StringIO(xml), events=("start-ns", "start", "end")):
-        if event == "start-ns":
-            prefix, namespace = node
-            declarations[prefix] = namespace
-        elif event == "start":
-            scope = {**scopes[-1], **declarations}
-            declarations.clear()
-            scopes.append(scope)
-            if node.tag == BPMN + "sequenceFlow":
-                references = []
-                for name in ("sourceRef", "targetRef"):
-                    raw = node.get(name) or ""
-                    prefix, separator, local = raw.partition(":")
-                    resolved = local if separator and scope.get(prefix) == target_namespace else raw
-                    # Retain exact IDs too; never silently truncate a colon in
-                    # an imported ID or interpret a foreign namespace as local.
-                    references.append({raw, resolved})
-                yield references
-        else:
-            scopes.pop()
-
-
 def _reject_unsupported_constructs(xml: str) -> Element:
     # Parse first so malformed input always has the same error contract, even
     # when its partial text also resembles an unsupported BPMN construct.
@@ -1404,23 +1377,8 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     except ParseError as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
 
-    event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
-    signal_catches = {
-        node.get("id") for node in root.iter(BPMN + "intermediateCatchEvent")
-        if node.find(BPMN + "signalEventDefinition") is not None
-    }
-    if event_gateways and signal_catches and any(
-        source & event_gateways and target & signal_catches
-        for source, target in _sequence_flow_references(xml, root.get("targetNamespace") or "")
-    ):
-        raise ApiError(
-            "unsupported_bpmn",
-            "Signal catches after event-based gateways are not supported. "
-            "Use a signal-wait subprocess with interrupting boundary outcomes.",
-            400,
-        )
-
     _validate_multi_instance_features(root)
+    _validate_event_gateway_timers(root)
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
@@ -1511,6 +1469,28 @@ def _reject_unsupported_constructs(xml: str) -> Element:
                 raise ApiError("unsupported_bpmn", str(exc), 400) from exc
             break
     return root
+
+
+def _validate_event_gateway_timers(root: Element) -> None:
+    """Each gateway can schedule at most one timer catch branch."""
+    for scope in root.iter():
+        gateways = scope.findall(BPMN + "eventBasedGateway")
+        for gateway in gateways:
+            targets = {
+                (flow.get("targetRef") or "").rsplit(":", 1)[-1]
+                for flow in scope.findall(BPMN + "sequenceFlow")
+                if (flow.get("sourceRef") or "").rsplit(":", 1)[-1] == gateway.get("id")
+            }
+            timers = [
+                event for event in scope.findall(BPMN + "intermediateCatchEvent")
+                if event.get("id") in targets and event.find(BPMN + "timerEventDefinition") is not None
+            ]
+            if len(timers) > 1:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Event-based gateway {gateway.get('id')!r} supports at most one timer catch branch",
+                    400,
+                )
 
 
 def _xml_boolean_is_true(value: str | None) -> bool:

@@ -13,7 +13,6 @@ file contains one of the following constructs, the save fails with the
 |---|---|
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
-| Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
@@ -32,9 +31,38 @@ The engine runs the following elements:
 | Events | Start event, end event, intermediate catch and throw events, boundary events |
 | Event definitions | Timer, signal, escalation, error, link |
 | Tasks | Task, user task, manual task, script task, service task, business rule task, sequential and parallel multi-instance activities |
-| Gateways | Exclusive, parallel, inclusive |
+| Gateways | Exclusive, parallel, inclusive, exclusive event-based |
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
+
+### Signal races after event-based gateways
+
+Each event-based gateway supports at most one timer catch branch; saving a model
+with multiple timer branches on the same gateway is rejected with
+`unsupported_bpmn` (HTTP 400). Versioned drafts are revalidated on publication.
+Separate gateways may each have their own timer.
+
+An exclusive event-based gateway can wait for a signal and a timer, or a signal
+and a modeled cross-pool message. The first event consumed by the runtime wins.
+The losing branch cannot execute: signal listeners are retired and gateway timer
+jobs are removed. A queued signal is consumed when delivered, rather than when
+published. External message correlation after these gateways remains unsupported.
+
+If timer processing is delayed, a signal published after the timer deadline can
+still win when delivered before the runtime consumes the timer. An overdue
+deadline alone does not select the timer branch. If the timer is consumed first,
+later signal delivery cannot change the winner. Scheduler and signal delivery
+processing order therefore determines which outcome appears in the task inbox.
+
+This requires a core release containing the event-gateway race fixes. The current
+`m8flow-core==1.1.0b3` pin must be upgraded to that published release before shipping
+this host change. Host regression tests must run against the fixed core wheel.
+
+Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
+to test both winner orders. It contains the BPMN diagram, task forms and a README
+with import and test instructions. Start one instance at a time; complete Publish
+signal within 60 seconds for the signal outcome, or let the timer fire first and
+then publish the signal late to verify that only the timer outcome remains.
 
 ### Signal event subprocesses
 
