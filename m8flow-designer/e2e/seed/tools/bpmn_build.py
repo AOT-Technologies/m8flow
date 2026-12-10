@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Small BPMN / DMN / form writer for the E2E seed catalog.
 
 Diagrams are described on a grid: a node sits in a column, a lane and a row

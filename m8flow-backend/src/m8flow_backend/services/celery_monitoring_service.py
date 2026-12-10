@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reads live Celery worker state for the System -> Celery page.
 
 Everything here is read-only: Celery's own ``inspect`` broadcasts over the broker, plus

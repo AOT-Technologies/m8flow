@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP tools admin API access, end to end.
 
 Locks in: catalog, ping and execute are tenant-admin + super-admin only; editor and

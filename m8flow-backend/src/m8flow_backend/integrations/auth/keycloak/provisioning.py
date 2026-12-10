@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak realm provisioning: template import, mappers, client redirect URIs.
 
 Spoke-realm create/delete/update plus protocol-mapper reconciliation live

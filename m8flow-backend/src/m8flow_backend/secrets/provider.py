@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Secret storage provider — the seam Vault (and others) plug into later.
 
 HTTP and runtime always talk to ``get_secret_provider()``. The default kind is

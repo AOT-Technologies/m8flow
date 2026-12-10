@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for NatsEventAuditService (write side of the NATS event audit trail).
 
 Covers: queued rows never downgrade a terminal outcome; outcomes update in place or

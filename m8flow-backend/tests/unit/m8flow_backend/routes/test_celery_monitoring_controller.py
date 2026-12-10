@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery monitoring controller, called directly with the YAML gate stubbed open.
 
 Exercises the controller's own super-admin check, the history switch, the actor passed

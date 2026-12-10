@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """the Processes list reads each catalog file once.
 
 list_model_rows read process_model.json three times per model, the group's

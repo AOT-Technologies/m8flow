@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for HTTP route registration in :mod:`src.main` (remote mode).
 
 Focus: the RFC 9728 OAuth discovery documents must be advertised only when an auth

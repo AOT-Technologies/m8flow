@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { CircleSlash, Copy, Files, PauseCircle, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 

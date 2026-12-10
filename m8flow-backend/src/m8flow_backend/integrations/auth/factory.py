@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Resolve the active ``AuthProvider`` from configuration.
 
 Selection key: ``M8FLOW_AUTH_PROVIDER`` (default ``keycloak``). A second

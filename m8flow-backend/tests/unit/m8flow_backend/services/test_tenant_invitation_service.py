@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for architecture review finding S2: create_invitation
 and resend_invitation committed the invitation row (or the invitation's
 rotated token) *before* attempting to send the email. email_service.send_email

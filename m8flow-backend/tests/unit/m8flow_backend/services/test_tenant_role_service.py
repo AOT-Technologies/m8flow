@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for tenant_role_service.py's own internals.
 
 The auth-provider audit found zero existing test

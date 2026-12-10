@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Error management tools for workflow troubleshooting and recovery.
 
 These tools enable AI to diagnose stuck workflows, understand errors,

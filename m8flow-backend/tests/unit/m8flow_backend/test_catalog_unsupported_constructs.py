@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 import importlib.metadata
 
 import pytest
@@ -36,6 +40,7 @@ def test_signal_catch_after_event_gateway_is_accepted(qualified):
 )
 def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespace_declarations, monkeypatch):
     monkeypatch.setattr(catalog, "_core_runs_event_subprocess_start_variants", lambda: False)
+    monkeypatch.setattr(catalog, "_core_delivers_boundary_and_event_subprocess_messages", lambda: False)
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"'
         f"{namespace_declarations}>"
@@ -47,7 +52,9 @@ def test_event_subprocess_is_rejected_across_valid_xml_forms(subprocess, namespa
         _reject_unsupported_constructs(xml)
 
     assert error.value.error_code == "unsupported_bpmn"
-    assert error.value.message == "Only error, escalation, signal and non-interrupting timer event subprocesses are supported"
+    assert error.value.message == (
+        "Only error, escalation, signal and non-interrupting timer event subprocesses are supported"
+    )
 
 
 @pytest.mark.parametrize("value", ["false", "0", ""])
@@ -135,7 +142,7 @@ def test_unsupported_construct_elements_are_rejected_regardless_of_prefix(elemen
         f"<bpmn:process id='process'>{element}</bpmn:process></bpmn:definitions>"
     )
 
-    with pytest.raises(ApiError, match="Unsupported BPMN construct|Intermediate Message Catch"):
+    with pytest.raises(ApiError, match="Unsupported BPMN construct|Intermediate Message Catch|Message events are supported only"):
         _reject_unsupported_constructs(xml)
 
 

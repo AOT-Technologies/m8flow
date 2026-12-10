@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /**
  * --color-* fallback tokens used throughout this file now live in
  * theme-defaults.css (scoped to :root, not .m8flow-bpmn — see that file's

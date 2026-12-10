@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Public interface of the active-tenant deep module: token encode/decode,
 session finalization, request authentication, and re-exports of the
 request-binding helpers (bind.py) that most external callers reach for.

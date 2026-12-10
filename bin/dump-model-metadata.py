@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Dump the ORM's view of the schema, for before/after comparison.
 
 Needs no database. Use it to check that a change to the models or to

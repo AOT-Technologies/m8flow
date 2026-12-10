@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /** Shared imperative handle BpmnCanvas, DmnCanvas, TextFileCanvas, and
  * FormSchemaCanvas expose,
  * so the page-level Download/Save controls can pull the current file contents

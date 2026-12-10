@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 services:
   minio-local-dev:
     # MinIO Community is archived; use the maintained, MinIO-compatible SILO fork.

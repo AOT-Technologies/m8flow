@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery control actions: validation, the off switch, and what is sent to the workers."""
 
 from __future__ import annotations

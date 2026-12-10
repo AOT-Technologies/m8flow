@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Resolve ``M8FLOW_SECRET:`` sentinels on service-task execute.
 
 List/show keep ``resolve_possibly_secret_value`` (leave missing tokens in

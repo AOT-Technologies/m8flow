@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared-realm user provisioning (materializing/refreshing local user rows
 from Keycloak organization members, including the admin-API calls that
 requires) and tenant-qualified group-identifier string normalization.

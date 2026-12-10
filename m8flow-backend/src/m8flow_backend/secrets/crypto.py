@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Host-owned at-rest encryption for the database secret provider.
 
 Fernet key is HKDF-derived from ``M8FLOW_SECRETS_ENCRYPTION_KEY``, falling back

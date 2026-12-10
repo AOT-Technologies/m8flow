@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Runtime settings for local Vault Compose runs. Include this file together
 # with the base compose file and --profile vault.
 services:

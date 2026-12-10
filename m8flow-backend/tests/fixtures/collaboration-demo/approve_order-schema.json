@@ -1,5 +1,5 @@
 {
-  "$comment": "SPDX-FileCopyrightText: 2026 AOT Technologies; SPDX-License-Identifier: Apache-2.0",
+  "$comment": "SPDX-FileCopyrightText: 2026 AOT Technologies Inc.; SPDX-License-Identifier: Apache-2.0",
   "title": "Approve order",
   "description": "Demo only. Complete this task to advance the highlighted step. No external action is performed.",
   "type": "object",

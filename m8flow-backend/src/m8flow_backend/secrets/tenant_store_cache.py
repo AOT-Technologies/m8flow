@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared state and invalidation for cached tenant-scoped Vault stores.
 
 This module intentionally has no dependency on Vault provisioning or provider

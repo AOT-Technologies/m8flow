@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CI Configuration — m8flow-backend
 # Language: Python 3.12 | FastAPI / Django REST backend
 # Dockerfile: docker/m8flow.backend.Dockerfile (builds from repo root context)

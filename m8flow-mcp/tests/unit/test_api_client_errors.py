@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for M8flowAPIClient error mapping, focused on tenant-error normalization."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """RLS DDL in these migrations runs through sa.DDL; pin that it emits exactly what sa.text did.
 
 Runs each migration's RLS helper in Alembic offline (--sql) mode for PostgreSQL, once as

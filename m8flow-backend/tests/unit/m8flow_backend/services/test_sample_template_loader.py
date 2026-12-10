@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Sample-template loader must deliver V2 even when a V1 row already exists."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Real host signal scenarios shared by SQLite and PostgreSQL/RLS tests."""
 
 from __future__ import annotations

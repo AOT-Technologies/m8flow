@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * HARD INVARIANT (AGENTS.md multitenancy rule): the cookie
  * `m8flow_selected_tenant` is authoritative for the finalized active tenant;

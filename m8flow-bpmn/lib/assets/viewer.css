@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 @import './theme-defaults.css';
 @import './diagram-chrome.css';
 @import './task-state.css';

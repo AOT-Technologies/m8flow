@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Structured logging, request correlation, and OTel trace/span correlation.
 
 This package is the host's logging/observability seam: everything that turns

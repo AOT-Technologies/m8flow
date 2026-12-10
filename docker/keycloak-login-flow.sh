@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Configure credential collection before slower organization/user seeding. Keep
 # OTP, SSO and tenant membership configuration intact. Shared by all bootstraps.
 _keycloak_get_browser_executions() {

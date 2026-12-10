@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Copy, ExternalLink, Link2 } from 'lucide-react';
 import type { ParseKeys } from 'i18next';
@@ -8,6 +12,7 @@ import { ActionMenu } from '@/components/library/action-menu/ActionMenu';
 import { Alert } from '@/components/library/alert/Alert';
 import { Chip } from '@/components/library/chip/Chip';
 import { DataTable, type DataTableColumn } from '@/components/library/data-table/DataTable';
+import { ListScrollArea } from '@/components/library/list-scroll-area/ListScrollArea';
 import { Pagination } from '@/components/library/pagination/Pagination';
 import { Pill } from '@/components/library/pill/Pill';
 import { processInstanceStatusToPillProps } from '@/components/library/pill/processInstanceStatusToPillProps';
@@ -16,6 +21,7 @@ import { SortDropdown, type SortDropdownOption } from '@/components/library/sort
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDuration } from '@/pages/process-model-detail/components/ProcessModelOverview';
+import { PAGE_SIZE_OPTIONS } from '@/lib/listState';
 import { formatRelativeTime } from '@/lib/relativeTime';
 
 export type ProcessInstancesListProps = {
@@ -80,8 +86,6 @@ const SORT_OPTIONS: { value: ProcessInstanceSort; labelKey: ParseKeys }[] = [
   { value: 'recent_start', labelKey: 'processInstances.list.sort.recentStart' },
   { value: 'status', labelKey: 'common.status' },
 ];
-
-export const PROCESS_INSTANCE_PAGE_SIZES = [25, 50, 100];
 
 const SCOPE_OPTIONS: { value: ProcessInstanceScope; labelKey: ParseKeys }[] = [
   { value: 'mine', labelKey: 'processInstances.list.scope.mine' },
@@ -269,7 +273,7 @@ export function ProcessInstancesList({
         </div>
       </div>
 
-      <div className="pb-14">
+      <div className="flex flex-1 flex-col">
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5">
           <SearchBar
             ref={searchRef}
@@ -343,38 +347,41 @@ export function ProcessInstancesList({
           </Alert>
         ) : null}
 
-        <Card variant="bordered" className="overflow-x-auto">
-          {loading ? (
-            <div className="px-[22px] py-8 text-sm text-muted-foreground">{t('processInstances.list.loading')}</div>
-          ) : isEmpty ? (
-            <div className="px-6 py-[52px] text-center">
-              <div className="text-[15.5px] font-semibold text-foreground">{t('processInstances.list.emptyTitle')}</div>
-              <p className="mt-2 text-[13.5px] text-muted-foreground">
-                {search.trim() || status || completedToday || startedBy || scope
-                  ? t('processInstances.list.emptyFiltered')
-                  : canReadAllInstances
-                    ? t('processInstances.list.emptyNoRuns')
-                    : t('processInstances.list.emptyMine')}
-              </p>
-            </div>
-          ) : (
-            <DataTable
-              columns={columns}
-              rows={instances}
-              getRowKey={(instance) => instance.id}
-              onRowClick={(instance) => onOpenInstance?.(instance)}
-              minWidth="804px"
-            />
-          )}
+        <Card variant="bordered" className="min-h-80 flex-1">
+          <ListScrollArea ready={!loading}>
+            {loading ? (
+              <div className="px-[22px] py-8 text-sm text-muted-foreground">{t('processInstances.list.loading')}</div>
+            ) : isEmpty ? (
+              <div className="px-6 py-[52px] text-center">
+                <div className="text-[15.5px] font-semibold text-foreground">{t('processInstances.list.emptyTitle')}</div>
+                <p className="mt-2 text-[13.5px] text-muted-foreground">
+                  {search.trim() || status || completedToday || startedBy || scope
+                    ? t('processInstances.list.emptyFiltered')
+                    : canReadAllInstances
+                      ? t('processInstances.list.emptyNoRuns')
+                      : t('processInstances.list.emptyMine')}
+                </p>
+              </div>
+            ) : (
+              <DataTable
+                columns={columns}
+                rows={instances}
+                getRowKey={(instance) => instance.id}
+                onRowClick={(instance) => onOpenInstance?.(instance)}
+                minWidth="804px"
+                className="overflow-visible"
+              />
+            )}
+          </ListScrollArea>
 
           {!loading && !isEmpty ? (
-            <div className="px-[22px] py-3.5">
+            <div className="border-t border-border px-[22px] py-3.5">
               <Pagination
                 page={page}
                 onPageChange={onPageChange}
                 totalItems={totalCount}
                 pageSize={perPage}
-                pageSizeOptions={PROCESS_INSTANCE_PAGE_SIZES}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
                 onPageSizeChange={onPerPageChange}
               />
             </div>

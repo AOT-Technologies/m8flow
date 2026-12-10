@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Cleanup and duplicate prevention tools for M8Flow MCP
 Helps prevent Claude from creating duplicate workflows

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # m8flow-backend/src/m8flow_backend/routes/root_controller.py
 """Public root endpoint.
 

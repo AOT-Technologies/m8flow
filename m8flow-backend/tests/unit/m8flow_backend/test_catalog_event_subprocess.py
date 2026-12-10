@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Event subprocess support in the catalog save guard.
 
 The catalog accepts event subprocesses whose start events are non-interrupting

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Process-instance drill-down into a call activity's child process: the same
  * ↗ button the modeler shows (bpmn-js-spiffworkflow CallActivityInterceptor),

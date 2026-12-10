@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery publish/worker tenant propagation via x-m8flow-tenant-id.
 
 Host-native: the rewrite does not revive overlay ``celery_tenant_context_patch``

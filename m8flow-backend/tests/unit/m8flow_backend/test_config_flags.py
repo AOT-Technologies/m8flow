@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Behaviour of the NATS environment flags in m8flow_backend.config.
 
 These flags decide whether a monitoring surface exists and whether raw tenant payloads may

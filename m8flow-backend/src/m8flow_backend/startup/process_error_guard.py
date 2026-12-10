@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Process-wide safety net for exceptions Flask's error handlers never see.
 
 ``register_error_handlers`` (startup/error_handlers.py) covers every request;

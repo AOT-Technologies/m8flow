@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """KV v2 path helpers for tenant-scoped secrets."""
 
 from __future__ import annotations

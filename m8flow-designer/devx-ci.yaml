@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CI Configuration — m8flow-designer
 # Language: Node.js 24 | Vite + React SPA, served by nginx
 # Dockerfile: docker/m8flow.designer.Dockerfile (builds from repo root context,

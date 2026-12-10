@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Connector family templates for the m8flow connectors served by the proxy.
 
 Each template splits a connector's parameters two ways:

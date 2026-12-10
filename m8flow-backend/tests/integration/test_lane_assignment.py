@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """BPMN lane assignment: core's deterministic lane ids against host lane groups."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """7d4b1e9c3a20 replaces the unused ``m8flow_nats_api_key`` placeholder with ``m8flow_nats_api_keys``.
 
 Nothing in the host, the core wheel, the NATS consumer or the MCP server reads the

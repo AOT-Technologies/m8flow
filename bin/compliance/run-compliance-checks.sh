@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs the licensing, secret, SAST, and vulnerability checks that CI runs in
 # .github/workflows/compliance.yml and secret-scan.yml, from the repository root.
 #
@@ -35,6 +40,9 @@ fail() { echo "FAILED: $1"; status=1; }
 
 step "REUSE lint (every file has a copyright and license)"
 uvx "reuse==${REUSE_VERSION}" lint || fail "reuse lint"
+
+step "SPDX headers in source files"
+bash bin/compliance/add-license-headers.sh --check || fail "SPDX headers"
 
 step "Files with licenses that block an open-source release"
 if grep -nE 'LicenseRef-(FontAwesome-Pro|NeedsReview)' REUSE.toml; then

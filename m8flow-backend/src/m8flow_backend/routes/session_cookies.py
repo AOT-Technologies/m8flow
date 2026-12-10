@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared session-cookie shape for every path that mints or refreshes a
 Keycloak token set: browser-redirect login (login_controller.py) and the
 in-session tenant switch (auth.try_finalize_shared_realm_session, which
