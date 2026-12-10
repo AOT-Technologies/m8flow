@@ -119,6 +119,11 @@ For a rollback to an older application release, use the pre-upgrade backup.
 The older application reads its model files from that backup and cannot open
 drafts or versions created in the upgraded database.
 
+If a core upgrade includes a timer-start discovery fix, run the tenant-scoped
+[timer-start reconciliation](reconcile-timer-starts-after-core-upgrade.md)
+after the backend migrations finish. The command has a dry-run mode and is safe
+to repeat; it preserves active schedules and their next-fire times.
+
 ## Upgrade from 1.0.x to 2.0
 
 The 2.0 upgrade runs a destructive migration, `c4d5e6f7a8b9`, that moves the

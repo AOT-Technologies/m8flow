@@ -50,6 +50,15 @@ TIMER_START_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
   </bpmn:process>
 </bpmn:definitions>
 """
+PLAIN_START_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="Process_plain_start" isExecutable="true">
+    <bpmn:startEvent id="Start_manual" />
+    <bpmn:sequenceFlow id="flow_start_end" sourceRef="Start_manual" targetRef="End_event" />
+    <bpmn:endEvent id="End_event" />
+  </bpmn:process>
+</bpmn:definitions>
+"""
 FAILING_TIMER_START_BPMN = TIMER_START_BPMN.replace(
     '<bpmn:userTask id="Task_review" name="Review timer occurrence" />',
     '''<bpmn:scriptTask id="Task_review" name="Failing timer script">
@@ -628,8 +637,10 @@ def test_process_model_api_publication_reconciles_timer_start_jobs(
     assert _timer_jobs(db_session, tenant_id, model_id) == []
     published = client.put(model_url, headers=headers, json={"status": "published"})
     assert published.status_code == 200, published.get_json()
-    jobs = _timer_jobs(db_session, tenant_id, model_id)
-    assert [job.job_type for job in jobs] == ["timer_start"]
+    jobs_before_start = _timer_jobs(db_session, tenant_id, model_id)
+    assert [job.job_type for job in jobs_before_start] == ["timer_start"]
+    recurring_job_id = jobs_before_start[0].id
+    recurring_run_at = jobs_before_start[0].run_at
 
     # Publishing a timer-start model also leaves the ordinary manual start
     # action available. It creates one independent instance without consuming
@@ -641,10 +652,18 @@ def test_process_model_api_publication_reconciles_timer_start_jobs(
     manual_task_ids = _instance_task_ids(db_session, tenant_id, manual_instance_id)
     assert "Task_manual" in manual_task_ids
     assert "Task_timer" not in manual_task_ids
-    recurring_job_id = jobs[0].id
-    recurring_run_at = jobs[0].run_at
-    assert len(_timer_jobs(db_session, tenant_id, model_id)) == 1
-    assert _timer_jobs(db_session, tenant_id, model_id)[0].run_at == recurring_run_at
+
+    # Verify the persisted row after the request's independent session commits.
+    # A query through db_session alone can return its identity-map copy, hiding
+    # an update to the schedule made by the manual-start request.
+    from m8flow_backend.db import get_session_factory
+
+    db_session.expire_all()
+    with get_session_factory()() as verification_session:
+        jobs_after_start = _timer_jobs(verification_session, tenant_id, model_id)
+    assert len(jobs_after_start) == 1
+    assert jobs_after_start[0].id == recurring_job_id
+    assert jobs_after_start[0].run_at == recurring_run_at
 
     # Exercise three R3/PT2M occurrences through the same Celery poll task used
     # in production. Move each due time into the past so the test stays fast.
@@ -689,13 +708,17 @@ def test_process_model_api_publication_reconciles_timer_start_jobs(
             assert remaining_jobs == []
 
     assert len(scheduled_instance_ids) == 3
-    assert db_session.scalar(
-        sa.select(sa.func.count(ProcessInstanceModel.id)).where(
-            ProcessInstanceModel.m8f_tenant_id == tenant_id
+    assert (
+        db_session.scalar(
+            sa.select(sa.func.count(ProcessInstanceModel.id)).where(
+                ProcessInstanceModel.m8f_tenant_id == tenant_id
+            )
         )
-    ) == 4
+        == 4
+    )
 
-    # Both pause and unpublish stop already queued future starts/occurrences.
+    # Pause after the finite schedule is exhausted, then resume to create a
+    # fresh pending timer job for the cancellation assertion below.
     paused = client.put(model_url, headers=headers, json={"status": "paused"})
     assert paused.status_code == 200, paused.get_json()
     assert _timer_jobs(db_session, tenant_id, model_id) == []
@@ -703,16 +726,37 @@ def test_process_model_api_publication_reconciles_timer_start_jobs(
 
     republished = client.put(model_url, headers=headers, json={"status": "published"})
     assert republished.status_code == 200, republished.get_json()
-    assert [job.job_type for job in _timer_jobs(db_session, tenant_id, model_id)] == [
-        "timer_start"
-    ]
+    pending_jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert [job.job_type for job in pending_jobs] == ["timer_start"]
+
+    # Pausing while the new schedule is pending must remove the persisted job.
+    with get_session_factory()() as verification_session:
+        persisted_pending_jobs = _timer_jobs(verification_session, tenant_id, model_id)
+    assert len(persisted_pending_jobs) == 1
+    paused_with_pending_timer = client.put(
+        model_url, headers=headers, json={"status": "paused"}
+    )
+    assert paused_with_pending_timer.status_code == 200, (
+        paused_with_pending_timer.get_json()
+    )
+    with get_session_factory()() as verification_session:
+        assert _timer_jobs(verification_session, tenant_id, model_id) == []
+    assert client.post(start_url, headers=headers).status_code == 409
+
+    resumed = client.put(model_url, headers=headers, json={"status": "published"})
+    assert resumed.status_code == 200, resumed.get_json()
+    resumed_jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert [job.job_type for job in resumed_jobs] == ["timer_start"]
     resumed_manual_start = client.post(start_url, headers=headers)
     assert resumed_manual_start.status_code == 201, resumed_manual_start.get_json()
+    db_session.expire_all()
     assert len(_timer_jobs(db_session, tenant_id, model_id)) == 1
 
+    # Unpublishing also cancels a still-pending schedule.
     unpublished = client.put(model_url, headers=headers, json={"status": "draft"})
     assert unpublished.status_code == 200, unpublished.get_json()
-    assert _timer_jobs(db_session, tenant_id, model_id) == []
+    with get_session_factory()() as verification_session:
+        assert _timer_jobs(verification_session, tenant_id, model_id) == []
     assert client.post(start_url, headers=headers).status_code == 409
 
 
@@ -815,3 +859,214 @@ def test_celery_timer_start_poll_is_tenant_isolated(
         ).all()
         assert len(instances) == 1
         assert instances[0].status == "user_input_required"
+
+
+def test_published_timer_start_reconciliation_is_tenant_scoped_and_repeatable(
+    db_session, app, monkeypatch, tmp_path
+):
+    from flask import g
+
+    from m8flow_backend.services.timer_start_reconciliation import (
+        find_published_timer_start_models,
+        reconcile_published_timer_start_models,
+    )
+
+    model_id = "timers/upgrade-backfill"
+    plain_model_id = "timers/ordinary-start"
+    draft_model_id = "timers/draft"
+    tenant_a = "timer-upgrade-tenant-a"
+    tenant_b = "timer-upgrade-tenant-b"
+    user_a = _seed_model(
+        db_session, monkeypatch, tmp_path, tenant_id=tenant_a, model_id=model_id
+    )
+    user_b = _seed_model(
+        db_session, monkeypatch, tmp_path, tenant_id=tenant_b, model_id=model_id
+    )
+    _seed_model(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        tenant_id=tenant_a,
+        model_id=plain_model_id,
+        bpmn=PLAIN_START_BPMN,
+    )
+    _seed_model(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        tenant_id=tenant_a,
+        model_id=draft_model_id,
+    )
+    for tenant_id in (tenant_a, tenant_b):
+        catalog.update_process_model_metadata(
+            tenant_id=tenant_id,
+            process_model_identifier=model_id,
+            status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+        )
+    catalog.update_process_model_metadata(
+        tenant_id=tenant_a,
+        process_model_identifier=plain_model_id,
+        status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+    )
+
+    with app.app_context():
+        g.db_session = db_session
+        g.m8flow_owns_db_session = False
+        try:
+            workflow.reconcile_process_model_timer_starts(
+                db_session,
+                tenant_id=tenant_b,
+                process_model_identifier=model_id,
+                status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+                user_id=user_b.id,
+            )
+            db_session.commit()
+            tenant_b_jobs_before = _timer_jobs(db_session, tenant_b, model_id)
+            assert len(tenant_b_jobs_before) == 1
+            tenant_b_job_id = tenant_b_jobs_before[0].id
+            tenant_b_next_fire = tenant_b_jobs_before[0].run_at
+
+            assert find_published_timer_start_models(
+                db_session, tenant_id=tenant_a
+            ) == [model_id]
+            assert _timer_jobs(db_session, tenant_a, model_id) == []
+
+            dry_run = reconcile_published_timer_start_models(
+                db_session,
+                tenant_id=tenant_a,
+                user_id=user_a.id,
+                apply=False,
+            )
+            assert dry_run.candidates == [model_id]
+            assert dry_run.reconciled == []
+            assert _timer_jobs(db_session, tenant_a, model_id) == []
+
+            first = reconcile_published_timer_start_models(
+                db_session,
+                tenant_id=tenant_a,
+                user_id=user_a.id,
+                apply=True,
+            )
+            db_session.expire_all()
+            assert first.candidates == [model_id]
+            assert first.reconciled == [model_id]
+            assert first.failures == {}
+
+            jobs = _timer_jobs(db_session, tenant_a, model_id)
+            assert len(jobs) == 1
+            job_id = jobs[0].id
+            next_fire = jobs[0].run_at
+            tenant_b_jobs_after_first = _timer_jobs(db_session, tenant_b, model_id)
+            assert len(tenant_b_jobs_after_first) == 1
+            assert tenant_b_jobs_after_first[0].id == tenant_b_job_id
+            assert tenant_b_jobs_after_first[0].run_at == tenant_b_next_fire
+
+            second = reconcile_published_timer_start_models(
+                db_session,
+                tenant_id=tenant_a,
+                user_id=user_a.id,
+                apply=True,
+            )
+            db_session.expire_all()
+            assert second.reconciled == [model_id]
+            assert second.failures == {}
+            jobs_after_repeat = _timer_jobs(db_session, tenant_a, model_id)
+            assert len(jobs_after_repeat) == 1
+            assert jobs_after_repeat[0].id == job_id
+            assert jobs_after_repeat[0].run_at == next_fire
+            tenant_b_jobs_after_repeat = _timer_jobs(db_session, tenant_b, model_id)
+            assert len(tenant_b_jobs_after_repeat) == 1
+            assert tenant_b_jobs_after_repeat[0].id == tenant_b_job_id
+            assert tenant_b_jobs_after_repeat[0].run_at == tenant_b_next_fire
+        finally:
+            g.db_session = None
+
+
+def test_reconciliation_restores_missing_job_for_published_versioned_model(
+    db_session, app, monkeypatch, tmp_path
+):
+    from flask import g
+
+    from m8flow_backend.catalog import versioned
+    from m8flow_backend.services.timer_start_reconciliation import (
+        reconcile_published_timer_start_models,
+    )
+
+    tenant_id = "timer-versioned-upgrade-tenant"
+    model_id = "timers/versioned-upgrade-backfill"
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "specs"))
+    tenant = ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    user = ensure_user(
+        db_session,
+        username="timer-versioned-upgrade-admin",
+        service="https://example.test/realms/m8flow",
+        service_id="timer-versioned-upgrade-admin",
+        email="timer-versioned-upgrade-admin@example.test",
+    )
+    ensure_membership(db_session, user, tenant)
+    ensure_v1_role(
+        db_session,
+        tenant_id=tenant_id,
+        role_name=ROLE_ADMIN,
+        user_ids=[user.id],
+    )
+    model = versioned.create(
+        db_session,
+        tenant_id,
+        model_id,
+        files={"timer.bpmn": TIMER_START_BPMN.encode("utf-8")},
+        name="Versioned upgrade backfill",
+        primary="timer.bpmn",
+        process_id="Process_timer_lifecycle",
+    )
+    versioned.publish(
+        db_session,
+        model,
+        user_id=user.id,
+        username=user.username,
+    )
+    db_session.commit()
+
+    published_jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert len(published_jobs) == 1
+    # Model the persisted state observed after an upgrade where BPMN is
+    # published but the previous core never created its timer-start job.
+    db_session.delete(published_jobs[0])
+    db_session.commit()
+    assert _timer_jobs(db_session, tenant_id, model_id) == []
+
+    with app.app_context():
+        g.db_session = db_session
+        g.m8flow_owns_db_session = False
+        try:
+            result = reconcile_published_timer_start_models(
+                db_session,
+                tenant_id=tenant_id,
+                user_id=user.id,
+                apply=True,
+            )
+            db_session.expire_all()
+            assert result.candidates == [model_id]
+            assert result.reconciled == [model_id]
+            assert result.failures == {}
+
+            restored_jobs = _timer_jobs(db_session, tenant_id, model_id)
+            assert len(restored_jobs) == 1
+            restored_job_id = restored_jobs[0].id
+            restored_next_fire = restored_jobs[0].run_at
+
+            repeated = reconcile_published_timer_start_models(
+                db_session,
+                tenant_id=tenant_id,
+                user_id=user.id,
+                apply=True,
+            )
+            db_session.expire_all()
+            assert repeated.reconciled == [model_id]
+            assert repeated.failures == {}
+            repeated_jobs = _timer_jobs(db_session, tenant_id, model_id)
+            assert len(repeated_jobs) == 1
+            assert repeated_jobs[0].id == restored_job_id
+            assert repeated_jobs[0].run_at == restored_next_fire
+        finally:
+            g.db_session = None
