@@ -1438,6 +1438,15 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     }
     unsupported = set(UNSUPPORTED_CONSTRUCTS) | {"messageEventDefinition"} | correlation_constructs
     supported_messages = set()
+    has_correlation = any(next(root.iter(BPMN + name), None) is not None for name in correlation_constructs)
+    correlation_capable = hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key")
+    if has_correlation and correlation_capable:
+        try:
+            api.validate_message_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+        for name in correlation_constructs:
+            supported_messages.update(root.iter(BPMN + name))
     if next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
         routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
         participants = collaboration_participants(xml)
@@ -1481,8 +1490,7 @@ def _reject_unsupported_constructs(xml: str) -> Element:
                 if routes_new_catches or parent.tag == BPMN + "intermediateCatchEvent"
                 for definition in parent.findall(BPMN + "messageEventDefinition")
             )
-            # These elements are supported only by the external-correlation
-            # validator. Collaboration delivery has no correlation-key contract.
+            # Ordinary models also work with the older external-only validator.
             for name in correlation_constructs:
                 supported_messages.update(root.iter(BPMN + name))
     for element in root.iter():
@@ -1494,6 +1502,12 @@ def _reject_unsupported_constructs(xml: str) -> Element:
                 and element.tag != BPMN + "compensateEventDefinition"
             ):
                 raise ApiError("unsupported_bpmn", f"Unsupported BPMN construct: {construct}", 400)
+
+    if correlation_capable and not has_correlation and collaboration_participants(xml):
+        try:
+            api.validate_message_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
 
     feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
     for element in root.iter():
