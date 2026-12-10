@@ -13,6 +13,7 @@
     "condition": "Ehto",
     "name": "Muuttuja",
     "value": "Arvo",
+    "valueHint": "Numerot ja true/false lähetetään arvoina. Kirjoita teksti lainausmerkkeihin, esimerkiksi \"123\", jotta se lähetetään tekstinä.",
     "addVariable": "Lisää muuttuja",
     "start": "Käynnistä"
   },

@@ -13,6 +13,7 @@
     "condition": "Bedingung",
     "name": "Variable",
     "value": "Wert",
+    "valueHint": "Zahlen und true/false werden als Werte gesendet. Setzen Sie Text in doppelte Anführungszeichen, z. B. \"123\", um ihn als Text zu senden.",
     "addVariable": "Variable hinzufügen",
     "start": "Starten"
   },

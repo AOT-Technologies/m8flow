@@ -13,6 +13,7 @@
     "condition": "条件",
     "name": "变量",
     "value": "值",
+    "valueHint": "数字和 true/false 按值发送。将文本放在双引号中（例如 \"123\"）即可作为文本发送。",
     "addVariable": "添加变量",
     "start": "启动"
   },

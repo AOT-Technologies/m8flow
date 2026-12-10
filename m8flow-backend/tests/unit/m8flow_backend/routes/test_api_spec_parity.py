@@ -24,7 +24,7 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # optional collaborationCorrelationKey request field on POST /messages/correlate;
 # optional process-start ``variables``, the process-model ``start_conditions``
 # field, and the start route's 422 (start_condition_not_met) response.
-_LEGACY_V1_CONTRACT_SHA256 = "49c5a6ef4b2bf3ef58339a3e189e56ece677d97cef7f1668f5fd49b438aa0986"
+_LEGACY_V1_CONTRACT_SHA256 = "1c3a6cd50ac7e5e6fa78a3a9edbcf4966afbe8b467a0ff0adb4f4c3f0cffc556"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

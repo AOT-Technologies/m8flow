@@ -40,6 +40,18 @@ export function useProcessStart() {
   return { start, picker };
 }
 
+/** A typed start value: numbers and true/false keep their type, and text in
+ * double quotes is sent as text (so "123" stays a string). Anything else is text. */
+function startValue(text: string): string | number | boolean {
+  try {
+    const value: unknown = JSON.parse(text.trim());
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+  } catch {
+    // Not JSON: plain text.
+  }
+  return text;
+}
+
 /** Start data for a process that only starts when a condition is met. */
 function ConditionDataForm({
   conditions,
@@ -60,7 +72,7 @@ function ConditionDataForm({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!filled.length) return;
-    onSelect({ variables: Object.fromEntries(filled.map((row) => [row.name.trim(), row.value])) });
+    onSelect({ variables: Object.fromEntries(filled.map((row) => [row.name.trim(), startValue(row.value)])) });
   }
 
   return (
@@ -99,11 +111,12 @@ function ConditionDataForm({
               aria-label={t('common.conditionalStart.value')}
               placeholder={t('common.conditionalStart.value')}
               value={row.value}
-              maxLength={1000}
+              maxLength={253}
               onChange={(event) => update(index, 'value', event.target.value)}
             />
           </div>
         ))}
+        <p className="text-xs text-muted-foreground">{t('common.conditionalStart.valueHint')}</p>
         <Button
           type="button"
           variant="outline"

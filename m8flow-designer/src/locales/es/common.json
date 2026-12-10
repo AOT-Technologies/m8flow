@@ -13,6 +13,7 @@
     "condition": "Condición",
     "name": "Variable",
     "value": "Valor",
+    "valueHint": "Los números y true/false se envían como valores. Pon el texto entre comillas dobles, como \"123\", para enviarlo como texto.",
     "addVariable": "Añadir variable",
     "start": "Iniciar"
   },
