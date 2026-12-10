@@ -1024,9 +1024,20 @@ def test_creator_cannot_manage_own_private_template_from_another_tenant(
     assert db_session.get(TemplateModel, deleted).is_deleted is True
 
 
-@pytest.mark.parametrize("keep", ["Yes", "No"])
+@pytest.mark.parametrize(
+    ("keep", "extra_definition"),
+    [
+        pytest.param(
+            "Yes",
+            b"<bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration>"
+            b"</bpmn:timerEventDefinition>",
+            id="timer-then-keep",
+        ),
+        pytest.param("No", b'<bpmn:signalEventDefinition signalRef="extra"/>', id="signal-then-undo"),
+    ],
+)
 def test_compensation_template_save_publish_and_execute(
-    client, db_session, app, tmp_path, monkeypatch, keep
+    client, db_session, app, tmp_path, monkeypatch, keep, extra_definition
 ):
     from importlib.metadata import version
 
@@ -1093,9 +1104,23 @@ def test_compensation_template_save_publish_and_execute(
     files[bpmn_name] = copied_source
     for name, content in files.items():
         assert client.get(f"{path}/files/{name}", headers=headers).data == content
+    file_headers = {**headers, "If-Match": '"' + detail.json["working_revision"] + '"'}
+    start_event = b'<bpmn:startEvent id="Evt_start">'
+    mixed_source = copied_source.replace(start_event, start_event + extra_definition, 1)
+    refused = client.put(
+        f"{path}/files/{bpmn_name}", data=mixed_source, content_type="application/octet-stream",
+        headers=file_headers,
+    )
+    assert refused.status_code == 400, refused.json
+    assert refused.json["error_code"] == "unsupported_bpmn"
+    assert refused.json["message"] == (
+        "Compensation event subprocess start event 'Evt_start' "
+        "must have exactly one event definition, which must be compensation"
+    )
+
     saved = client.put(
         f"{path}/files/{bpmn_name}", data=files[bpmn_name], content_type="application/octet-stream",
-        headers={**headers, "If-Match": '"' + detail.json["working_revision"] + '"'},
+        headers=file_headers,
     )
     assert saved.status_code == 200, saved.json
     published = client.post(

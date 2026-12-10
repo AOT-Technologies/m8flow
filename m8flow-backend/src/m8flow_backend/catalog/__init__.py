@@ -1417,6 +1417,23 @@ def _reject_unsupported_constructs(xml: str) -> Element:
         )
 
     _validate_multi_instance_features(root)
+
+    # Surface the core diagnostic before the generic event-subprocess and message checks.
+    feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
+    if any(
+        element.tag in feature_tags
+        or (element.tag.startswith(BPMN) and element.get("isForCompensation") in {"true", "1"})
+        for element in root.iter()
+        if isinstance(element.tag, str)
+    ):
+        validate = getattr(api, "validate_compensation_bpmn", None)
+        if validate is None:
+            raise ApiError("unsupported_bpmn", "The installed core does not support compensation or Cancel Events", 400)
+        try:
+            validate(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
@@ -1485,21 +1502,6 @@ def _reject_unsupported_constructs(xml: str) -> Element:
             ):
                 raise ApiError("unsupported_bpmn", f"Unsupported BPMN construct: {construct}", 400)
 
-    feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
-    for element in root.iter():
-        if not isinstance(element.tag, str):
-            continue
-        if element.tag in feature_tags or (
-            element.tag.startswith(BPMN) and element.get("isForCompensation") in {"true", "1"}
-        ):
-            validate = getattr(api, "validate_compensation_bpmn", None)
-            if validate is None:
-                raise ApiError("unsupported_bpmn", "The installed core does not support compensation or Cancel Events", 400)
-            try:
-                validate(xml)
-            except ValidationError as exc:
-                raise ApiError("unsupported_bpmn", str(exc), 400) from exc
-            break
     return root
 
 
