@@ -1026,3 +1026,136 @@ def test_creator_cannot_manage_own_private_template_from_another_tenant(
     db_session.expire_all()
     assert db_session.get(TemplateModel, published).is_deleted is False
     assert db_session.get(TemplateModel, deleted).is_deleted is True
+
+
+@pytest.mark.parametrize(
+    ("keep", "extra_definition"),
+    [
+        pytest.param(
+            "Yes",
+            b"<bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration>"
+            b"</bpmn:timerEventDefinition>",
+            id="timer-then-keep",
+        ),
+        pytest.param("No", b'<bpmn:signalEventDefinition signalRef="extra"/>', id="signal-then-undo"),
+    ],
+)
+def test_compensation_template_save_publish_and_execute(
+    client, db_session, app, tmp_path, monkeypatch, keep, extra_definition
+):
+    from importlib.metadata import version
+
+    from defusedxml import ElementTree
+    from m8flow_core import api
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.services.compensation_runtime import coordinator
+    from m8flow_core.services.workflow_engine import _restore_workflow
+
+    from m8flow_backend import human_task
+
+    if version("m8flow-core") == "1.1.0b3":
+        pytest.skip("Requires the fixed core wheel; the published pin rejects inline compensation")
+    fixture_dir = Path(__file__).resolve().parents[3] / "fixtures/compensation_event_subprocess"
+    files = {path.name: path.read_bytes() for path in fixture_dir.iterdir()}
+    bpmn_name = "row41-compensation-event-subprocess.bpmn"
+    api.validate_compensation_bpmn(files[bpmn_name])
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    archive_buffer = BytesIO()
+    with ZipFile(archive_buffer, "w") as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    _admin, admin_token = _login_user(
+        client, db_session, username="template-admin", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    imported = client.post(
+        "/v1.0/m8flow/templates/import", data=archive_buffer.getvalue(), content_type="application/zip",
+        headers=_headers(admin_token, **{
+            "X-Template-Key": "inline-compensation", "X-Template-Name": "Inline compensation",
+            "X-Template-Visibility": "TENANT",
+        }),
+    )
+    assert imported.status_code == 201, imported.json
+    template_id = imported.json["id"]
+    published_template = client.put(
+        f"/v1.0/m8flow/templates/{template_id}", json={"is_published": True}, headers=_headers(admin_token)
+    )
+    assert published_template.status_code == 200, published_template.json
+    _editor, editor_token = _login_user(
+        client, db_session, username="compensation-editor", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = _headers(editor_token)
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+    assert client.get("/v1.0/tasks", headers=headers).status_code == 200
+    created = client.post(
+        f"/v1.0/m8flow/templates/{template_id}/create-process-model", headers=headers,
+        json={"process_group_id": "finance", "display_name": "Payment undo", "process_model_id": "payment-undo"},
+    )
+    assert created.status_code == 201, created.json
+    path = "/v1.0/m8flow/process-models/finance:payment-undo"
+    detail = client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.json
+    assert {entry["name"] for entry in detail.json["files"]} == set(files)
+    # Template copies already receive a new root process ID. All handler IDs,
+    # contents, and form references must survive that established transformation.
+    copied_source = client.get(f"{path}/files/{bpmn_name}", headers=headers).data
+    namespace = "{http://www.omg.org/spec/BPMN/20100524/MODEL}"
+    old_id = ElementTree.fromstring(files[bpmn_name]).find(namespace + "process").get("id")
+    new_id = ElementTree.fromstring(copied_source).find(namespace + "process").get("id")
+    assert old_id != new_id
+    assert copied_source == files[bpmn_name].replace(f'id="{old_id}"'.encode(), f'id="{new_id}"'.encode(), 1)
+    files[bpmn_name] = copied_source
+    for name, content in files.items():
+        assert client.get(f"{path}/files/{name}", headers=headers).data == content
+    file_headers = {**headers, "If-Match": '"' + detail.json["working_revision"] + '"'}
+    start_event = b'<bpmn:startEvent id="Evt_start">'
+    mixed_source = copied_source.replace(start_event, start_event + extra_definition, 1)
+    refused = client.put(
+        f"{path}/files/{bpmn_name}", data=mixed_source, content_type="application/octet-stream",
+        headers=file_headers,
+    )
+    assert refused.status_code == 400, refused.json
+    assert refused.json["error_code"] == "unsupported_bpmn"
+    assert refused.json["message"] == (
+        "Compensation event subprocess start event 'Evt_start' "
+        "must have exactly one event definition, which must be compensation"
+    )
+
+    saved = client.put(
+        f"{path}/files/{bpmn_name}", data=files[bpmn_name], content_type="application/octet-stream",
+        headers=file_headers,
+    )
+    assert saved.status_code == 200, saved.json
+    published = client.post(
+        f"{path}/publish", headers={**headers, "If-Match": '"' + saved.json["working_revision"] + '"'},
+    )
+    assert published.status_code == 200, published.json
+    started = client.post(f"{path}/start", headers=headers, json={})
+    assert started.status_code == 201, started.json
+    db_session.expire_all()
+    instance = db_session.get(ProcessInstanceModel, started.json["id"])
+    item = next(work_item for work_item in instance.work_items if not work_item.completed)
+    schema = human_task.form_schema_for_task(db_session, tenant_id="t1", work_item=item)
+    assert schema["schema"]["properties"]["keep_order"]["enum"] == ["Yes", "No"]
+    task_id = item.id
+    claimed = client.put(f"/v1.0/tasks/{task_id}/claim", headers=headers)
+    assert claimed.status_code == 200, claimed.json
+    completed = client.post(
+        f"/v1.0/tasks/{task_id}/complete", headers=headers, json={"keep_order": keep},
+    )
+    assert completed.status_code == 200, completed.json
+    db_session.expire_all()
+    instance = db_session.get(ProcessInstanceModel, started.json["id"])
+    assert instance.status == "complete"
+    assert instance.bpmn_process_definition.source_bpmn_xml == files[bpmn_name].decode()
+    comp = coordinator(_restore_workflow(instance.workflow_state_json))
+    assert comp.workflow.data["undo_log"] == []
+    if keep == "No":
+        [handler] = comp.handlers.values()
+        assert handler.data["undo_log"] == ["Void receipt", "Refund card"]
+    else:
+        assert not comp.handlers
+    assert client.get("/v1.0/tasks", headers=headers).json == []
+    for name, content in files.items():
+        assert client.get(f"{path}/files/{name}", headers=headers).data == content

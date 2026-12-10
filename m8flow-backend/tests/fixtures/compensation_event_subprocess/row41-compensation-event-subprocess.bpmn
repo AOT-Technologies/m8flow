@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"  id="Def_row41" targetNamespace="http://bpmn.io/schema/bpmn" exporter="M8Flow BPMN 2.0 sample generator" exporterVersion="1.0">
+  <bpmn:process id="bpmn2_row41_compensation_event_subprocess" name="Row 41 - Compensation event sub-process" isExecutable="true">
+    <bpmn:documentation>Excel row #41 | BPMN-05 | Compensation event sub-process
+How to test: Start and answer No on 'Confirm order'.
+Expected: Model saves. The compensation event sub-process inside 'Process payment' runs: undo_log = ['Void receipt', 'Refund card']; instance ends at 'Payment undone'. Yes: nothing is undone.</bpmn:documentation>
+    <bpmn:startEvent id="StartEvent_1" name="Start" />
+    <bpmn:scriptTask id="Task_init41" name="Open order"><bpmn:script>undo_log = []</bpmn:script></bpmn:scriptTask>
+    <bpmn:subProcess id="Sub_payment" name="Process payment">
+      <bpmn:startEvent id="Sub_start" />
+      <bpmn:scriptTask id="Sub_charge" name="Charge card"><bpmn:script>card_charged = True</bpmn:script></bpmn:scriptTask>
+      <bpmn:scriptTask id="Sub_receipt" name="Issue receipt"><bpmn:script>receipt_issued = True</bpmn:script></bpmn:scriptTask>
+      <bpmn:endEvent id="Sub_end" />
+      <bpmn:subProcess id="Evt_comp" name="Undo payment" triggeredByEvent="true">
+        <bpmn:startEvent id="Evt_start"><bpmn:compensateEventDefinition waitForCompletion="true" /></bpmn:startEvent>
+        <bpmn:scriptTask id="Evt_void" name="Void receipt"><bpmn:script>undo_log.append(&quot;Void receipt&quot;)</bpmn:script></bpmn:scriptTask>
+        <bpmn:scriptTask id="Evt_refund" name="Refund card"><bpmn:script>undo_log.append(&quot;Refund card&quot;)</bpmn:script></bpmn:scriptTask>
+        <bpmn:endEvent id="Evt_end" />
+    <bpmn:sequenceFlow id="Flow_Evt_start_Evt_void" sourceRef="Evt_start" targetRef="Evt_void" />
+    <bpmn:sequenceFlow id="Flow_Evt_void_Evt_refund" sourceRef="Evt_void" targetRef="Evt_refund" />
+    <bpmn:sequenceFlow id="Flow_Evt_refund_Evt_end" sourceRef="Evt_refund" targetRef="Evt_end" /></bpmn:subProcess>
+    <bpmn:sequenceFlow id="Flow_Sub_start_Sub_charge" sourceRef="Sub_start" targetRef="Sub_charge" />
+    <bpmn:sequenceFlow id="Flow_Sub_charge_Sub_receipt" sourceRef="Sub_charge" targetRef="Sub_receipt" />
+    <bpmn:sequenceFlow id="Flow_Sub_receipt_Sub_end" sourceRef="Sub_receipt" targetRef="Sub_end" /></bpmn:subProcess>
+    <bpmn:userTask id="Task_confirm" name="Confirm order"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row41-confirm-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row41-confirm-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_keep" name="Keep?" />
+    <bpmn:intermediateThrowEvent id="Throw_comp" name="Compensate payment"><bpmn:compensateEventDefinition waitForCompletion="true" activityRef="Sub_payment" /></bpmn:intermediateThrowEvent>
+    <bpmn:endEvent id="End_undone" name="Payment undone" />
+    <bpmn:endEvent id="End_ok" name="Order confirmed" />
+    <bpmn:sequenceFlow id="Flow_StartEvent_1_Task_init41" sourceRef="StartEvent_1" targetRef="Task_init41" />
+    <bpmn:sequenceFlow id="Flow_Task_init41_Sub_payment" sourceRef="Task_init41" targetRef="Sub_payment" />
+    <bpmn:sequenceFlow id="Flow_Sub_payment_Task_confirm" sourceRef="Sub_payment" targetRef="Task_confirm" />
+    <bpmn:sequenceFlow id="Flow_Task_confirm_Gateway_keep" sourceRef="Task_confirm" targetRef="Gateway_keep" />
+    <bpmn:sequenceFlow id="Flow_Gateway_keep_End_ok" name="Yes" sourceRef="Gateway_keep" targetRef="End_ok"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">keep_order == &quot;Yes&quot;</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Gateway_keep_Throw_comp" name="No" sourceRef="Gateway_keep" targetRef="Throw_comp"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">keep_order == &quot;No&quot;</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Throw_comp_End_undone" sourceRef="Throw_comp" targetRef="End_undone" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Def_row41">
+    <bpmndi:BPMNPlane id="BPMNPlane_Def_row41" bpmnElement="bpmn2_row41_compensation_event_subprocess">
+      <bpmndi:BPMNShape id="Sub_payment_di" bpmnElement="Sub_payment" isExpanded="true"><dc:Bounds x="332" y="55" width="751" height="429" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Evt_comp_di" bpmnElement="Evt_comp" isExpanded="true"><dc:Bounds x="417" y="279" width="626" height="165" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1"><dc:Bounds x="32" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_init41_di" bpmnElement="Task_init41"><dc:Bounds x="170" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_start_di" bpmnElement="Sub_start"><dc:Bounds x="372" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_charge_di" bpmnElement="Sub_charge"><dc:Bounds x="510" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_receipt_di" bpmnElement="Sub_receipt"><dc:Bounds x="680" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_end_di" bpmnElement="Sub_end"><dc:Bounds x="882" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Evt_start_di" bpmnElement="Evt_start"><dc:Bounds x="457" y="346" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Evt_void_di" bpmnElement="Evt_void"><dc:Bounds x="595" y="324" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Evt_refund_di" bpmnElement="Evt_refund"><dc:Bounds x="765" y="324" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Evt_end_di" bpmnElement="Evt_end"><dc:Bounds x="967" y="346" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_confirm_di" bpmnElement="Task_confirm"><dc:Bounds x="1190" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_keep_di" bpmnElement="Gateway_keep" isMarkerVisible="true"><dc:Bounds x="1385" y="115" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Throw_comp_di" bpmnElement="Throw_comp"><dc:Bounds x="1562" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_undone_di" bpmnElement="End_undone"><dc:Bounds x="1732" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_ok_di" bpmnElement="End_ok"><dc:Bounds x="1562" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_StartEvent_1_Task_init41_di" bpmnElement="Flow_StartEvent_1_Task_init41"><di:waypoint x="68" y="140" /><di:waypoint x="170" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Sub_start_Sub_charge_di" bpmnElement="Flow_Sub_start_Sub_charge"><di:waypoint x="408" y="140" /><di:waypoint x="510" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Sub_charge_Sub_receipt_di" bpmnElement="Flow_Sub_charge_Sub_receipt"><di:waypoint x="610" y="140" /><di:waypoint x="680" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Sub_receipt_Sub_end_di" bpmnElement="Flow_Sub_receipt_Sub_end"><di:waypoint x="780" y="140" /><di:waypoint x="882" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Evt_start_Evt_void_di" bpmnElement="Flow_Evt_start_Evt_void"><di:waypoint x="493" y="364" /><di:waypoint x="595" y="364" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Evt_void_Evt_refund_di" bpmnElement="Flow_Evt_void_Evt_refund"><di:waypoint x="695" y="364" /><di:waypoint x="765" y="364" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Evt_refund_Evt_end_di" bpmnElement="Flow_Evt_refund_Evt_end"><di:waypoint x="865" y="364" /><di:waypoint x="967" y="364" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_init41_Sub_payment_di" bpmnElement="Flow_Task_init41_Sub_payment"><di:waypoint x="270" y="140" /><di:waypoint x="332" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Sub_payment_Task_confirm_di" bpmnElement="Flow_Sub_payment_Task_confirm"><di:waypoint x="1083" y="140" /><di:waypoint x="1190" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_confirm_Gateway_keep_di" bpmnElement="Flow_Task_confirm_Gateway_keep"><di:waypoint x="1290" y="140" /><di:waypoint x="1385" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_keep_End_ok_di" bpmnElement="Flow_Gateway_keep_End_ok"><di:waypoint x="1435" y="140" /><di:waypoint x="1562" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_keep_Throw_comp_di" bpmnElement="Flow_Gateway_keep_Throw_comp"><di:waypoint x="1410" y="165" /><di:waypoint x="1410" y="280" /><di:waypoint x="1562" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Throw_comp_End_undone_di" bpmnElement="Flow_Throw_comp_End_undone"><di:waypoint x="1598" y="280" /><di:waypoint x="1732" y="280" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

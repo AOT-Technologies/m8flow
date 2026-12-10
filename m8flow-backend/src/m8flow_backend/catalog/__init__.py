@@ -1421,16 +1421,27 @@ def _reject_unsupported_constructs(xml: str) -> Element:
         )
 
     _validate_multi_instance_features(root)
+
+    # Surface the core diagnostic before the generic event-subprocess and message checks.
+    feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
+    if any(
+        element.tag in feature_tags
+        or (element.tag.startswith(BPMN) and element.get("isForCompensation") in {"true", "1"})
+        for element in root.iter()
+        if isinstance(element.tag, str)
+    ):
+        validate = getattr(api, "validate_compensation_bpmn", None)
+        if validate is None:
+            raise ApiError("unsupported_bpmn", "The installed core does not support compensation or Cancel Events", 400)
+        try:
+            validate(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
         raise ApiError("unsupported_bpmn", _event_subprocess_support_message(), 400)
-
-    if any(
-        event.find(BPMN + "compensateEventDefinition") is not None
-        for event in root.iter(BPMN + "startEvent")
-    ):
-        raise ApiError("unsupported_bpmn", "Compensation start events are not supported", 400)
 
     correlation_constructs = {
         "correlationKey", "correlationProperty", "correlationSubscription",
@@ -1495,21 +1506,6 @@ def _reject_unsupported_constructs(xml: str) -> Element:
             ):
                 raise ApiError("unsupported_bpmn", f"Unsupported BPMN construct: {construct}", 400)
 
-    feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
-    for element in root.iter():
-        if not isinstance(element.tag, str):
-            continue
-        if element.tag in feature_tags or (
-            element.tag.startswith(BPMN) and element.get("isForCompensation") in {"true", "1"}
-        ):
-            validate = getattr(api, "validate_compensation_bpmn", None)
-            if validate is None:
-                raise ApiError("unsupported_bpmn", "The installed core does not support compensation or Cancel Events", 400)
-            try:
-                validate(xml)
-            except ValidationError as exc:
-                raise ApiError("unsupported_bpmn", str(exc), 400) from exc
-            break
     return root
 
 
@@ -1674,6 +1670,10 @@ def _event_subprocess_start_supported(start) -> bool:
             definitions[0].get("signalRef") is None and bool((start.get("name") or "").strip())
         )
     if len(kinds) == 1 and kinds[0] in {"errorEventDefinition", "escalationEventDefinition"}:
+        return True
+    if len(kinds) == 1 and kinds[0] == "compensateEventDefinition":
+        # This is a candidate, not a capability claim: the public core validator
+        # below checks placement and rejects it on cores without inline handlers.
         return True
     if len(kinds) == 1 and kinds[0] == "messageEventDefinition":
         # Core validates message correlation or collaboration routing.

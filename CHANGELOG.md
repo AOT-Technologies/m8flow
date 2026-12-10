@@ -20,6 +20,8 @@ after you upgrade.
 
 ### Fixed
 
+* Compensation event subprocess models now reach the public core validator during saves and template-based model creation. A core release with inline compensation support can execute completed embedded subprocess undo handlers; older cores still reject them. Deploying this capability requires the coordinated fixed core release and host dependency pin update.
+
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 
 * Collaboration participants can start after workflow locking expires the authenticated user. PostgreSQL RLS transaction hooks now use resolved request authorization without loading ORM state while a transaction or savepoint is opening.

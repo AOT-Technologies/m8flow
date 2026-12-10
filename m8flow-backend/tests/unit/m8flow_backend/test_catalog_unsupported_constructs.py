@@ -237,16 +237,21 @@ def test_compensation_scan_skips_non_element_nodes(monkeypatch):
     assert validated == [xml]
 
 
-def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
+def test_catalog_delegates_compensation_start_placement_to_core(monkeypatch):
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
         '<bpmn:process id="process"><bpmn:startEvent id="start">'
         '<bpmn:compensateEventDefinition /></bpmn:startEvent></bpmn:process></bpmn:definitions>'
     )
     validated = []
-    monkeypatch.setattr(api, "validate_compensation_bpmn", validated.append, raising=False)
 
-    with pytest.raises(ApiError, match="Compensation start events are not supported"):
+    def validate(source):
+        validated.append(source)
+        raise ValidationError("Compensation start must belong to a supported event subprocess")
+
+    monkeypatch.setattr(api, "validate_compensation_bpmn", validate, raising=False)
+
+    with pytest.raises(ApiError, match="Compensation start must belong"):
         _reject_unsupported_constructs(xml)
 
-    assert validated == []
+    assert validated == [xml]
