@@ -1424,19 +1424,8 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     for message, constructs in _MODELING_ONLY_CONSTRUCTS.items():
         if names & constructs:
             raise ApiError("unsupported_bpmn", message, 400)
-    if any(
-        _xml_boolean_is_true(sub.get("triggeredByEvent"))
-        and any(start.find(BPMN + "compensateEventDefinition") is not None for start in sub.findall(BPMN + "startEvent"))
-        for sub in root.iter(BPMN + "subProcess")
-    ):
-        raise ApiError(
-            "unsupported_bpmn",
-            "Compensation event subprocesses are not supported. Attach a compensation boundary event "
-            "to the activity and associate it with an isForCompensation handler instead.",
-            400,
-        )
 
-    event_gateways ={node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
+    event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
     signal_catches = {
         node.get("id") for node in root.iter(BPMN + "intermediateCatchEvent")
         if node.find(BPMN + "signalEventDefinition") is not None
