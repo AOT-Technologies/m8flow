@@ -55,14 +55,16 @@ def main(argv: list[str] | None = None) -> int:
 
     from flask import g
 
-    from m8flow_backend.app import app
+    from m8flow_backend.app import app as connexion_app
     from m8flow_backend.db import get_session_factory
     from m8flow_backend.services.timer_start_reconciliation import (
         backfill_active_tenants_timer_start_models,
         reconcile_published_timer_start_models,
     )
 
-    with app.app_context():
+    # Connexion's FlaskApp is the ASGI wrapper; Flask application context APIs
+    # belong to the wrapped Flask instance.
+    with connexion_app.app.app_context():
         session = get_session_factory()()
         g.db_session = session
         g.m8flow_owns_db_session = False
