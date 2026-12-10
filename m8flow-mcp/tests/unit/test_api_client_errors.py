@@ -149,3 +149,23 @@ async def test_tenant_required_while_stdio_selection_pending(client, monkeypatch
         await client._handle_response(_FakeResponse(403, {"error_code": "tenant_required"}))
     assert "still in progress" in str(excinfo.value)
     assert expected in str(excinfo.value)
+
+
+@pytest.mark.parametrize("method", ["get", "post", "put", "delete"])
+async def test_unexpected_error_log_escapes_exception_text(client, monkeypatch, caplog, method):
+    """A CR/LF in an unexpected exception must not reach the log as a raw line break."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from src.errors import M8flowAPIError
+
+    http = MagicMock()
+    setattr(http, method, AsyncMock(side_effect=RuntimeError("boom\r\nFAKE CRITICAL forged line")))
+    monkeypatch.setattr("src.api_client.get_http_client", lambda: http)
+
+    with pytest.raises(M8flowAPIError), caplog.at_level("ERROR", logger="src.api_client"):
+        await getattr(client, f"_{method}_impl")("/v1.0/process-models", "Bearer t")
+
+    [record] = [r for r in caplog.records if "Unexpected error during request" in r.getMessage()]
+    assert record.exc_info is None
+    assert "\n" not in record.getMessage() and "\r" not in record.getMessage()
+    assert "boom\\r\\nFAKE CRITICAL forged line" in record.getMessage()
