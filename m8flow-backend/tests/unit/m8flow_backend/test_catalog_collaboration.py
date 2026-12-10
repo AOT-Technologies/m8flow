@@ -6,7 +6,7 @@ import pytest
 
 from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
-from m8flow_backend.catalog.collaboration import collaboration_participants
+from m8flow_backend.catalog.collaboration import collaboration_participants, start_conditions
 from m8flow_backend.errors import ApiError
 
 
@@ -279,3 +279,20 @@ def test_external_correlation_rejects_event_subprocess_catch_without_correlation
     with pytest.raises(ApiError, match="correlation key") as error:
         _reject_unsupported_constructs(xml)
     assert error.value.error_code == "unsupported_bpmn"
+
+
+def test_conditional_only_pool_in_two_pool_collaboration_is_not_startable(collaboration_xml):
+    """Out of scope: two-pool collaborations cannot collect start data, so a
+    conditional-only participant stays disabled and gets no start dialog."""
+    xml = collaboration_xml.replace(
+        '<bpmn:startEvent id="OrderStart"/>',
+        '<bpmn:startEvent id="OrderStart"><bpmn:conditionalEventDefinition>'
+        '<bpmn:condition xsi:type="bpmn:tFormalExpression" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">stock_level &lt; 10</bpmn:condition>'
+        "</bpmn:conditionalEventDefinition></bpmn:startEvent>",
+    )
+    assert collaboration_participants(xml) == [
+        {"id": "Order", "name": "Order", "startable": False},
+        {"id": "Fulfilment", "name": "Fulfilment", "startable": True},
+    ]
+    assert start_conditions(xml) is None
