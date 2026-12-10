@@ -1438,10 +1438,19 @@ def _reject_unsupported_constructs(xml: str) -> Element:
     }
     unsupported = set(UNSUPPORTED_CONSTRUCTS) | {"messageEventDefinition"} | correlation_constructs
     supported_messages = set()
-    if next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
+    receive_tasks = list(root.iter(BPMN + "receiveTask"))
+    if receive_tasks and not _core_delivers_receive_task_messages():
+        raise ApiError(
+            "unsupported_bpmn", "The installed core does not support external Receive Task messages", 400,
+        )
+    if receive_tasks or next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
         routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
         participants = collaboration_participants(xml)
         if participants:
+            if receive_tasks:
+                raise ApiError(
+                    "unsupported_bpmn", "External Receive Task messages require a single-process definition", 400,
+                )
             process_ids = {participant["id"] for participant in participants}
             # Core supports a single message definition on a top-level event
             # of an executable participant, or on the start of a top-level
@@ -1540,6 +1549,15 @@ def _core_delivers_boundary_and_event_subprocess_messages() -> bool:
     except ImportError:
         return False
     return hasattr(message_registry, "event_subprocess_subscription_id")
+
+
+def _core_delivers_receive_task_messages() -> bool:
+    """Reject receives on older cores that parse them without registering waits."""
+    try:
+        from m8flow_core.services import message_runtime
+    except ImportError:
+        return False
+    return hasattr(message_runtime, "MessageReceiveTaskParser")
 
 
 def _validate_multi_instance_features(root) -> None:

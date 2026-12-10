@@ -2203,6 +2203,39 @@ def called_release_file(
     return entry, file_name
 
 
+def recover_message_subscriptions(
+    session: Session,
+    *,
+    tenant_id: str,
+    legacy_resolver: api.CallActivityResolver | None = None,
+) -> int:
+    """Reindex waits under tenant RLS using the child release pinned to each instance."""
+    from m8flow_backend.catalog import versioned
+    from m8flow_core.message_upgrade import reindex_message_subscriptions
+
+    def resolve_original(context: api.CallActivityContext):
+        pinned = None
+        if context.parent_process_instance_id is not None:
+            try:
+                pinned = called_release_file(
+                    session,
+                    tenant_id=context.tenant_id,
+                    instance_id=context.parent_process_instance_id,
+                    process_id=context.called_element,
+                )
+            except ApiError as exc:
+                if exc.error_code != "called_release_unavailable":
+                    raise
+        if pinned is None:
+            return legacy_resolver(context) if legacy_resolver is not None else None
+        entry, file_name = pinned
+        return api.CallActivityDefinition(
+            context.called_element, versioned.bpmn_xml(entry.contents, file_name)
+        )
+
+    return reindex_message_subscriptions(session, tenant_id, call_activity_resolver=resolve_original)
+
+
 def list_instances(
     session: Session,
     *,
@@ -3154,7 +3187,7 @@ def get_instance_detail_for_designer(
             "last_state_change": _last_state_change(properties_json),
             # Spiff's CallActivity spec is the BPMN process id it calls.
             "called_process_identifier": (
-                (definition_json or {}).get("spec") if typename == "CallActivity" else None
+                (definition_json or {}).get("spec") if typename in {"CallActivity", "MappedCallActivity"} else None
             ),
         }
         for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows
