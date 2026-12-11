@@ -50,3 +50,37 @@ def test_formatter_indents_exception_text_in_traceback() -> None:
     assert all(re.match(r"\s", line) for line in lines[1:])
     assert "\x1b" not in out
     assert any("FAKE CRITICAL forged" in line for line in lines)
+
+
+def test_setup_logging_installs_safe_formatter(monkeypatch, capsys) -> None:
+    """The handler setup_logging() configures must apply SafeFormatter to real output."""
+    from src.utils.logging import setup_logging
+
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    saved_levels = {
+        name: lg.level for name, lg in logging.Logger.manager.loggerDict.items() if isinstance(lg, logging.Logger)
+    }
+    try:
+        setup_logging()
+        try:
+            raise RuntimeError("boom\r\nFAKE - demo - CRITICAL - forged in exception")
+        except RuntimeError:
+            logging.getLogger("test.setup_logging").exception("Deleted: %s", "x\nFAKE - forged in message")
+        for handler in root.handlers:
+            handler.flush()
+    finally:
+        root.handlers[:] = saved_handlers
+        root.setLevel(saved_level)
+        for name, level in saved_levels.items():
+            logging.getLogger(name).setLevel(level)
+
+    lines = [line for line in capsys.readouterr().err.splitlines() if line]
+    first = next(i for i, line in enumerate(lines) if "test.setup_logging" in line)
+    record = lines[first:]
+    assert record[0].endswith("ERROR - Deleted: x\\nFAKE - forged in message")
+    assert record[1] == "    Traceback (most recent call last):"
+    # Every line after the first belongs to this record and is indented, including the forged one.
+    assert all(re.match(r"\s", line) for line in record[1:])
+    assert any("FAKE - demo - CRITICAL - forged in exception" in line for line in record[1:])
