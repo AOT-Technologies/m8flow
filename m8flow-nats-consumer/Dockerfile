@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-FROM python:3.12.15-slim-trixie
+FROM python:3.15.2-slim-trixie
 
 # Keep the package source immutable. Update this timestamp with the package pins.
 ARG DEBIAN_SNAPSHOT=20261027T000000Z
