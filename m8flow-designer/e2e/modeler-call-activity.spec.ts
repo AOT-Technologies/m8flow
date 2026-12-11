@@ -3,17 +3,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 import {
   editorCredentials,
   useSession,
 } from './helpers/auth';
 import { useSeededModelCopy } from './helpers/seedCatalog';
-import { openChangeElementMenu, selectElement } from './helpers/diagram';
+import { dragShape, openChangeElementMenu, selectElement } from './helpers/diagram';
 import { SEED_USER_TASK_ELEMENT_ID } from './helpers/fixtures';
+import { readProcessModelFile, seedProcessModelFile } from './helpers/seedFixture';
 
 // Works on its own copy of the seeded "E2E Work From Home Request" model (deleted after the tests).
 const model = useSeededModelCopy(test, 'modeler-callact', 'work-from-home');
+const mappedCallModel = useSeededModelCopy(test, 'modeler-call-mapping', 'work-from-home');
 
 /**
  * Call Activity and multi-instance constructs are now supported by the app.
@@ -51,5 +54,36 @@ test.describe('Process Modeler: Call Activity and multi-instance support', () =>
     await expect(menu.locator('[data-id="toggle-parallel-mi"]')).toHaveCount(1);
     await expect(menu.locator('[data-id="toggle-sequential-mi"]')).toHaveCount(1);
     console.log('Parallel and sequential multi-instance options are offered.');
+  });
+
+  test('Call Activity data associations survive modeler import, save, and reload', async ({ page }) => {
+    await useSession(page, editorCredentials());
+    const source = readFileSync(
+      new URL('../../m8flow-backend/sample_templates/Call Activity Data Mapping.bpmn', import.meta.url),
+      'utf-8',
+    );
+    await seedProcessModelFile(page, mappedCallModel.primaryFile, source, mappedCallModel.route);
+
+    await page.goto(mappedCallModel.modelerPath());
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-element-id="eligibilityCall"]')).toBeVisible();
+    await selectElement(page, 'eligibilityCall');
+    await expect(page.locator('.bio-properties-panel-group[data-group-id="group-called_element"]')).toBeVisible();
+
+    // A canvas edit forces the modeler to serialize and persist the imported BPMN.
+    await dragShape(page, page.locator('[data-element-id="prepareRequest"]'), 20, 10);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+    const saved = await readProcessModelFile(page, mappedCallModel.primaryFile, mappedCallModel.route);
+    expect(saved).toContain('calledElement="Process_customer_eligibility"');
+    expect(saved).toContain('dataInputAssociation');
+    expect(saved).toContain('<bpmn:sourceRef>customerName</bpmn:sourceRef>');
+    expect(saved).toContain('<bpmn:targetRef>callApplicantName</bpmn:targetRef>');
+    expect(saved).toContain('dataOutputAssociation');
+    expect(saved).toContain('<bpmn:sourceRef>callDecision</bpmn:sourceRef>');
+    expect(saved).toContain('<bpmn:targetRef>eligibilityResult</bpmn:targetRef>');
   });
 });

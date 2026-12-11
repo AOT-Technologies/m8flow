@@ -36,9 +36,15 @@ SYSTEM_USER = "system"
 # advance independently. Remove an override once VERSION reaches that value so
 # the map stays limited to active exceptions rather than becoming a history.
 VERSION = "V3"
-# Template versions are immutable storage keys. This exception lets the timer
-# verification template ship its BPMN update without re-versioning every sample.
-_TEMPLATE_VERSION_OVERRIDES = {"recurring-timer-start-verification": "V4"}
+# Template versions are immutable storage keys. Use per-template overrides when
+# one sample changes independently of the shared version; remove them once the
+# shared VERSION reaches that value. The call-activity sample is V7 because it
+# now uses a separately imported child model instead of a bundled collaboration.
+_TEMPLATE_VERSION_OVERRIDES = {
+    "call-activity-data-mapping": "V7",
+    "eligibility-check-child": "V4",
+    "recurring-timer-start-verification": "V4",
+}
 UNIQUE_TEMPLATE_CONSTRAINT = "uq_template_key_version_tenant"
 
 _SAMPLE_TEMPLATES_DIR = os.path.join(

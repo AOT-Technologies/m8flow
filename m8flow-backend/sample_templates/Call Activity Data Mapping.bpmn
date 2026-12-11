@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_customer_intake" targetNamespace="https://m8flow.ai/examples/call-activity-mapping">
+  <bpmn:process id="Process_customer_intake" name="Customer intake" isExecutable="true">
+    <bpmn:property id="customerName" />
+    <bpmn:property id="privateMemo" />
+    <bpmn:property id="eligibilityResult" />
+    <bpmn:startEvent id="parentStart" name="Request received" />
+    <bpmn:scriptTask id="prepareRequest" name="Prepare intake data" scriptFormat="python"><bpmn:script>customerName = 'Ada Lovelace'; privateMemo = 'Internal note: verify identity'; eligibilityResult = 'pending'</bpmn:script></bpmn:scriptTask>
+    <bpmn:callActivity id="eligibilityCall" name="Check customer eligibility" calledElement="Process_customer_eligibility">
+      <bpmn:ioSpecification>
+        <bpmn:dataInput id="callApplicantName" name="applicantName" />
+        <bpmn:dataOutput id="callDecision" name="decision" />
+        <bpmn:inputSet id="callInputs"><bpmn:dataInputRefs>callApplicantName</bpmn:dataInputRefs></bpmn:inputSet>
+        <bpmn:outputSet id="callOutputs"><bpmn:dataOutputRefs>callDecision</bpmn:dataOutputRefs></bpmn:outputSet>
+      </bpmn:ioSpecification>
+      <bpmn:dataInputAssociation id="mapCustomerName"><bpmn:sourceRef>customerName</bpmn:sourceRef><bpmn:targetRef>callApplicantName</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="mapEligibilityResult"><bpmn:sourceRef>callDecision</bpmn:sourceRef><bpmn:targetRef>eligibilityResult</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:callActivity>
+    <bpmn:scriptTask id="verifyResult" name="Confirm intake result" scriptFormat="python"><bpmn:script>if eligibilityResult != 'approved': raise Exception('Eligibility result was not returned')&#10;if privateMemo != 'Internal note: verify identity': raise Exception('Parent-only memo was changed')&#10;try:&#10;    childAuditCode&#10;except NameError:&#10;    pass&#10;else:&#10;    raise Exception('Unmapped child data leaked into the parent')</bpmn:script></bpmn:scriptTask>
+    <bpmn:endEvent id="parentEnd" name="Intake checked" />
+    <bpmn:sequenceFlow id="parentFlow1" sourceRef="parentStart" targetRef="prepareRequest" />
+    <bpmn:sequenceFlow id="parentFlow2" sourceRef="prepareRequest" targetRef="eligibilityCall" />
+    <bpmn:sequenceFlow id="parentFlow3" sourceRef="eligibilityCall" targetRef="verifyResult" />
+    <bpmn:sequenceFlow id="parentFlow4" sourceRef="verifyResult" targetRef="parentEnd" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="ParentDiagram"><bpmndi:BPMNPlane id="ParentPlane" bpmnElement="Process_customer_intake">
+    <bpmndi:BPMNShape id="parentStart_di" bpmnElement="parentStart"><dc:Bounds x="100" y="160" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="prepareRequest_di" bpmnElement="prepareRequest"><dc:Bounds x="190" y="138" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="eligibilityCall_di" bpmnElement="eligibilityCall"><dc:Bounds x="370" y="138" width="130" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="verifyResult_di" bpmnElement="verifyResult"><dc:Bounds x="560" y="138" width="130" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="parentEnd_di" bpmnElement="parentEnd"><dc:Bounds x="750" y="160" width="36" height="36" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="parentFlow1_di" bpmnElement="parentFlow1"><di:waypoint x="136" y="178" /><di:waypoint x="190" y="178" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="parentFlow2_di" bpmnElement="parentFlow2"><di:waypoint x="310" y="178" /><di:waypoint x="370" y="178" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="parentFlow3_di" bpmnElement="parentFlow3"><di:waypoint x="500" y="178" /><di:waypoint x="560" y="178" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="parentFlow4_di" bpmnElement="parentFlow4"><di:waypoint x="690" y="178" /><di:waypoint x="750" y="178" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>

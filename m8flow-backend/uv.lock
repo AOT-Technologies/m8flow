@@ -971,7 +971,7 @@ requires-dist = [
     { name = "joserfc", specifier = ">=1.7.6,<2.0" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "lxml", specifier = ">=5.3.1" },
-    { name = "m8flow-core", specifier = "==1.1.0b3" },
+    { name = "m8flow-core", specifier = "==1.1.0b5" },
     { name = "m8flow-telemetry", extras = ["flask", "asgi"], directory = "../m8flow-telemetry" },
     { name = "mcp", specifier = ">=1.9.0,<2.0.0" },
     { name = "nats-py", specifier = ">=2.6.0" },
@@ -993,7 +993,7 @@ dev = [
 
 [[package]]
 name = "m8flow-core"
-version = "1.1.0b3"
+version = "1.1.0b5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1004,9 +1004,9 @@ dependencies = [
     { name = "spiffworkflow" },
     { name = "sqlalchemy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/33/af/34187c29cb2616532900b5cba1a7c9fea6305d7c003ef1c8ae03e7d19844/m8flow_core-1.1.0b3.tar.gz", hash = "sha256:b21aaa3638c32bc7d78439a3002777f84aaac5013be1d6f8ad43fcafd85e65b8", size = 514607, upload-time = "2026-12-01T06:06:32.44Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/02/97/74b7178a105eb11af2adc6b47acf890e7cf00799a8a85a7f5e029978f370/m8flow_core-1.1.0b5.tar.gz", hash = "sha256:6679ae8f69a96029bde08fb64a4ddfa7f7e21dbfa07408c08994f78b8d5abad4", size = 533749, upload-time = "2026-12-07T17:32:24.324Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/aa/3517e579fabd7e335b436fdfc63a2bb9a5814ebf8357765a5c0dfc0256a9/m8flow_core-1.1.0b3-py3-none-any.whl", hash = "sha256:1f1bb41b4574509459a0d7608bb6a7e109d95002a9651ef874f1c429e081c200", size = 167219, upload-time = "2026-12-01T06:06:30.993Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/1f/92b31d776206d65b588618fd58e2a491db8a5f9adba15f01ddf17abff20d/m8flow_core-1.1.0b5-py3-none-any.whl", hash = "sha256:3564f9714e2512c2f22261342f81c547b0429d862a3b0d72c1e9fd837e27c715", size = 175844, upload-time = "2026-12-07T17:32:23.017Z" },
 ]
 
 [[package]]
@@ -1047,7 +1047,7 @@ requires-dist = [
     { name = "opentelemetry-instrumentation-requests", marker = "extra == 'flask'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-starlette", marker = "extra == 'asgi'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-wsgi", marker = "extra == 'flask'", specifier = ">=0.48b0" },
-    { name = "opentelemetry-sdk", specifier = ">=1.27.0" },
+    { name = "opentelemetry-sdk", specifier = ">=1.27.0,<1.46.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
 ]
 provides-extras = ["flask", "asgi", "dev"]
