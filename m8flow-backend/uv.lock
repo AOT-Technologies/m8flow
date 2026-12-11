@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12, <4.0"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -971,7 +971,7 @@ requires-dist = [
     { name = "joserfc", specifier = ">=1.7.6,<2.0" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "lxml", specifier = ">=5.3.1" },
-    { name = "m8flow-core", specifier = "==1.1.0b5" },
+    { name = "m8flow-core", specifier = "==1.1.0b6" },
     { name = "m8flow-telemetry", extras = ["flask", "asgi"], directory = "../m8flow-telemetry" },
     { name = "mcp", specifier = ">=1.9.0,<2.0.0" },
     { name = "nats-py", specifier = ">=2.6.0" },
@@ -993,7 +993,7 @@ dev = [
 
 [[package]]
 name = "m8flow-core"
-version = "1.1.0b5"
+version = "1.1.0b6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1004,9 +1004,9 @@ dependencies = [
     { name = "spiffworkflow" },
     { name = "sqlalchemy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/02/97/74b7178a105eb11af2adc6b47acf890e7cf00799a8a85a7f5e029978f370/m8flow_core-1.1.0b5.tar.gz", hash = "sha256:6679ae8f69a96029bde08fb64a4ddfa7f7e21dbfa07408c08994f78b8d5abad4", size = 533749, upload-time = "2026-12-07T17:32:24.324Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/58/5f/72a5cd4a0fe2f730f1277b2dc8c73d5d682eedfe124fd8c236820747397c/m8flow_core-1.1.0b6.tar.gz", hash = "sha256:f3340e746e681b27d41f544f77701017b822b3fd16ff567d828947702338cc2b", size = 556736, upload-time = "2026-12-09T19:23:14.926Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a6/1f/92b31d776206d65b588618fd58e2a491db8a5f9adba15f01ddf17abff20d/m8flow_core-1.1.0b5-py3-none-any.whl", hash = "sha256:3564f9714e2512c2f22261342f81c547b0429d862a3b0d72c1e9fd837e27c715", size = 175844, upload-time = "2026-12-07T17:32:23.017Z" },
+    { url = "https://files.pythonhosted.org/packages/78/68/486828e7d6720aefd710e1d38e94d07b07181195de0f4b364a15c4936946/m8flow_core-1.1.0b6-py3-none-any.whl", hash = "sha256:f9001389564a5a623c50ab4c7164b2accea60519e41ae0bfb0ffcc109c2040e6", size = 185160, upload-time = "2026-12-09T19:23:13.402Z" },
 ]
 
 [[package]]

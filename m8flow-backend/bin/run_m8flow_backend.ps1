@@ -241,6 +241,15 @@ if ($env:M8FLOW_BACKEND_UPGRADE_DB -ne 'false') {
   Invoke-TimedStep 'Running M8Flow migrations' { Invoke-M8FlowDbUpgrade }
 }
 
+Invoke-TimedStep 'Reconciling published timer-start schedules' {
+  Invoke-BackendPythonInBackendDir @(
+    'bin/reconcile_published_timer_starts.py',
+    '--all-tenants',
+    '--apply',
+    '--system-backfill'
+  )
+}
+
 $logConfig = Join-Path $repoRoot 'uvicorn-log.yaml'
 $defaultBackendPort = 6840
 $backendPort = if ($PSBoundParameters.ContainsKey('Port')) {

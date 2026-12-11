@@ -3178,8 +3178,8 @@ def get_instance_detail_for_designer(
         called_process_identifier = called_process_by_task_id.get(diagram_identifier)
         if called_process_identifier is None and "CallActivity" in str(typename):
             # Keep compatibility for instances whose source BPMN is no longer
-            # available but whose core task metadata was persisted. Core may
-            # specialize this type (for example MappedCallActivity).
+            # available, or for core releases that store the called process in
+            # the task definition metadata.
             called_process_identifier = (definition_json or {}).get("spec")
         tasks.append(
             {
