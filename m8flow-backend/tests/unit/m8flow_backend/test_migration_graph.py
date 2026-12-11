@@ -12,8 +12,11 @@ from alembic.script import ScriptDirectory
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
 _PREVIOUS_HEAD = "b6c7d8e9f0a1"
-_HEAD = "merge_message_runtime_schema"
-_FINAL_REVISIONS = {"merge_message_run_stats", "d8e9f0a1b2c3", "merge_message_error_timestamp", "a3f4e5d6c7b8", "b6c7d8e9f0a1", _HEAD}
+_HEAD = "core_conditional_start_schema"
+_FINAL_REVISIONS = {
+    "merge_message_run_stats", "d8e9f0a1b2c3", "merge_message_error_timestamp", "a3f4e5d6c7b8", "b6c7d8e9f0a1",
+    "merge_message_runtime_schema", _HEAD,
+}
 
 
 def _required_revisions(script: ScriptDirectory, start: str) -> set[str]:
@@ -199,9 +202,9 @@ def test_message_and_error_timestamp_heads_converge():
 def test_upstream_runtime_and_previous_message_heads_converge():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
     assert _required_revisions(script, "merge_message_error_timestamp") == {
-        "a3f4e5d6c7b8", "b6c7d8e9f0a1", _HEAD,
+        "a3f4e5d6c7b8", "b6c7d8e9f0a1", "merge_message_runtime_schema", _HEAD,
     }
     assert _required_revisions(script, "b6c7d8e9f0a1") == {
         "core_message_schema", "merge_message_host_heads", "merge_message_nats_permissions",
-        "merge_message_run_stats", "merge_message_error_timestamp", _HEAD,
+        "merge_message_run_stats", "merge_message_error_timestamp", "merge_message_runtime_schema", _HEAD,
     }
