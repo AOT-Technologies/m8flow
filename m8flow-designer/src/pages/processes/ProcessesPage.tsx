@@ -301,7 +301,7 @@ export default function ProcessesPage() {
     setStartPending(true);
     try {
       const detail = await fetchProcessModelDetail(modifiedId, tenantId);
-      const result = await start(modifiedId, tenantId, detail.collaboration_participants);
+      const result = await start(modifiedId, tenantId, detail.collaboration_participants, detail.start_conditions);
       if (result) navigate(`/process-instances/${result.id}`);
     } catch (err: unknown) {
       setError(startErrorMessage(err, model.display_name));

@@ -7,6 +7,16 @@
     "correlationKey": "Clave de correlación (opcional)",
     "keyHint": "Usa la misma clave en las instancias relacionadas o deja el campo vacío para generar una nueva."
   },
+  "conditionalStart": {
+    "title": "Iniciar con una condición",
+    "hint": "Este proceso se inicia cuando se cumple su condición. Introduce los datos con los que comprobarla.",
+    "condition": "Condición",
+    "name": "Variable",
+    "value": "Valor",
+    "valueHint": "Los números y true/false se envían como valores. Pon el texto entre comillas dobles, como \"123\", para enviarlo como texto.",
+    "addVariable": "Añadir variable",
+    "start": "Iniciar"
+  },
   "actions": "Acciones",
   "back": "Atrás",
   "backToTop": "Volver arriba",

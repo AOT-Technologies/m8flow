@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import keyword
 import logging
 import math
 import time
@@ -4328,6 +4329,45 @@ def _definition_id_for_start(
 _METADATA_VALUE_MAX_LENGTH = (
     getattr(ProcessInstanceMetadataModel.__table__.c.value.type, "length", None) or 255
 )
+
+
+def start_variables(variables: Any) -> dict[str, str] | None:
+    """Start variables as the metadata text core reads back with their types.
+
+    Strings are stored as quoted literals, so ``"123"`` stays a string instead of
+    becoming the integer 123; numbers and booleans use their JSON text, which
+    core reads as the matching Python value. Values whose stored text
+    would not fit the metadata column are rejected rather than cut, since a cut
+    value could change a start condition's result. For the HTTP start routes'
+    ``variables``; other callers pass their own metadata to ``start``.
+    """
+    if variables is None:
+        return None
+    if (
+        not isinstance(variables, dict)
+        or len(variables) > 50
+        or not all(
+            isinstance(key, str) and key.isidentifier() and not keyword.iskeyword(key)
+            for key in variables
+        )
+    ):
+        raise ApiError("validation_error", "variables must be an object of at most 50 variable names", 400)
+    encoded: dict[str, str] = {}
+    for key, value in variables.items():
+        if isinstance(value, str):
+            text = repr(value)
+        elif isinstance(value, (bool, int, float)):
+            text = json.dumps(value)
+        else:
+            raise ApiError("validation_error", f"variables.{key} must be a string, number or boolean", 400)
+        if len(text) > _METADATA_VALUE_MAX_LENGTH:
+            raise ApiError(
+                "validation_error",
+                f"variables.{key} is too long; stored values are limited to {_METADATA_VALUE_MAX_LENGTH} characters",
+                400,
+            )
+        encoded[key] = text
+    return encoded
 
 
 def _stringify_metadata_value(value: Any) -> str:

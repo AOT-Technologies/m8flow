@@ -3195,6 +3195,21 @@ paths:
                   description: >-
                     Case-sensitive key for related collaboration instances. Leading and trailing
                     whitespace is preserved. Generated for collaborations when omitted.
+                variables:
+                  type: object
+                  maxProperties: 50
+                  additionalProperties:
+                    oneOf:
+                      - type: string
+                        maxLength: 253
+                      - type: number
+                      - type: boolean
+                  description: >-
+                    Start data (strings, numbers, booleans), available to the process as variables with their types and
+                    stored as instance metadata (strings as quoted literals, so each stored value
+                    fits 255 characters). Keys must be Python identifiers. A process whose only
+                    start events are conditional starts only when this data meets one of its
+                    conditions.
       responses:
         "201":
           description: Process instance started
@@ -3231,6 +3246,15 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Process model not found (not_found) or unknown participant (collaboration_participant_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: >-
+            The process starts on a condition and the variables meet none of its
+            start conditions (start_condition_not_met; no instance was created), or the
+            model failed while starting (invalid_process_model).
           content:
             application/json:
               schema:
@@ -7018,6 +7042,14 @@ components:
           type: string
         collaboration_participants:
           $ref: "#/components/schemas/CollaborationParticipants"
+        start_conditions:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: >-
+            Condition expressions of a published process whose only start events are
+            conditional; null otherwise. Starting it needs variables that meet one.
         display_name:
           type: string
         description:

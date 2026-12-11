@@ -7,6 +7,16 @@
     "correlationKey": "Chave de correlação (opcional)",
     "keyHint": "Utilize a mesma chave nas instâncias relacionadas ou deixe o campo em branco para gerar uma nova."
   },
+  "conditionalStart": {
+    "title": "Iniciar por condição",
+    "hint": "Este processo é iniciado quando a sua condição é cumprida. Introduza os dados com que a verificar.",
+    "condition": "Condição",
+    "name": "Variável",
+    "value": "Valor",
+    "valueHint": "Os números e true/false são enviados como valores. Coloque o texto entre aspas duplas, por exemplo \"123\", para o enviar como texto.",
+    "addVariable": "Adicionar variável",
+    "start": "Iniciar"
+  },
   "actions": "Ações",
   "back": "Voltar",
   "backToTop": "Voltar ao topo",
