@@ -1292,6 +1292,46 @@ def test_editor_saves_bpmn_as_a_draft_without_a_runtime_import(client, db_sessio
     assert db_session.scalar(select(func.count()).select_from(BpmnProcessDefinitionModel)) == 0
 
 
+_PUBLISHED_WITH_CONVERSATION = (
+    '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+    '<bpmn:globalConversation id="talk"/><bpmn:process id="{process}" isExecutable="true">'
+    '<bpmn:startEvent id="begin"/><bpmn:endEvent id="finish"/>'
+    '<bpmn:sequenceFlow id="flow" sourceRef="begin" targetRef="finish"/></bpmn:process></bpmn:definitions>'
+)
+
+
+@pytest.mark.parametrize("storage", ["on-disk", "versioned"])
+def test_model_published_before_the_conversation_rule_still_starts(client, db_session, tmp_path, monkeypatch, storage):
+    from m8flow_backend.catalog import versions
+
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _, token = _login_user(
+        client, db_session, username="start-legacy-conversation", groups=["t1:editor"], tenant_id="t1",
+        seed_permissions=True,
+    )
+    if storage == "on-disk":
+        model = "finance:invoice-approval"
+        (tmp_path / "bpmn" / "t1" / "finance" / "invoice-approval" / "invoice-approval.bpmn").write_text(
+            _PUBLISHED_WITH_CONVERSATION.format(process="simple_approval"), encoding="utf-8",
+        )
+    else:
+        model = "finance:legacy-conversation"
+        versions.initialize(
+            db_session, "t1", "finance/legacy-conversation",
+            versions.snapshot({
+                "legacy-conversation.bpmn": _PUBLISHED_WITH_CONVERSATION.format(process="legacy").encode(),
+            }),
+            display_name="Legacy conversation", status="published",
+        )
+        db_session.commit()
+
+    response = client.post(
+        f"/v1.0/m8flow/process-models/{model}/start", headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 201, response.get_json()
+
+
 def test_save_file_missing_model_is_404(client, db_session, tmp_path, monkeypatch):
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
     _user, token = _login_user(

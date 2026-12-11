@@ -43,6 +43,22 @@ UNSUPPORTED_CONSTRUCTS = (
     "compensateEventDefinition",
 )
 
+# Modeling-only BPMN views (spec 9.4, chapter 11) that no executable process runs.
+_MODELING_ONLY_CONSTRUCTS = {
+    "Conversations are not supported: m8flow does not execute Conversation, Sub-Conversation, "
+    "Call Conversation or Conversation Link elements. Remove them; put correlation keys "
+    "directly on the collaboration.": {
+        "conversation", "subConversation", "callConversation", "globalConversation",
+        "conversationLink", "conversationAssociation",
+    },
+    "Choreographies are not supported: m8flow does not execute Choreography, Choreography Task, "
+    "Sub-Choreography or Call Choreography elements. Remove them and model each participant's "
+    "process instead.": {
+        "choreography", "choreographyRef", "choreographyTask", "subChoreography",
+        "callChoreography", "globalChoreographyTask",
+    },
+}
+
 _GROUP_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _BPMN_DATA_REFERENCE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 # Error contract for a path that would leave the tenant root: same codes the routes used before
@@ -383,7 +399,7 @@ def read_primary_bpmn(*, tenant_id: str, process_model_identifier: str) -> tuple
         return None  # deleted since the checks above: same 404 as never there
     except UnicodeDecodeError as exc:
         raise ApiError("invalid_file_content", "File is not valid UTF-8", 400) from exc
-    _reject_unsupported_constructs(xml)
+    _reject_unsupported_constructs(xml, authoring=False)
     return path.name, xml
 
 
@@ -1396,13 +1412,20 @@ def _sequence_flow_references(xml: str, target_namespace: str):
             scopes.pop()
 
 
-def _reject_unsupported_constructs(xml: str) -> Element:
+def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Element:
     # Parse first so malformed input always has the same error contract, even
     # when its partial text also resembles an unsupported BPMN construct.
     try:
         root = SafeElementTree.fromstring(xml)
     except ParseError as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
+
+    # Authoring only: releases published before this rule keep starting.
+    if authoring:
+        tags = {node.tag for node in root.iter() if isinstance(node.tag, str)}
+        for message, constructs in _MODELING_ONLY_CONSTRUCTS.items():
+            if tags & {BPMN + name for name in constructs}:
+                raise ApiError("unsupported_bpmn", message, 400)
 
     event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
     signal_catches = {

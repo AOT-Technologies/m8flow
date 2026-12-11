@@ -758,8 +758,10 @@ test.describe('Process model page for a tenant with data', () => {
       await chooseType(dialog, type);
       await fileName.fill(value);
       await dialog.getByRole('button', { name: 'Add file', exact: true }).click();
-      // A reserved name may already be known to the page ("already exists") or refused by the server.
-      await expect(dialog.getByRole('alert')).toHaveText(/failed: 400|A file with this name already exists\./);
+      // A reserved name may already be known to the page ("already exists"); otherwise the dialog shows the server's reason.
+      await expect(dialog.getByRole('alert')).toHaveText(
+        /^(Invalid file name|That file name is reserved|A file with this name already exists\.)$/,
+      );
       checks.push(`${type} "${value}": refused (${await dialog.getByRole('alert').innerText()})`);
     }
     await chooseType(dialog, 'Upload');
@@ -771,7 +773,7 @@ test.describe('Process model page for a tenant with data', () => {
     });
     await expect(fileName).toHaveValue(`e2e-bad-${stamp}.exe`);
     await dialog.getByRole('button', { name: 'Add file', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toContainText('failed: 400');
+    await expect(dialog.getByRole('alert')).toHaveText(/^That file type is not allowed\.?$/);
     const message = await dialog.getByRole('alert').innerText();
     checks.push('.exe upload: refused');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
