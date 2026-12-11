@@ -64,7 +64,6 @@ def stub_connector_proxy():
 
 def test_build_host_registry_empty_when_url_unset(monkeypatch):
     monkeypatch.delenv("M8FLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
 
     registry = build_host_service_task_registry()
 
@@ -75,7 +74,6 @@ def test_build_host_registry_empty_when_url_unset(monkeypatch):
 
 def test_build_host_registry_loads_commands_from_configured_proxy(monkeypatch, stub_connector_proxy):
     monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_URL", stub_connector_proxy)
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
 
     registry = build_host_service_task_registry()
     operation_ids = {cmd.operation_id for cmd in registry.list_commands()}
@@ -92,7 +90,6 @@ def test_build_host_registry_fails_clearly_when_proxy_unreachable(monkeypatch):
         "M8FLOW_BACKEND_CONNECTOR_PROXY_URL",
         "http://127.0.0.1:9",  # discard port — nothing listening
     )
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
 
     with pytest.raises(ServiceTaskExecutionError, match="could not reach"):
         build_host_service_task_registry()

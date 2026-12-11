@@ -9,7 +9,6 @@ create_engine), not left as never-wired overlay helpers."""
 from __future__ import annotations
 
 import importlib
-import os
 from pathlib import Path
 
 import pytest
@@ -38,6 +37,25 @@ def test_create_app_copies_templates_storage_dir_from_env(db_engine, monkeypatch
     assert application.app.config.get("M8FLOW_TEMPLATES_STORAGE_DIR") == templates
 
 
+def test_create_app_warns_about_legacy_spiff_env_vars(db_engine, monkeypatch, caplog):
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "/api")
+    from m8flow_backend.app import create_app
+
+    with caplog.at_level("WARNING", logger="m8flow_backend.app"):
+        create_app()
+    assert "SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX" in caplog.text
+
+
+def test_template_storage_falls_back_to_bpmn_dir_from_env(monkeypatch, tmp_path):
+    from flask import Flask
+
+    from m8flow_backend.services.template_storage_service import FilesystemTemplateStorageService
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    with Flask(__name__).app_context():
+        assert FilesystemTemplateStorageService._get_base_dir() == str(tmp_path / "m8flow-templates")
+
+
 def test_get_engine_honors_sqlalchemy_echo_env(tmp_path, monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_DATABASE_URI", f"sqlite:///{tmp_path / 'echo.db'}")
     monkeypatch.setenv("M8FLOW_SQLALCHEMY_ECHO", "true")
@@ -48,15 +66,21 @@ def test_get_engine_honors_sqlalchemy_echo_env(tmp_path, monkeypatch):
         reset_engine()
 
 
-def test_scheduler_disable_setting_is_forwarded_to_core(monkeypatch):
-    from m8flow_backend.startup.env_var_mapper import apply_m8flow_env_mapping
+def test_env_var_mapper_module_is_removed():
+    """The host reads M8FLOW_* names directly; nothing copies them to Spiff names."""
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("m8flow_backend.startup.env_var_mapper")
 
-    monkeypatch.setenv("M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP", "false")
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP", raising=False)
 
-    apply_m8flow_env_mapping()
+def test_unit_testing_check_reads_only_m8flow_env(monkeypatch):
+    from m8flow_backend.config import is_unit_testing_environment
 
-    assert os.environ["SPIFFWORKFLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP"] == "false"
+    monkeypatch.delenv("M8FLOW_BACKEND_ENV", raising=False)
+    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "unit_testing")
+    assert is_unit_testing_environment() is False
+
+    monkeypatch.setenv("M8FLOW_BACKEND_ENV", "unit_testing")
+    assert is_unit_testing_environment() is True
 
 
 def test_overlay_startup_config_module_is_removed():

@@ -35,7 +35,7 @@ export TAG="latest"
 
 ## 1. Backend
 
-Ensure the image is built from the repo that includes the m8flow-backend extension (tenancy, Keycloak realm APIs, and support for `SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX` and `M8FLOW_KEYCLOAK_ADMIN_PASSWORD`). The backend currently serves both `/v1.0/*` and `/v2.0/*` (including Connexion operations under `/m8flow/`). Configure the deployment ingress to forward both `/api/v1.0/*` and `/api/v2.0/*` to the backend. If the ingress preserves the `/api` prefix, set `SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX=/api`; if it strips that prefix, leave the setting empty. The ingress and backend prefix must agree, or requests will not reach the versioned routes.
+Ensure the image is built from the repo that includes the m8flow-backend extension (tenancy, Keycloak realm APIs, and support for `M8FLOW_BACKEND_WSGI_PATH_PREFIX` and `M8FLOW_KEYCLOAK_ADMIN_PASSWORD`). The backend currently serves both `/v1.0/*` and `/v2.0/*` (including Connexion operations under `/m8flow/`). Configure the deployment ingress to forward both `/api/v1.0/*` and `/api/v2.0/*` to the backend. If the ingress preserves the `/api` prefix, set `M8FLOW_BACKEND_WSGI_PATH_PREFIX=/api`; if it strips that prefix, leave the setting empty. The ingress and backend prefix must agree, or requests will not reach the versioned routes.
 
 The backend uses the Keycloak **super-admin** user by default (username `super-admin`, created by the Keycloak image entrypoint). Set `KEYCLOAK_ADMIN_PASSWORD` or `M8FLOW_KEYCLOAK_ADMIN_PASSWORD` to the super-admin password (same as `KEYCLOAK_SUPERADMIN_PASSWORD` when using the Keycloak image entrypoint) so the backend can create realms and run partial import.
 

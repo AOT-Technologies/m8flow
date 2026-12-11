@@ -19,12 +19,10 @@ is listed in ``M8FLOW_AUTH_EXCLUSION_ADDITIONS`` so upstream auth skips it.
 """
 from __future__ import annotations
 
-from flask import Response, current_app, jsonify, request
+from flask import Response, jsonify, request
 
 from m8flow_backend.api_versions import DEFAULT_API_VERSION_PREFIX
 
-_API_PATH_PREFIX_CONFIG_KEY = "SPIFFWORKFLOW_BACKEND_API_PATH_PREFIX"
-_DEFAULT_API_PATH_PREFIX = DEFAULT_API_VERSION_PREFIX
 
 _LANDING_PAGE_TEMPLATE = """<!doctype html>
 <html lang="en">
@@ -122,25 +120,6 @@ _LANDING_PAGE_TEMPLATE = """<!doctype html>
 """
 
 
-def _api_path_prefix() -> str:
-    """Resolve the API path prefix used to build discoverable links.
-
-    Normalizes malformed config values so generated URLs are always absolute and
-    well-formed: whitespace-only, ``/`` and ``//`` collapse to the default, and a
-    value missing a leading slash (e.g. ``v2``) is normalized to ``/v2``.
-    """
-    try:
-        raw = current_app.config.get(_API_PATH_PREFIX_CONFIG_KEY)
-    except Exception:
-        raw = None
-    prefix = (raw or "").strip().rstrip("/")
-    if not prefix:
-        return _DEFAULT_API_PATH_PREFIX
-    if not prefix.startswith("/"):
-        prefix = f"/{prefix}"
-    return prefix
-
-
 def _request_prefers_html() -> bool:
     """Return True only when the client explicitly prefers HTML over JSON.
 
@@ -156,7 +135,7 @@ def _request_prefers_html() -> bool:
 
 def root() -> Response:
     """Public landing endpoint for the backend root path."""
-    api_prefix = _api_path_prefix()
+    api_prefix = DEFAULT_API_VERSION_PREFIX
     # Connexion serves the spec + Swagger UI under the /m8flow api base path.
     swagger_ui_url = f"{api_prefix}/m8flow/ui/"
     ping_url = f"{api_prefix}/ping"

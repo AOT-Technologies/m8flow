@@ -17,7 +17,7 @@ def test_fernet_uses_configured_key(monkeypatch):
 
 
 def test_fernet_requires_key_outside_unit_testing(monkeypatch):
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "production")
+    monkeypatch.setenv("M8FLOW_BACKEND_ENV", "production")
     monkeypatch.delenv("FLASK_SESSION_SECRET_KEY", raising=False)
     monkeypatch.delenv("M8FLOW_SECRETS_ENCRYPTION_KEY", raising=False)
     with pytest.raises(RuntimeError, match="must be set"):

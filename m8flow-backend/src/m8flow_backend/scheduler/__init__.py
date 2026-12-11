@@ -64,12 +64,9 @@ def poll_due_jobs(*, limit: int = 100, worker_id: str | None = None) -> int:
 
 def create_celery_app():
     app = TenantAwareCelery("m8flow_backend")
-    # Worker, Flower and the monitoring page may read this before (or without)
-    # apply_m8flow_env_mapping(), so the documented M8FLOW_BACKEND_* names come first.
     broker = (
         os.environ.get("M8FLOW_BACKEND_CELERY_BROKER_URL")
         or os.environ.get("M8FLOW_CELERY_BROKER_URL")
-        or os.environ.get("SPIFFWORKFLOW_BACKEND_CELERY_BROKER_URL")
         or "redis://localhost:6379/0"
     )
     app.conf.broker_url = broker
