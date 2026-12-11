@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-FROM golang:1.27.3-bookworm AS grafana-builder
+FROM golang:1.27.4-bookworm AS grafana-builder
 
 ARG GRAFANA_VERSION=v11.6.15
 
