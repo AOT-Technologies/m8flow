@@ -56,6 +56,7 @@ import { useProcessModelVersionPermissions } from '@/pages/process-model-detail/
 import { downloadTextFile } from '@/lib/download';
 import { encodeProcessModelId } from '@/lib/processModelId';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
+import { parseCallActivityProcessIo, type CallActivityProcessIo } from './callActivityProcessIo';
 
 // Lazy, and only mounted while open: the dialog pulls Monaco, which must
 // not land in the chunk that opening a .bpmn file loads (same reasoning as
@@ -157,6 +158,7 @@ export default function ProcessModelModelerPage() {
   // Phase 3) — feeds Call Activity's "Search" picker. Cross-model, so a
   // separate fetch from modelFiles above (which is scoped to *this* model).
   const [processModels, setProcessModels] = useState<CallActivitySearchProcessModel[]>([]);
+  const processIoRequests = useRef(new Map<string, Promise<CallActivityProcessIo>>());
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -320,25 +322,95 @@ export default function ProcessModelModelerPage() {
   // ProcessModelOverview.tsx already uses for its own "Open in modeler"
   // link) and navigates there.
   const handleLaunchCallActivityEditor = useCallback(
-    (calledProcessModelId: string) => {
+    (calledProcessModelId: string, currentFileName?: string) => {
+      setLifecycleError(null);
       const matches = processModels.flatMap((model) =>
         model.processes
           .filter((process) => process.id === calledProcessModelId)
           .map((process) => ({ model, process })),
       ).filter(({ model }) => !effectiveTenantId || model.tenantId === effectiveTenantId);
-      if (matches.length !== 1) {
-        console.error(
-          `Expected one published BPMN file for process id ${calledProcessModelId}; found ${matches.length}`,
+      if (matches.length === 1) {
+        const { model, process } = matches[0];
+        const params = new URLSearchParams(searchParams);
+        params.set('bpmnProcessId', calledProcessModelId);
+        navigate(
+          `/processes/${encodeProcessModelId(model.id)}/modeler/${encodeURIComponent(process.fileName)}?${params}`,
         );
         return;
       }
-      const { model, process } = matches[0];
-      navigate(
-        `/processes/${encodeProcessModelId(model.id)}/modeler/${encodeURIComponent(process.fileName)}`,
-      );
+      if (matches.length === 0 && currentFileName && effectiveTenantId) {
+        // A draft may call another process declared in the same BPMN file.
+        // It is intentionally absent from the published-model catalog, so
+        // keep the current model/file and open the matching BPMN diagram.
+        const params = new URLSearchParams(searchParams);
+        params.set('bpmnProcessId', calledProcessModelId);
+        navigate(
+          `/processes/${modifiedId}/modeler/${encodeURIComponent(currentFileName)}?${params}`,
+        );
+        return;
+      }
+      if (matches.length !== 1) {
+        const message = matches.length === 0
+          ? `Could not find a BPMN process with ID "${calledProcessModelId}". Publish its process model in this tenant, or use Search to select an available process.`
+          : `More than one published BPMN process has ID "${calledProcessModelId}". Make the process ID unique before opening its editor.`;
+        setLifecycleError(message);
+      }
     },
-    [effectiveTenantId, navigate, processModels],
+    [effectiveTenantId, modifiedId, navigate, processModels, searchParams],
   );
+
+  const handleFetchCallActivityProcessIo = useCallback(async (processId: string) => {
+    if (!effectiveTenantId) {
+      return Promise.reject(new Error('Select a tenant before loading called process declarations.'));
+    }
+    let matches = processModels.flatMap((model) =>
+      model.tenantId === effectiveTenantId
+        ? model.processes
+          .filter((process) => process.id === processId)
+          .map((process) => ({ model, process }))
+        : [],
+    );
+    if (matches.length === 0) {
+      const currentTenantModels = (await fetchProcessModels(effectiveTenantId)).map((model) => ({
+        id: encodeProcessModelId(model.id),
+        tenantId: model.tenant_id,
+        displayName: model.display_name,
+        groupDisplayName: model.group_display_name,
+        processes: (model.bpmn_processes ?? []).map((process) => ({ id: process.id, fileName: process.file_name })),
+      }));
+      matches = currentTenantModels.flatMap((model) =>
+        model.tenantId === effectiveTenantId
+          ? model.processes
+            .filter((process) => process.id === processId)
+            .map((process) => ({ model, process }))
+          : [],
+      );
+    }
+    if (matches.length !== 1) {
+      const message = matches.length === 0
+        ? `Could not find process "${processId}" in the active tenant's available models.`
+        : `Process ID "${processId}" is ambiguous in the active tenant.`;
+      throw new Error(message);
+    }
+
+    const [{ model, process }] = matches;
+    const cacheKey = `${effectiveTenantId}:${model.id}:${process.fileName}:${processId}`;
+    const cached = processIoRequests.current.get(cacheKey);
+    if (cached) return cached;
+
+    let request: Promise<CallActivityProcessIo>;
+    request = fetchProcessModelFileContent(model.id, process.fileName, effectiveTenantId)
+      .then((xml) => parseCallActivityProcessIo(xml, processId))
+      .finally(() => {
+        // Share in-flight reads between the input and output panels, but do
+        // not retain stale declarations after the child BPMN is edited.
+        if (processIoRequests.current.get(cacheKey) === request) {
+          processIoRequests.current.delete(cacheKey);
+        }
+      });
+    processIoRequests.current.set(cacheKey, request);
+    return request;
+  }, [effectiveTenantId, processModels]);
 
   // Service Task's connector operator dropdown (Task Configuration Parity
   // plan, Phase 4). Spike outcome: m8flow-frontend's own `/service-tasks`
@@ -809,7 +881,16 @@ export default function ProcessModelModelerPage() {
               onFilesChanged={handleFormFilesChanged}
               onLaunchDmnEditor={handleLaunchDmnEditor}
               processModels={processModels.filter((model) => model.tenantId === effectiveTenantId)}
+              currentProcessModel={effectiveTenantId ? {
+                id: encodeProcessModelId(modifiedId),
+                tenantId: effectiveTenantId,
+                displayName: modelDisplayName ?? modifiedId,
+                groupDisplayName: groupInfo?.displayName ?? '',
+                fileName: file,
+              } : undefined}
               onLaunchCallActivityEditor={handleLaunchCallActivityEditor}
+              onFetchCallActivityProcessIo={handleFetchCallActivityProcessIo}
+              initialProcessId={searchParams.get('bpmnProcessId')}
               onFetchServiceTaskOperators={handleFetchServiceTaskOperators}
               onFetchConnectorProfiles={handleFetchConnectorProfiles}
               onRunScriptUnitTest={handleRunScriptUnitTest}

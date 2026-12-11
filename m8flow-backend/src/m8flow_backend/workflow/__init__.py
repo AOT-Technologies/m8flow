@@ -3102,6 +3102,34 @@ def get_instance_detail_for_designer(
         if definition is not None and definition.m8f_tenant_id == scope_tenant_id:
             bpmn_xml = definition.source_bpmn_xml
 
+    # `TaskDefinitionModel.properties_json["spec"]` is core implementation
+    # metadata, not the durable BPMN contract. Read calledElement from the
+    # instance's own definition so detail links keep working across core
+    # releases that change how CallActivity properties are serialized.
+    called_process_by_task_id: dict[str, str] = {}
+    if bpmn_xml:
+        try:
+            root = etree.fromstring(
+                bpmn_xml.encode("utf-8"),
+                parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False),
+            )
+        except (etree.XMLSyntaxError, ValueError, TypeError):
+            # A malformed legacy definition still has useful instance/task
+            # metadata; leave called-process navigation unavailable.
+            root = None
+        if root is not None:
+            for element in root.iter():
+                # lxml represents comments and processing instructions with
+                # non-string tags; only BPMN elements have QName tags.
+                if not isinstance(element.tag, str) or etree.QName(element).localname != "callActivity":
+                    continue
+                task_id = element.get("id")
+                called_element = element.get("calledElement")
+                if task_id and called_element:
+                    # BPMN declares calledElement as a QName. The called process
+                    # is resolved by its BPMN id, which is the local part.
+                    called_process_by_task_id[task_id] = called_element.rsplit(":", 1)[-1]
+
     # Core qualifies registry ids by the root participant. The diagram still
     # uses XML element ids and the existing child-process qualification.
     collaboration_prefix = ""
@@ -3144,24 +3172,26 @@ def get_instance_detail_for_designer(
             )
         ).all()
     )
-    tasks = [
-        {
-            "guid": guid,
-            "bpmn_identifier": bpmn_identifier.removeprefix(collaboration_prefix),
-            "bpmn_name": bpmn_name,
-            "typename": typename,
-            "state": "ERROR" if guid in failed_task_guids else state,
-            "last_state_change": _last_state_change(properties_json),
-            # Core's task-definition spec is the BPMN process id called by
-            # both the legacy and mapped call-activity task types.
-            "called_process_identifier": (
-                (definition_json or {}).get("spec")
-                if typename in {"CallActivity", "MappedCallActivity"}
-                else None
-            ),
-        }
-        for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows
-    ]
+    tasks = []
+    for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows:
+        diagram_identifier = bpmn_identifier.removeprefix(collaboration_prefix)
+        called_process_identifier = called_process_by_task_id.get(diagram_identifier)
+        if called_process_identifier is None and "CallActivity" in str(typename):
+            # Keep compatibility for instances whose source BPMN is no longer
+            # available, or for core releases that store the called process in
+            # the task definition metadata.
+            called_process_identifier = (definition_json or {}).get("spec")
+        tasks.append(
+            {
+                "guid": guid,
+                "bpmn_identifier": diagram_identifier,
+                "bpmn_name": bpmn_name,
+                "typename": typename,
+                "state": "ERROR" if guid in failed_task_guids else state,
+                "last_state_change": _last_state_change(properties_json),
+                "called_process_identifier": called_process_identifier,
+            }
+        )
     called_process_identifiers = {task["called_process_identifier"] for task in tasks} - {None}
 
     if to_task_guid is not None:

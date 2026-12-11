@@ -67,6 +67,46 @@ A call activity's `calledElement` names the BPMN process ID of a published
 process model in the same tenant. The child runs inside the parent instance,
 and the parent continues when the child completes.
 
+Standard BPMN input and output mappings can be defined with the call activity's
+`ioSpecification`, `dataInputAssociation`, and `dataOutputAssociation` elements.
+For an input mapping, the association's `sourceRef` identifies a supported
+parent data item and its `targetRef` identifies a call-activity `dataInput`. The
+call-activity data item's `name` must match a `dataInput` name in the called
+process; the value is then available to that child input. Output mappings work
+in the opposite direction: the call-activity `dataOutput` name must match a
+called-process `dataOutput` name, and the association's `targetRef` identifies
+the parent data item to update. Parent references can identify process
+properties, data-object references, or process I/O items.
+
+When associations are present for a direction, only those mapped values cross
+that direction of the call boundary. This allows a parent value to be renamed
+for the child and keeps other parent values private. If a direction has no
+associations, M8Flow preserves its existing pass-through behavior for that
+direction. This also applies when mappings exist in the other direction, for
+backward compatibility with existing models. Models with no mappings therefore
+continue to pass data in and out as before.
+
+The current runtime supports simple associations with exactly one `sourceRef`
+and one `targetRef`. Association `assignment` and `transformation` elements,
+multiple sources, data-store references, and selecting among alternative input
+or output sets are not supported; the model is rejected with a validation
+error when it is started. Each mapped call input or output must match exactly
+one item by name in the called process. Camunda-specific `camunda:in` / `camunda:out`,
+`calledElementBinding`, and `versionTag` extensions are separate compatibility
+work and are not covered by these standard BPMN mappings.
+
+The Process Modeler provides **Input mappings** and **Output mappings** groups
+in the Call Activity properties panel. Use them to select a supported parent
+data item and a declared child input or output name. The editor validates that
+parent references belong to the containing process, child names are declared
+unambiguously, and the child process I/O sets are supported; incomplete or
+invalid mappings cannot be saved. The browser regression test authors mappings
+through these controls, saves and reloads the BPMN, then executes the sample to
+verify the mapped data transfer.
+The [Call Activity Data Mapping sample template](../../m8flow-backend/sample_templates/README.md#template-10)
+demonstrates a renamed input, a mapped output, and data that remains private to
+each process.
+
 ### Transaction cancellation and compensation
 
 Add a Cancel End Event directly inside a Transaction and attach one

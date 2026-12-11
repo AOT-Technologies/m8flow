@@ -142,8 +142,12 @@ export async function setModelStatus(page: Page, routeId: string, status: MockMo
 }
 
 /** Starts an instance of a published model and returns its id. */
-export async function startMockInstance(page: Page, routeId: string): Promise<number> {
-  const result = await backendFetch(page, `${modelPath(routeId)}/start`, { method: 'POST' });
+export async function startMockInstance(
+  page: Page,
+  routeId: string,
+  data?: Record<string, unknown>,
+): Promise<number> {
+  const result = await backendFetch(page, `${modelPath(routeId)}/start`, { method: 'POST', data });
   if (!ok(result.status, [])) {
     throw new Error(`startMockInstance(${routeId}) failed: ${result.status} ${JSON.stringify(result.body)}`);
   }

@@ -64,6 +64,8 @@ class _FakeSession:
         return self
 
     def first(self):
+        if callable(self._result) and not isinstance(self._result, MagicMock):
+            return self._result(self._calls[-1])
         return self._result
 
     def add(self, instance):
@@ -140,6 +142,31 @@ def test_template_is_loaded_when_only_an_older_version_exists(loader_env):
 
     assert len(added) == 1
     assert added[0]["version"] == "V3"
+
+
+def test_call_activity_v7_upgrade_does_not_treat_v6_as_current(
+    loader_env, monkeypatch
+):
+    monkeypatch.setattr(
+        loader,
+        "_derive_template_key",
+        lambda _filename: "call-activity-data-mapping",
+    )
+    calls: list[dict] = []
+
+    # Model a database containing V6 only. Its row must not satisfy the lookup
+    # for V7, so the changed parent/child sample is delivered on upgrade.
+    added = _run_loader(
+        existing_row=lambda filters: MagicMock()
+        if filters["version"] == "V6"
+        else None,
+        calls=calls,
+    )
+
+    assert calls[0]["version"] == "V7"
+    assert calls[0]["template_key"] == "call-activity-data-mapping"
+    assert len(added) == 1
+    assert added[0]["version"] == "V7"
 
 
 def test_template_is_skipped_when_the_same_version_exists(loader_env):
