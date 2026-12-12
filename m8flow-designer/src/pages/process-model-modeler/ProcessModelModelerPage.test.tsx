@@ -709,6 +709,14 @@ describe('ProcessModelModelerPage lifecycle', () => {
     expect(screen.queryByText('Publish blocked by validation')).not.toBeInTheDocument();
   });
 
+  it('hides Start process in the modeler for a signal-only release', async () => {
+    stubFetch({ ...DETAIL, status: 'published', manual_start_available: false } as typeof DETAIL);
+    renderModeler({ ...EDITOR_CONTEXT, canManageProcessModels: true });
+
+    expect(await screen.findByTestId('modeler-model-status')).toHaveTextContent('Published');
+    expect(screen.queryByRole('button', { name: 'Start process' })).not.toBeInTheDocument();
+  });
+
   it('offers Start process and no Publish on a published model', async () => {
     stubFetch({ ...DETAIL, status: 'published' } as typeof DETAIL);
     renderModeler({ ...EDITOR_CONTEXT, canManageProcessModels: true });

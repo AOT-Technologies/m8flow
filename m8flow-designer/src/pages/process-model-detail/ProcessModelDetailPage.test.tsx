@@ -198,6 +198,18 @@ describe('ProcessModelDetailPage', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/failed: 500/i);
   });
 
+  it('hides Start process for a published signal-only model', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      ...DETAIL, manual_start_available: false,
+    })));
+    renderDetail({
+      scopedTenantId: null, selectedTenantId: null, isSuperAdmin: false,
+      canManageProcesses: true,
+    });
+    expect(await screen.findByRole('heading', { name: 'Invoice Approval' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start process' })).not.toBeInTheDocument();
+  });
+
   it('starts an instance and navigates for a user who can start', async () => {
     vi.stubGlobal(
       'fetch',

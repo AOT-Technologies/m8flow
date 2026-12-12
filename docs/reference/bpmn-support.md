@@ -51,8 +51,23 @@ including while previous handlers are still running. Handler human tasks can
 be claimed and completed normally.
 
 Signals thrown within the same process instance are delivered immediately.
-The host does not currently run a signal delivery loop for other instances or
-provide an external signal publication endpoint.
+The scheduler delivers signals to other instances and deployed Signal Starts
+on its next poll. The host has no external signal publication endpoint.
+
+### Top-level Signal Starts
+
+An Intermediate Signal Throw or Signal End Event broadcasts within the tenant.
+Each matching Start Event in a published process creates a new instance.
+Multiple Starts with signal triggers accept any listed signal. Parallel Multiple
+Starts require each listed signal, in any order, before an instance is created.
+Repeating the same signal before the other signals arrive still counts once.
+
+The Designer offers **Start process** for a model with a None Start, including
+models with both None and Signal Starts. Draft and paused models receive no
+new Signal Starts. Pausing, unpublishing, or replacing a release retires its
+queued starts and clears its unfinished Parallel Multiple cycles.
+
+See [Verify Signal Start Events](../examples/signal-starts/README.md) for importable examples and expected results.
 
 ### Intermediate Message Catch Events
 

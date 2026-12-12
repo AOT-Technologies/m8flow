@@ -1026,3 +1026,150 @@ def test_creator_cannot_manage_own_private_template_from_another_tenant(
     db_session.expire_all()
     assert db_session.get(TemplateModel, published).is_deleted is False
     assert db_session.get(TemplateModel, deleted).is_deleted is True
+
+
+
+def test_signal_start_samples_through_template_import_and_scheduler(
+    client, db_session, app, tmp_path, monkeypatch,
+):
+    from collections import Counter
+
+    from m8flow_core import api
+
+    from m8flow_backend.scheduler import poll_signal_deliveries_task
+
+    if not hasattr(api, "reconcile_signal_start_definitions"):
+        pytest.skip("requires the core release with Parallel Multiple Signal Starts")
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    _admin, token = _login_user(
+        client, db_session, username="signal-admin", groups=["t1:tenant-admin"], tenant_id="t1",
+    )
+    admin_headers = _headers(token)
+    sample_dir = Path(__file__).resolve().parents[5] / "docs" / "examples" / "signal-starts"
+    templates = {}
+    for source in sorted(sample_dir.glob("*.bpmn")):
+        archive = BytesIO()
+        with ZipFile(archive, "w") as bundle:
+            bundle.writestr(source.name, source.read_bytes())
+        result = client.post(
+            "/v1.0/m8flow/templates/import", data=archive.getvalue(), content_type="application/zip",
+            headers={
+                **admin_headers, "X-Template-Key": source.stem, "X-Template-Name": source.stem,
+                "X-Template-Visibility": "TENANT",
+            },
+        )
+        assert result.status_code == 201, result.json
+        template_id = result.json["id"]
+        published = client.put(
+            f"/v1.0/m8flow/templates/{template_id}", headers=admin_headers, json={"is_published": True},
+        )
+        assert published.status_code == 200, published.json
+        templates[source.stem] = template_id
+    assert len(templates) == 5
+
+    _editor, token = _login_user(
+        client, db_session, username="signal-editor", groups=["t1:editor"], tenant_id="t1",
+    )
+    headers = _headers(token)
+    base_path = "/v1.0/m8flow/process-models/finance:"
+
+    def revision(response):
+        return {**headers, "If-Match": '"' + response.json["working_revision"] + '"'}
+
+    for model_id, template_key in {
+        **{name: name for name in templates},
+        "receive-a-copy": "receive-signal-a",
+        "receive-a-draft": "receive-signal-a",
+    }.items():
+        created = client.post(
+            f"/v1.0/m8flow/templates/{templates[template_key]}/create-process-model", headers=headers,
+            json={"process_group_id": "finance", "display_name": model_id, "process_model_id": model_id},
+        )
+        assert created.status_code == 201, created.json
+        path = base_path + model_id
+        detail = client.get(path, headers=headers)
+        assert detail.json["manual_start_available"] is False
+        if model_id.endswith("-draft"):
+            continue
+        deployed = client.post(f"{path}/publish", headers=revision(detail))
+        assert deployed.status_code == 200, deployed.json
+        detail = client.get(path, headers=headers)
+        assert detail.json["manual_start_available"] is model_id.startswith("send-")
+        if not model_id.startswith("send-"):
+            denied = client.post(f"{path}/start", headers=headers, json={})
+            assert denied.status_code == 409, denied.json
+            assert denied.json["error_code"] == "process_model_signal_start_required"
+
+    def throw(sender, *, poll=True):
+        path = f"{base_path}send-signal-{sender}"
+        response = client.post(f"{path}/start", headers=headers, json={})
+        assert response.status_code == 201, response.json
+        if poll:
+            assert poll_signal_deliveries_task.apply().get() >= 1
+            assert poll_signal_deliveries_task.apply().get() == 0
+
+    def counts():
+        response = client.get("/v1.0/m8flow/process-instances?per_page=100", headers=admin_headers)
+        assert response.status_code == 200, response.json
+        return Counter(row["process_model_identifier"] for row in response.json["results"])
+
+    receivers = ("receive-signal-a", "receive-a-copy", "receive-either-signal", "receive-both-signals", "receive-a-draft")
+    for sender, expected in (
+        ("a", (1, 1, 1, 0, 0)),
+        ("a", (2, 2, 2, 0, 0)),
+        ("b", (2, 2, 3, 1, 0)),
+        ("b", (2, 2, 4, 1, 0)),
+        ("a", (3, 3, 5, 2, 0)),
+    ):
+        throw(sender)
+        actual = counts()
+        assert tuple(actual[f"finance/{model_id}"] for model_id in receivers) == expected
+
+    parallel_path = base_path + "receive-both-signals"
+    throw("a")
+    throw("b", poll=False)
+    detail = client.get(parallel_path, headers=headers)
+    paused = client.put(parallel_path, headers=revision(detail), json={"status": "paused"})
+    assert paused.status_code == 200, paused.json
+    resumed = client.put(parallel_path, headers=revision(paused), json={"status": "published"})
+    assert resumed.status_code == 200, resumed.json
+    assert poll_signal_deliveries_task.apply().get() >= 1
+    assert counts()["finance/receive-both-signals"] == 2
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 2
+    throw("a")
+    assert counts()["finance/receive-both-signals"] == 3
+
+
+
+def test_backfill_deploys_existing_published_signal_receiver(db_session):
+    from sqlalchemy import select
+
+    from m8flow_core import api
+    from m8flow_core.models.signals import SignalSubscriptionModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.catalog import versions
+
+    if not hasattr(api, "reconcile_signal_start_definitions"):
+        pytest.skip("requires the core release with Parallel Multiple Signal Starts")
+
+    ensure_tenant(db_session, tenant_id="t1", slug="t1", name="t1")
+    sample = Path(__file__).resolve().parents[5] / "docs/examples/signal-starts/receive-both-signals.bpmn"
+    contents = versions.snapshot({sample.name: sample.read_bytes()}, primary=sample.name)
+    for model_id, status in (("finance/enabled", "published"), ("finance/draft", "draft")):
+        versions.initialize(
+            db_session, "t1", model_id, contents, status=status, display_name=model_id, description="",
+        )
+
+    workflow.backfill_signal_starts(db_session, tenant_id="t1")
+    workflow.backfill_signal_starts(db_session, tenant_id="t1")
+    starts = list(db_session.scalars(select(SignalSubscriptionModel).where(
+        SignalSubscriptionModel.m8f_tenant_id == "t1", SignalSubscriptionModel.active.is_(True),
+    )))
+    assert len(starts) == 2
+    assert {row.process_model_identifier for row in starts} == {"finance/enabled"}
+    assert {row.signal_name for row in starts} == {"New customer", "Customer profile ready"}

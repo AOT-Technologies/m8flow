@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="send_signal_a_definitions" targetNamespace="urn:m8flow:examples:signal-starts">
+  <bpmn:signal id="send_signal_a_signal_A" name="New customer" />
+  <bpmn:process id="send_signal_a" name="Send signal A" isExecutable="true">
+    <bpmn:startEvent id="send_signal_a_node_0" name="Manual start">
+      <bpmn:outgoing>send_signal_a_flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:intermediateThrowEvent id="send_signal_a_node_1" name="Throw A">
+      <bpmn:incoming>send_signal_a_flow_0</bpmn:incoming>
+      <bpmn:outgoing>send_signal_a_flow_1</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="send_signal_a_node_1_A" signalRef="send_signal_a_signal_A" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:endEvent id="send_signal_a_node_2" name="Complete">
+      <bpmn:incoming>send_signal_a_flow_1</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="send_signal_a_flow_0" sourceRef="send_signal_a_node_0" targetRef="send_signal_a_node_1" />
+    <bpmn:sequenceFlow id="send_signal_a_flow_1" sourceRef="send_signal_a_node_1" targetRef="send_signal_a_node_2" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="send_signal_a_diagram">
+    <bpmndi:BPMNPlane id="send_signal_a_plane" bpmnElement="send_signal_a">
+      <bpmndi:BPMNShape id="send_signal_a_node_0_di" bpmnElement="send_signal_a_node_0"><dc:Bounds x="120" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="send_signal_a_node_1_di" bpmnElement="send_signal_a_node_1"><dc:Bounds x="284" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="send_signal_a_node_2_di" bpmnElement="send_signal_a_node_2"><dc:Bounds x="448" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="send_signal_a_flow_0_di" bpmnElement="send_signal_a_flow_0"><di:waypoint x="156" y="128" /><di:waypoint x="284" y="128" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="send_signal_a_flow_1_di" bpmnElement="send_signal_a_flow_1"><di:waypoint x="320" y="128" /><di:waypoint x="448" y="128" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

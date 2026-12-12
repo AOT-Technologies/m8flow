@@ -356,6 +356,10 @@ def import_definition(
     version_reference: str | None = None,
     membership_already_scoped: bool = False,
 ) -> Any:
+    signal_options = (
+        {"activate_signal_starts": False}
+        if hasattr(api, "reconcile_signal_start_definitions") else {}
+    )
     try:
         with (
             nullcontext() if membership_already_scoped
@@ -374,6 +378,7 @@ def import_definition(
                     process_xml_digest=process_xml_digest,
                     bpmn_version_control_type="m8flow_release" if version_reference else None,
                     bpmn_version_control_identifier=version_reference,
+                    **signal_options,
                 ),
             )
     except BpmnCoreError as exc:
@@ -547,6 +552,13 @@ def reconcile_process_model_timer_starts(
             SchedulerJobModel.bpmn_process_definition_id != active_definition_id
         )
     session.execute(jobs_to_remove)
+    _reconcile_signal_starts(
+        session, tenant_id=tenant_id, model_id=process_model_identifier,
+        definition_ids={active_definition_id} if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED else set(),
+    )
+    session.flush()
+
+
 def _model_definitions(session: Session, *, tenant_id: str, model_id: str):
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 
@@ -618,6 +630,7 @@ def deploy_release(
     for job in jobs:
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
+    _reconcile_signal_starts(session, tenant_id=tenant_id, model_id=model_id, definition_ids=current_ids)
     session.flush()
 
 
@@ -631,11 +644,76 @@ def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
     )
 
 
-def disable_model_timers(session: Session, *, tenant_id: str, model_id: str) -> None:
+def disable_model_start_events(session: Session, *, tenant_id: str, model_id: str) -> None:
     definitions = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
     for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}):
         session.delete(job)
+    _reconcile_signal_starts(session, tenant_id=tenant_id, model_id=model_id, definition_ids=set())
     session.flush()
+
+
+def _reconcile_signal_starts(
+    session: Session, *, tenant_id: str, model_id: str, definition_ids: set[int],
+) -> None:
+    reconcile = getattr(api, "reconcile_signal_start_definitions", None)
+    if reconcile is not None:
+        reconcile(
+            session, tenant_id=tenant_id, process_model_identifier=model_id,
+            definition_ids=definition_ids,
+        )
+
+
+def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
+    """Register published releases imported before hosted Signal Starts."""
+    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.identity import ensure_user
+
+    if not hasattr(api, "reconcile_signal_start_definitions"):
+        return
+    versions.lock_tenant(session, tenant_id)
+    for model in versions.states(session, tenant_id):
+        if model.deleted or model.status != "published":
+            _reconcile_signal_starts(session, tenant_id=tenant_id, model_id=model.model_id, definition_ids=set())
+            continue
+        entry = versions.release(session, model, model.latest_version)
+        if entry is None:
+            continue
+        definitions = {
+            row.process_xml_digest: row.id
+            for row in _model_definitions(session, tenant_id=tenant_id, model_id=model.model_id)
+        }
+        names = [
+            name for name in versions.bpmn_names(entry.contents)
+            if "signalEventDefinition" in versioned.bpmn_xml(entry.contents, name)
+        ]
+        digests = {versions.definition_digest(entry, name) for name in names}
+        if digests <= definitions.keys():
+            _reconcile_signal_starts(
+                session, tenant_id=tenant_id, model_id=model.model_id,
+                definition_ids={definitions[digest] for digest in digests},
+            )
+            continue
+        actor = ensure_user(
+            session,
+            username=f"__m8f_catalog_deploy__:{tenant_id}",
+            service=f"m8flow/realms/{tenant_id}",
+            service_id="__m8f_catalog_deploy__",
+        )
+        with api.authorization_policy_scope(_StartImportPolicy()):
+            deploy_release(session, entry=entry, user_id=actor.id, bootstrap=entry.published_at is None)
+
+
+def run_signal_jobs(session: Session, *, tenant_id: str, now: datetime, limit: int) -> int:
+    from m8flow_backend.catalog import versions
+
+    if not hasattr(api, "reconcile_signal_start_definitions"):
+        return 0
+    versions.lock_tenant(session, tenant_id)
+    deliveries = api.run_signal_deliveries(session, tenant_id=tenant_id, now=now, limit=limit)
+    for delivery in deliveries:
+        if delivery.status == "pending" and delivery.last_error:
+            LOGGER.warning("Signal delivery %s in tenant %s will be retried", delivery.id, sanitize_log_value(tenant_id))
+    return len(deliveries)
 
 
 def _require_startable_status(*, tenant_id: str, process_model_identifier: str) -> None:
@@ -1040,12 +1118,14 @@ def start(
         primary = versions.primary_bpmn(entry.contents, entry.model_id)
         if primary is None:
             raise ApiError("invalid_process_model", "Select a primary BPMN file.", 400)
+        xml = versioned.bpmn_xml(entry.contents, primary)
         is_collaboration = _validate_collaboration_start(
-            versioned.bpmn_xml(entry.contents, primary),
+            xml,
             bpmn_process_id=bpmn_process_id,
             collaboration_correlation_key=collaboration_correlation_key,
         )
         process_id = bpmn_process_id if is_collaboration else versioned.selected_process_id(entry.contents, entry.model_id)
+        _require_manual_start(xml, bpmn_process_id=process_id if not is_collaboration else None)
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
             definition_id = _published_definition_id(session, entry, user_id=user_id)
         release_number = entry.version
@@ -4220,6 +4300,13 @@ def _validate_collaboration_start(
     return participants is not None
 
 
+def _require_manual_start(xml: str, *, bpmn_process_id: str | None = None) -> None:
+    from m8flow_backend.catalog.versions import manual_start_available
+
+    if not manual_start_available(xml, bpmn_process_id=bpmn_process_id):
+        raise ApiError("process_model_signal_start_required", "This process starts through a modeled signal.", 409)
+
+
 def _definition_id_for_start(
     session: Session,
     *,
@@ -4261,6 +4348,7 @@ def _definition_id_for_start(
         xml, bpmn_process_id=bpmn_process_id,
         collaboration_correlation_key=collaboration_correlation_key,
     )
+    _require_manual_start(xml)
     dmn_xml = catalog.model_dmn_xml(
         tenant_id=tenant_id, process_model_identifier=process_model_identifier, bpmn_xml=xml
     )
