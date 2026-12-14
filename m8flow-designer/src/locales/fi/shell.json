@@ -17,7 +17,7 @@
     "system": "Järjestelmä",
     "celery": "Celery",
     "nats": "NATS",
-    "configurationVariables": "Configuration variables"
+    "configurationVariables": "Määritysmuuttujat"
   },
   "locale": {
     "label": "Kieli",
@@ -73,6 +73,6 @@
     "celery": "Ladataan Celery-näkymää…",
     "apiKeys": "Ladataan API-avaimia…",
     "invitation": "Ladataan kutsua…",
-    "namedValues": "Loading configuration variables…"
+    "namedValues": "Ladataan määritysmuuttujia…"
   }
 }

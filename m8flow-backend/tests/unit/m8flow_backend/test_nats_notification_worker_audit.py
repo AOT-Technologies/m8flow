@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The notification worker's rejections must not rewrite another tenant's audit history.
 
 A message that fails validation carries only claims: its tenant and the instance/task its

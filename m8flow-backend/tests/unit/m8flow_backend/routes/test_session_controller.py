@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """``GET /v1.0/m8flow/session`` -- the provider-neutral session description
 (authProvider-analysis redesign). Additive endpoint; nothing existing calls it.
 """

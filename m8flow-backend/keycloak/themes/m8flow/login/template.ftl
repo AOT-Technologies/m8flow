@@ -1,3 +1,9 @@
+<#--
+SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <#macro registrationLayout bodyClass="" displayInfo=false displayMessage=true displayRequiredFields=false>
 <!DOCTYPE html>
 <#-- Realm-scoped theme variant: applied here (not per-page) so every page in

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for architecture review finding S2: two near-identical
 "build EmailMessage -> smtplib connect -> send" implementations (email_service.py,
 external_form_notification_service.py) with diverging transport support --

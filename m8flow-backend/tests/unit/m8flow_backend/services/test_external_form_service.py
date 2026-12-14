@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for architecture review finding W1: ExternalFormService
 was wired to models.native.ExternalFormRequestModel, a legacy definition
 targeting the wrong (unmigrated, singular-named) table with a completely

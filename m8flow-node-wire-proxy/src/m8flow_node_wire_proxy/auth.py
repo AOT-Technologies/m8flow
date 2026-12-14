@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
 # SPDX-License-Identifier: Apache-2.0
 """Shared-secret gate for connector-proxy /v1 routes.
 

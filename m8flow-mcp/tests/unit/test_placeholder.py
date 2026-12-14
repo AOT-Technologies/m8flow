@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Placeholder test to ensure pytest runs successfully in CI.
 
 This module contains basic smoke tests to verify the package structure

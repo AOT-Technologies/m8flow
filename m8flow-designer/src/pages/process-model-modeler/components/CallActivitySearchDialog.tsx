@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
@@ -23,6 +27,44 @@ export type CallActivitySearchProcessModel = {
   groupDisplayName: string;
   processes: { id: string; fileName: string }[];
 };
+
+/** Keep a called-element ID as the initial filter only when it is present in
+ * the current tenant's selectable process list. Template imports rewrite BPMN
+ * process IDs, so a stale source ID should not hide the imported child model. */
+export function callActivitySearchInitialQuery(
+  calledElementId: string | undefined,
+  processModels: CallActivitySearchProcessModel[],
+): string | undefined {
+  if (!calledElementId) return undefined;
+  return processModels.some((model) => model.processes.some((process) => process.id === calledElementId))
+    ? calledElementId
+    : undefined;
+}
+
+/** Include processes from the BPMN file currently being edited in the picker.
+ * The catalog intentionally omits unpublished models from its cross-model
+ * process list, but a draft may call another process defined in that same
+ * BPMN file. */
+export function includeCurrentModelProcesses(
+  processModels: CallActivitySearchProcessModel[],
+  currentModel: Omit<CallActivitySearchProcessModel, 'processes'> & { fileName?: string } | undefined,
+  currentProcesses: { id: string; fileName: string }[],
+): CallActivitySearchProcessModel[] {
+  if (!currentModel || currentProcesses.length === 0) return processModels;
+
+  const sameModel = (model: CallActivitySearchProcessModel) =>
+    model.id === currentModel.id && model.tenantId === currentModel.tenantId;
+  const existing = processModels.find(sameModel);
+  const processes = new Map<string, { id: string; fileName: string }>();
+  for (const process of [...(existing?.processes ?? []), ...currentProcesses]) {
+    processes.set(`${process.id}\u0000${process.fileName}`, process);
+  }
+
+  return [
+    ...processModels.filter((model) => !sameModel(model)),
+    { ...currentModel, processes: [...processes.values()] },
+  ];
+}
 
 export type CallActivitySearchSession = {
   processModels: CallActivitySearchProcessModel[];

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Connector templates and tenant connector profiles.
 
 Templates are code. Profile responses never include highly sensitive values —

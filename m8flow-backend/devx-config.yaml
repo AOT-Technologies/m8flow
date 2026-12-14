@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CD Configuration — m8flow-backend
 # EKS Helm deployment for dev, demo, and qa environments.
 # Helm release: m8flow-backend | Chart: m8flow-charts/charts/m8flow-backend

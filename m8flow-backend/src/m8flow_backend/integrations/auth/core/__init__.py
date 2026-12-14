@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Provider-agnostic auth flows and vocabulary (authProvider-analysis redesign).
 
 - ``service.AuthService``: owns the flows (tenant switch, membership

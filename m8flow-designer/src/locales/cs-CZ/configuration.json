@@ -126,65 +126,65 @@
     "metadataUnreadable": "Metadata tajného kódu nelze přečíst."
   },
   "namedValues": {
-    "title": "Configuration variables",
-    "subtitle": "Tenant-scoped values used to configure processes and connectors.",
-    "add": "Add a variable",
-    "loading": "Loading configuration variables…",
-    "empty": "No configuration variables have been created for this tenant.",
-    "name": "Name",
-    "value": "Value",
-    "sensitive": "Sensitive",
-    "standard": "Standard",
-    "configured": "Configured",
-    "notConfigured": "Not configured",
-    "sensitiveHelp": "Sensitive values are stored in the configured secret provider and can never be viewed after saving.",
-    "standardHelp": "Standard values are stored with tenant configuration metadata and can be viewed while editing.",
-    "valueKeep": "Leave blank to keep the saved value. The current sensitive value cannot be displayed.",
+    "title": "Konfigurační proměnné",
+    "subtitle": "Hodnoty v rámci tenanta používané ke konfiguraci procesů a konektorů.",
+    "add": "Přidat proměnnou",
+    "loading": "Načítání konfiguračních proměnných…",
+    "empty": "Pro tohoto tenanta zatím nebyly vytvořeny žádné konfigurační proměnné.",
+    "name": "Název",
+    "value": "Hodnota",
+    "sensitive": "Citlivá",
+    "standard": "Standardní",
+    "configured": "Nastaveno",
+    "notConfigured": "Nenastaveno",
+    "sensitiveHelp": "Citlivé hodnoty se ukládají v nakonfigurovaném poskytovateli tajných kódů a po uložení je nelze nikdy zobrazit.",
+    "standardHelp": "Standardní hodnoty se ukládají spolu s konfiguračními metadaty tenanta a lze je zobrazit při úpravách.",
+    "valueKeep": "Ponechte prázdné, chcete-li zachovat uloženou hodnotu. Aktuální citlivou hodnotu nelze zobrazit.",
     "columns": {
-      "name": "Name",
-      "sensitivity": "Storage",
-      "value": "Value",
-      "updated": "Updated"
+      "name": "Název",
+      "sensitivity": "Úložiště",
+      "value": "Hodnota",
+      "updated": "Aktualizováno"
     },
-    "deleteTitle": "Delete configuration variable?",
-    "deleteDescription": "Delete \"{{name}}\"? Any processes or connector settings using it may stop working.",
-    "notAllowed": "Not allowed",
-    "notAllowedBody": "Your permissions do not allow this configuration variable action.",
+    "deleteTitle": "Smazat konfigurační proměnnou?",
+    "deleteDescription": "Smazat „{{name}}“? Procesy nebo nastavení konektorů, které ji používají, mohou přestat fungovat.",
+    "notAllowed": "Nepovoleno",
+    "notAllowedBody": "Vaše oprávnění tuto akci s konfigurační proměnnou neumožňují.",
     "gate": {
-      "accessDeniedTitle": "Access denied",
-      "accessDeniedBody": "You do not have permission to access this configuration variable page.",
-      "unavailableTitle": "Not available",
-      "needsTenantTitle": "Choose a tenant",
-      "unavailableBody": "You do not have permission to read configuration variables.",
-      "needsTenantBody": "Configuration variables belong to one tenant. Select a concrete tenant in the tenant selector before continuing."
+      "accessDeniedTitle": "Přístup odepřen",
+      "accessDeniedBody": "Nemáte oprávnění k přístupu na tuto stránku konfiguračních proměnných.",
+      "unavailableTitle": "Není k dispozici",
+      "needsTenantTitle": "Vyberte tenanta",
+      "unavailableBody": "Nemáte oprávnění číst konfigurační proměnné.",
+      "needsTenantBody": "Konfigurační proměnné patří ke konkrétnímu tenantu. Než budete pokračovat, vyberte konkrétní tenant ve výběru tenanta."
     },
     "new": {
-      "title": "New configuration variable",
-      "subtitle": "Choose whether this value contains sensitive data before saving.",
-      "save": "Create variable"
+      "title": "Nová konfigurační proměnná",
+      "subtitle": "Před uložením zvolte, zda tato hodnota obsahuje citlivá data.",
+      "save": "Vytvořit proměnnou"
     },
     "edit": {
-      "title": "Edit configuration variable",
-      "subtitle": "Sensitive values are write-only. Supply a new value to replace one or change its sensitivity.",
-      "save": "Save changes",
-      "action": "Edit"
+      "title": "Upravit konfigurační proměnnou",
+      "subtitle": "Citlivé hodnoty jsou pouze pro zápis. Chcete-li hodnotu nahradit nebo změnit její citlivost, zadejte novou hodnotu.",
+      "save": "Uložit změny",
+      "action": "Upravit"
     },
     "view": {
-      "title": "Configuration variable",
-      "subtitle": "View this tenant's configuration variable.",
-      "action": "View"
+      "title": "Konfigurační proměnná",
+      "subtitle": "Zobrazit konfigurační proměnnou tohoto tenanta.",
+      "action": "Zobrazit"
     },
     "validation": {
-      "name": "Name must use 1–255 letters, numbers, underscores, or hyphens.",
-      "valueRequired": "Enter a value. A new value is required when changing sensitivity."
+      "name": "Název musí mít 1–255 písmen, číslic, podtržítek nebo pomlček.",
+      "valueRequired": "Zadejte hodnotu. Při změně citlivosti je nutné zadat novou hodnotu."
     },
     "errors": {
-      "list": "Could not load configuration variables.",
-      "load": "Could not load this configuration variable.",
-      "create": "Could not create this configuration variable.",
-      "update": "Could not update this configuration variable.",
-      "delete": "Could not delete this configuration variable.",
-      "unreadable": "The configuration variable response was unreadable."
+      "list": "Nepodařilo se načíst konfigurační proměnné.",
+      "load": "Nepodařilo se načíst tuto konfigurační proměnnou.",
+      "create": "Nepodařilo se vytvořit tuto konfigurační proměnnou.",
+      "update": "Nepodařilo se aktualizovat tuto konfigurační proměnnou.",
+      "delete": "Nepodařilo se smazat tuto konfigurační proměnnou.",
+      "unreadable": "Odpověď s konfigurační proměnnou nelze přečíst."
     }
   }
 }

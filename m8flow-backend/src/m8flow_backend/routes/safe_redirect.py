@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Post-auth redirect validation to prevent open redirects.
 
 Login, tenant finalization, login_return, and logout accept a caller-supplied

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Grouped connector listing for the Connectors tab UI.
 
 Calls the upstream ServiceTaskService to fetch the flat operation list from the

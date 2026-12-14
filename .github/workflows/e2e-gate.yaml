@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 name: E2E Gate
 # =============================================================================
 # Module-wise E2E gate for M8Flow Next-Gen (m8flow-designer/e2e).

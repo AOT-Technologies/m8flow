@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Starter form-field snippets for the JSON Schema editor's Examples tab.
  * Independently authored (not copied from the previous product's example

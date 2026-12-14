@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tenant resolution for the notification worker's SMTP lookup.
 
 The worker runs outside any request context and sets the active tenant in the

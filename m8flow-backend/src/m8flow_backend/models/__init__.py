@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from m8flow_core.models.tenant import M8flowTenantModel, TenantStatus
 from m8flow_backend.models.celery_task import CeleryTaskModel
 from m8flow_backend.models.external_form_request import ExternalFormRequestModel

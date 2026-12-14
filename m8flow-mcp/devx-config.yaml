@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CD Configuration — m8flow-mcp
 # Patches the image of the Helm release m8flow-mcp-server-service
 # (chart: m8flow-charts/charts/m8flow-mcp-server-service).

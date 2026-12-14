@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Backward-compatible entry points for Keycloak token verification.
 
 ``verify_access_token``/``reset_jwks_cache`` used to own the JWKS fetch/

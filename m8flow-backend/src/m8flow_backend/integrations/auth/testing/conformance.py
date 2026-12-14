@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Subclassable pytest suite asserting the ``AuthProvider`` *contract* --
 never any one provider's internals. A reviewer should be able to read every
 ``test_*`` method below without knowing what a Keycloak realm is.

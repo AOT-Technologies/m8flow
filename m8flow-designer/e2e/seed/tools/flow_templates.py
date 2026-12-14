@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Small approval and task processes for the process-flow and run specs (approval and task fixtures).
 
 Written by build_catalog.py into e2e/seed/catalog/templates/flow-<key>/. Each one

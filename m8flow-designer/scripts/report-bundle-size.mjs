@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Repeatable build-size report: walks dist/, prints raw/gzip/brotli size per
 // output file (biggest first) plus totals by extension. This is the tool
 // every performance analysis in the m8flow-designer optimization map

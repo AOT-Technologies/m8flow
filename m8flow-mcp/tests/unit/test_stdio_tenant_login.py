@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """stdio tenant selection must never block the MCP handshake."""
 
 from __future__ import annotations

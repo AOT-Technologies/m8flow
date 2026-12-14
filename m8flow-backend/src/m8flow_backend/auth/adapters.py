@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Concrete production adapter for the ``Directory`` port (ports.py). The
 ``TenantRepo`` production adapter is ``canonicalize.DbTenantRepo`` -- it
 stays there since it's a thin wrapper over that module's own query helper.

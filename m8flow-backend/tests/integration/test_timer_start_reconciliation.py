@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Concurrency regression coverage for catalog writes and timer publication."""
 
 from __future__ import annotations

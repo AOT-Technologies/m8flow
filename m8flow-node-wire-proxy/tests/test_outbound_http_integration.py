@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
 # SPDX-License-Identifier: Apache-2.0
 """HTTP V2 service-task calls, end to end over a real socket.
 

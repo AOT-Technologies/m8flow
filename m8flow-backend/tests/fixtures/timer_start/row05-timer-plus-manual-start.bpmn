@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"  id="Def_row05" targetNamespace="http://bpmn.io/schema/bpmn" exporter="M8Flow BPMN 2.0 sample generator" exporterVersion="1.0">
+  <bpmn:process id="bpmn2_row05_timer_plus_manual_start" name="Row 05 - Timer start plus manual start" isExecutable="true">
+    <bpmn:documentation>Excel row #5 | BPMN-01 | Timer start + another start event in same model
+How to test: Publish. Click Start once manually, then wait ~6 minutes.
+Expected: 1 instance with started_by = manual AND 3 timer instances with started_by = timer. The manual start does not switch the timer off.</bpmn:documentation>
+    <bpmn:startEvent id="Start_manual" name="Start manually" />
+    <bpmn:startEvent id="Start_timer" name="Every 2 minutes (3 runs)"><bpmn:timerEventDefinition><bpmn:timeCycle xsi:type="bpmn:tFormalExpression">'R3/PT2M'</bpmn:timeCycle></bpmn:timerEventDefinition></bpmn:startEvent>
+    <bpmn:scriptTask id="Task_manual" name="Mark manual start"><bpmn:script>started_by = &quot;manual&quot;</bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="Task_timer" name="Mark timer start"><bpmn:script>started_by = &quot;timer&quot;</bpmn:script></bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="Gateway_merge" />
+    <bpmn:manualTask id="Task_Review_run" name="Review run"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Started by: {{ started_by }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+    <bpmn:endEvent id="End_done" name="Done" />
+    <bpmn:sequenceFlow id="Flow_Start_manual_Task_manual" sourceRef="Start_manual" targetRef="Task_manual" />
+    <bpmn:sequenceFlow id="Flow_Start_timer_Task_timer" sourceRef="Start_timer" targetRef="Task_timer" />
+    <bpmn:sequenceFlow id="Flow_Task_manual_Gateway_merge" sourceRef="Task_manual" targetRef="Gateway_merge" />
+    <bpmn:sequenceFlow id="Flow_Task_timer_Gateway_merge" sourceRef="Task_timer" targetRef="Gateway_merge" />
+    <bpmn:sequenceFlow id="Flow_Gateway_merge_Task_Review_run" sourceRef="Gateway_merge" targetRef="Task_Review_run" />
+    <bpmn:sequenceFlow id="Flow_Task_Review_run_End_done" sourceRef="Task_Review_run" targetRef="End_done" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Def_row05">
+    <bpmndi:BPMNPlane id="BPMNPlane_Def_row05" bpmnElement="bpmn2_row05_timer_plus_manual_start">
+      <bpmndi:BPMNShape id="Start_manual_di" bpmnElement="Start_manual"><dc:Bounds x="202" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_timer_di" bpmnElement="Start_timer"><dc:Bounds x="202" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_manual_di" bpmnElement="Task_manual"><dc:Bounds x="340" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_timer_di" bpmnElement="Task_timer"><dc:Bounds x="340" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_merge_di" bpmnElement="Gateway_merge" isMarkerVisible="true"><dc:Bounds x="535" y="115" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Review_run_di" bpmnElement="Task_Review_run"><dc:Bounds x="680" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_done_di" bpmnElement="End_done"><dc:Bounds x="882" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_manual_Task_manual_di" bpmnElement="Flow_Start_manual_Task_manual"><di:waypoint x="238" y="140" /><di:waypoint x="340" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Start_timer_Task_timer_di" bpmnElement="Flow_Start_timer_Task_timer"><di:waypoint x="238" y="280" /><di:waypoint x="340" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_manual_Gateway_merge_di" bpmnElement="Flow_Task_manual_Gateway_merge"><di:waypoint x="440" y="140" /><di:waypoint x="535" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_timer_Gateway_merge_di" bpmnElement="Flow_Task_timer_Gateway_merge"><di:waypoint x="440" y="280" /><di:waypoint x="560" y="280" /><di:waypoint x="560" y="165" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_merge_Task_Review_run_di" bpmnElement="Flow_Gateway_merge_Task_Review_run"><di:waypoint x="585" y="140" /><di:waypoint x="680" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_Review_run_End_done_di" bpmnElement="Flow_Task_Review_run_End_done"><di:waypoint x="780" y="140" /><di:waypoint x="882" y="140" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

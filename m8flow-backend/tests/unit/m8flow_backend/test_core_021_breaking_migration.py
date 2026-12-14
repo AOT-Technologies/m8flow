@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression tests for the core 0.2.1 breaking migration DML."""
 
 from __future__ import annotations

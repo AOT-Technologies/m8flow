@@ -126,65 +126,65 @@
     "metadataUnreadable": "No se pudieron leer los metadatos del secreto."
   },
   "namedValues": {
-    "title": "Configuration variables",
-    "subtitle": "Tenant-scoped values used to configure processes and connectors.",
-    "add": "Add a variable",
-    "loading": "Loading configuration variables…",
-    "empty": "No configuration variables have been created for this tenant.",
-    "name": "Name",
-    "value": "Value",
-    "sensitive": "Sensitive",
-    "standard": "Standard",
-    "configured": "Configured",
-    "notConfigured": "Not configured",
-    "sensitiveHelp": "Sensitive values are stored in the configured secret provider and can never be viewed after saving.",
-    "standardHelp": "Standard values are stored with tenant configuration metadata and can be viewed while editing.",
-    "valueKeep": "Leave blank to keep the saved value. The current sensitive value cannot be displayed.",
+    "title": "Variables de configuración",
+    "subtitle": "Valores propios del inquilino que se usan para configurar procesos y conectores.",
+    "add": "Agregar una variable",
+    "loading": "Cargando variables de configuración…",
+    "empty": "No se han creado variables de configuración para este inquilino.",
+    "name": "Nombre",
+    "value": "Valor",
+    "sensitive": "Confidencial",
+    "standard": "Estándar",
+    "configured": "Configurado",
+    "notConfigured": "Sin configurar",
+    "sensitiveHelp": "Los valores confidenciales se guardan en el proveedor de secretos configurado y no se pueden ver nunca después de guardarlos.",
+    "standardHelp": "Los valores estándar se guardan con los metadatos de configuración del inquilino y se pueden ver al editarlos.",
+    "valueKeep": "Déjelo en blanco para conservar el valor guardado. El valor confidencial actual no se puede mostrar.",
     "columns": {
-      "name": "Name",
-      "sensitivity": "Storage",
-      "value": "Value",
-      "updated": "Updated"
+      "name": "Nombre",
+      "sensitivity": "Almacenamiento",
+      "value": "Valor",
+      "updated": "Actualizado"
     },
-    "deleteTitle": "Delete configuration variable?",
-    "deleteDescription": "Delete \"{{name}}\"? Any processes or connector settings using it may stop working.",
-    "notAllowed": "Not allowed",
-    "notAllowedBody": "Your permissions do not allow this configuration variable action.",
+    "deleteTitle": "¿Eliminar la variable de configuración?",
+    "deleteDescription": "¿Eliminar «{{name}}»? Los procesos o la configuración de conectores que la usen pueden dejar de funcionar.",
+    "notAllowed": "No permitido",
+    "notAllowedBody": "Sus permisos no permiten esta acción sobre variables de configuración.",
     "gate": {
-      "accessDeniedTitle": "Access denied",
-      "accessDeniedBody": "You do not have permission to access this configuration variable page.",
-      "unavailableTitle": "Not available",
-      "needsTenantTitle": "Choose a tenant",
-      "unavailableBody": "You do not have permission to read configuration variables.",
-      "needsTenantBody": "Configuration variables belong to one tenant. Select a concrete tenant in the tenant selector before continuing."
+      "accessDeniedTitle": "Acceso denegado",
+      "accessDeniedBody": "No tiene permiso para acceder a esta página de variables de configuración.",
+      "unavailableTitle": "No disponible",
+      "needsTenantTitle": "Elija un inquilino",
+      "unavailableBody": "No tiene permiso para leer variables de configuración.",
+      "needsTenantBody": "Las variables de configuración pertenecen a un inquilino. Seleccione un inquilino concreto en el selector de inquilinos antes de continuar."
     },
     "new": {
-      "title": "New configuration variable",
-      "subtitle": "Choose whether this value contains sensitive data before saving.",
-      "save": "Create variable"
+      "title": "Nueva variable de configuración",
+      "subtitle": "Indique si este valor contiene datos confidenciales antes de guardarlo.",
+      "save": "Crear variable"
     },
     "edit": {
-      "title": "Edit configuration variable",
-      "subtitle": "Sensitive values are write-only. Supply a new value to replace one or change its sensitivity.",
-      "save": "Save changes",
-      "action": "Edit"
+      "title": "Editar variable de configuración",
+      "subtitle": "Los valores confidenciales son de solo escritura. Introduzca un valor nuevo para reemplazarlo o cambiar su confidencialidad.",
+      "save": "Guardar cambios",
+      "action": "Editar"
     },
     "view": {
-      "title": "Configuration variable",
-      "subtitle": "View this tenant's configuration variable.",
-      "action": "View"
+      "title": "Variable de configuración",
+      "subtitle": "Ver la variable de configuración de este inquilino.",
+      "action": "Ver"
     },
     "validation": {
-      "name": "Name must use 1–255 letters, numbers, underscores, or hyphens.",
-      "valueRequired": "Enter a value. A new value is required when changing sensitivity."
+      "name": "El nombre debe tener entre 1 y 255 letras, números, guiones bajos o guiones.",
+      "valueRequired": "Introduzca un valor. Se necesita un valor nuevo al cambiar la confidencialidad."
     },
     "errors": {
-      "list": "Could not load configuration variables.",
-      "load": "Could not load this configuration variable.",
-      "create": "Could not create this configuration variable.",
-      "update": "Could not update this configuration variable.",
-      "delete": "Could not delete this configuration variable.",
-      "unreadable": "The configuration variable response was unreadable."
+      "list": "No se pudieron cargar las variables de configuración.",
+      "load": "No se pudo cargar esta variable de configuración.",
+      "create": "No se pudo crear esta variable de configuración.",
+      "update": "No se pudo actualizar esta variable de configuración.",
+      "delete": "No se pudo eliminar esta variable de configuración.",
+      "unreadable": "No se pudo leer la respuesta de la variable de configuración."
     }
   }
 }

@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Decides which E2E specs a change needs, using e2e/modules.json.
 //
 // Usage (from m8flow-designer/ or the repo root):

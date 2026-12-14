@@ -17,7 +17,7 @@
     "system": "Sistema",
     "celery": "Celery",
     "nats": "NATS",
-    "configurationVariables": "Configuration variables"
+    "configurationVariables": "Variáveis de configuração"
   },
   "locale": {
     "label": "Idioma",
@@ -73,6 +73,6 @@
     "celery": "A carregar Celery…",
     "apiKeys": "A carregar chaves de API…",
     "invitation": "A carregar convite…",
-    "namedValues": "Loading configuration variables…"
+    "namedValues": "A carregar variáveis de configuração…"
   }
 }

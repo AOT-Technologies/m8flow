@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CI Configuration — m8flow-mcp (m8flow's MCP server)
 # Language: Python 3.13 | Dockerfile: m8flow-mcp/Dockerfile (context repo root,
 # because the image installs the ../m8flow-telemetry path dependency first)

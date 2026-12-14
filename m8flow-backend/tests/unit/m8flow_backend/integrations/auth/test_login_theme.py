@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Capstone login-UX check: both realms keep username+password on one page."""
 from __future__ import annotations
 

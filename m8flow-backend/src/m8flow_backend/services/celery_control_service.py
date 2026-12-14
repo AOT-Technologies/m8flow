@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery control actions for the System -> Celery page. Super-admin only.
 
 The commands Flower's UI offers, sent through Celery's own ``app.control`` API: revoke or

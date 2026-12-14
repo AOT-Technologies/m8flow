@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Python 3.12.15 on Debian Trixie, with the currently fixed Debian package
 # releases for ACL, attr, and zlib. Trixie has not backported these fixes yet.
 FROM python:3.12.15-slim-trixie
