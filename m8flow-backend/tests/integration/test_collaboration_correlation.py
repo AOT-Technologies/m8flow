@@ -1,4 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
 # SPDX-License-Identifier: Apache-2.0
+
 """Correlated collaboration save, publication and delivery under PostgreSQL RLS."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -7,19 +10,12 @@ from pathlib import Path
 from threading import Barrier
 
 import pytest
-from m8flow_core import api
 from m8flow_core.models import ProcessInstanceModel
 from sqlalchemy import select
 
 from .support import new_tenant_id, provision_member, tenant_session
 
-pytestmark = [
-    pytest.mark.usefixtures("host_db"),
-    pytest.mark.skipif(
-        not hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key"),
-        reason="requires the collaboration-correlation core wheel",
-    ),
-]
+pytestmark = pytest.mark.usefixtures("host_db")
 SOURCE = (Path(__file__).resolve().parents[1] / "fixtures/correlated-collaboration.bpmn").read_bytes()
 MODEL = "orders/correlated"
 ROUTE = "/v1.0/m8flow/messages/correlate"

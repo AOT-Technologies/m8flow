@@ -140,10 +140,6 @@ def test_external_correlation_model_still_validates():
     _reject_unsupported_constructs(xml)
 
 
-@pytest.mark.skipif(
-    not hasattr(catalog.api.CorrelateMessageCommand, "collaboration_correlation_key"),
-    reason="requires the collaboration-correlation core wheel",
-)
 def test_collaboration_accepts_validated_correlation_and_python_expressions():
     xml = (Path(__file__).resolve().parents[2] / "fixtures/correlated-collaboration.bpmn").read_text(encoding="utf-8")
     _reject_unsupported_constructs(xml)

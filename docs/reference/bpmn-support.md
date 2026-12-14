@@ -64,7 +64,7 @@ See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
 
 ### Collaboration correlation
 
-With a compatible core, collaboration models accept `correlationKey`,
+With `m8flow-core==1.1.0b7`, collaboration models accept `correlationKey`,
 `correlationProperty`, `correlationSubscription`, and `correlationPropertyBinding`.
 Declare properties at definitions level, keys in the collaboration, and complete
 bindings on the receiving process. Each receiver requires one complete applicable
@@ -88,10 +88,7 @@ persists the payload and evaluated correlation digest across scheduler retries.
 Designer preserves these constructs through XML import and export; no additional
 visual authoring controls are introduced.
 
-The host remains pinned to `m8flow-core==1.1.0b3` until a compatible core release
-is published and the dependency and lockfile can be updated together. That pin
-continues to reject collaboration correlation. Local-wheel verification does
-not establish deployed support. No database migration is needed for this change.
+Correlation data uses the existing workflow and message subscription schema.
 
 ### Call activities
 
