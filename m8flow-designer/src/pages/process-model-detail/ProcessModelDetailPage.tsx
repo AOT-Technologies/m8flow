@@ -157,6 +157,7 @@ export default function ProcessModelDetailPage() {
       <ProcessModelOverview
         detail={detail}
         tenantId={tenantId}
+        allTenants={isSuperAdmin && !scopedTenantId}
         canManage={canEditModel}
         canReadFiles={canReadProcessModelFiles}
         versionFeedback={versionFeedback}

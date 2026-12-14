@@ -225,10 +225,6 @@ if ($resolvedBpmnSpecDir) {
   $env:M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR = $resolvedBpmnSpecDir
 }
 
-# Bridge: upstream spiffworkflow-backend reads SPIFFWORKFLOW_BACKEND_* env vars — map from M8FLOW_ names.
-$env:SPIFFWORKFLOW_BACKEND_DATABASE_URI = $env:M8FLOW_BACKEND_DATABASE_URI
-$env:SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR = $env:M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR
-
 if (-not $env:UVICORN_LOG_LEVEL -and -not $runningInContainer) {
   $env:UVICORN_LOG_LEVEL = 'debug'
 }
@@ -239,6 +235,15 @@ if ($script:UseUvRunner -and $env:M8FLOW_BACKEND_SYNC_DEPS -ne 'false') {
 
 if ($env:M8FLOW_BACKEND_UPGRADE_DB -ne 'false') {
   Invoke-TimedStep 'Running M8Flow migrations' { Invoke-M8FlowDbUpgrade }
+}
+
+Invoke-TimedStep 'Reconciling published timer-start schedules' {
+  Invoke-BackendPythonInBackendDir @(
+    'bin/reconcile_published_timer_starts.py',
+    '--all-tenants',
+    '--apply',
+    '--system-backfill'
+  )
 }
 
 $logConfig = Join-Path $repoRoot 'uvicorn-log.yaml'

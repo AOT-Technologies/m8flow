@@ -44,6 +44,22 @@ describe('omitDroppedReplaceEntries', () => {
   });
 });
 
+describe('gateway replace menu', () => {
+  it('offers no complex gateway because the catalog rejects it', () => {
+    const moddle = new BpmnModdle();
+    const menu = new (DroppedConstructReplaceMenuProvider as any)(
+      undefined, { registerProvider: vi.fn() }, undefined, moddle,
+      { replaceElement: vi.fn() }, { allowed: () => true }, (label: string) => label,
+    );
+    const businessObject = moddle.create('bpmn:ExclusiveGateway');
+    const entries = menu.getPopupMenuEntries({ type: 'bpmn:ExclusiveGateway', businessObject });
+
+    expect(entries).toHaveProperty('replace-with-inclusive-gateway');
+    expect(entries).toHaveProperty('replace-with-parallel-gateway');
+    expect(entries).not.toHaveProperty('replace-with-complex-gateway');
+  });
+});
+
 describe('droppedConstructReplaceFilterModule', () => {
   it('replaces stock replaceMenuProvider the same way the palette override works', () => {
     expect(droppedConstructReplaceFilterModule.__init__).toEqual(['replaceMenuProvider']);

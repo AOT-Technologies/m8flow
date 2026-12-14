@@ -37,7 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
+from m8flow_backend.config import is_unit_testing_environment
 
 DEFAULT_SHARED_REALM_NAME = "m8flow"
 DEFAULT_MASTER_REALM_NAME = "master"

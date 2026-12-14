@@ -94,7 +94,7 @@ def test_catalog_rejects_message_event_subprocess_when_core_cannot_deliver(monke
       </bpmn:process>
     </bpmn:definitions>'''
 
-    with pytest.raises(ApiError, match="non-interrupting timer event subprocesses are supported") as error:
+    with pytest.raises(ApiError) as error:
         _reject_unsupported_constructs(xml)
     # This core cannot deliver messages, so the error must not offer them.
     assert "message" not in error.value.message

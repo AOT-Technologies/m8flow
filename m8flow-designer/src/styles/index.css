@@ -256,6 +256,11 @@
   outline-offset: 2px;
 }
 
+.bio-properties-panel .spiffworkflow-properties-panel-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 /* Viewer access still uses the full BPMN modeler so selecting a component
  * exposes its normal properties. Keep accordion headers usable for browsing,
  * but make fields and editor actions inert and hide editing chrome. */

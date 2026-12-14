@@ -609,14 +609,3 @@ def normalize_group_permissions(group_permissions: list[dict[str, Any]], tenant_
     return normalized_group_permissions
 
 
-def qualified_config_group_identifier(config_key: str, tenant_id: str | None = None) -> str | None:
-    """Read a config-backed group identifier and return its tenant-qualified form."""
-    from flask import current_app
-
-    value = current_app.config.get(config_key)
-    if not isinstance(value, str):
-        return value
-    value = value.strip()
-    if not value:
-        return value
-    return qualify_group_identifier(value, tenant_id=tenant_id)

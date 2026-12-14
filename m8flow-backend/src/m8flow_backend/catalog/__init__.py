@@ -41,6 +41,8 @@ LOGGER = logging.getLogger(__name__)
 
 UNSUPPORTED_CONSTRUCTS = (
     "compensateEventDefinition",
+    # Core has no task spec for it; it would fail only when an instance starts.
+    "complexGateway",
 )
 
 _GROUP_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -1711,7 +1713,6 @@ def _tenant_models_root(tenant_id: str) -> Path:
     """
     base = os.path.realpath(
         os.environ.get("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR")
-        or os.environ.get("SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR")
         or "/tmp/m8flow-process-models"
     )
     root = os.path.realpath(os.path.join(base, tenant_id))
