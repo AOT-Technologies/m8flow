@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Contract between the host and the pinned ``m8flow-core`` wheel.
 
 Run this first after swapping the wheel: it fails on the exact symbol, column,

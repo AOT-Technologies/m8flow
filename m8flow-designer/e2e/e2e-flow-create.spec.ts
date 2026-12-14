@@ -1,7 +1,19 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test, type Page } from '@playwright/test';
 
-import { editorCredentials, reviewerCredentials, submitterCredentials, useSession } from './helpers/auth';
+import {
+  editorCredentials,
+  masterBootstrapAdminCredentials,
+  reviewerCredentials,
+  signInAsSharedRealmUser,
+  submitterCredentials,
+  useSession,
+} from './helpers/auth';
 import { backendFetch } from './helpers/backendApi';
+import { KEYCLOAK_BASE_URL, SHARED_REALM } from './helpers/fixtures';
 import { createMockModel, setModelStatus } from './helpers/mockCatalog';
 import {
   completeTask,
@@ -41,6 +53,8 @@ import { urlPathEndsWith } from './helpers/urls';
  * FLW-14  an uploaded JSON form schema drives the task form
  * FLW-15  a task whose form schema file is missing still opens and submits
  * FLW-16  pausing or unpublishing a model does not block its waiting task
+ * FLW-67  importing a template after access-token expiry refreshes and retries the upload
+ * FLW-68  failed refresh redirects to sign-in and lets the user retry template import
  * FLW-61  the FLW-12 import-error check tells the reason, the known generic message and anything else apart
  *
  * Everything is created in a mock group for this file and deleted afterwards.
@@ -68,6 +82,38 @@ async function startFromModelPage(page: Page, route: string): Promise<number> {
 }
 
 type TemplateRow = { id: number; templateKey: string; name: string; isPublished: boolean; files?: { fileName?: string; name?: string }[] };
+
+/** Temporarily shortens the shared realm's access-token lifetime for expiry E2E coverage. */
+async function setSharedRealmAccessTokenLifespan(page: Page, seconds: number): Promise<() => Promise<void>> {
+  const admin = masterBootstrapAdminCredentials();
+  const tokenResponse = await page.request.post(
+    `${KEYCLOAK_BASE_URL}/realms/master/protocol/openid-connect/token`,
+    { form: { grant_type: 'password', client_id: 'admin-cli', username: admin.username, password: admin.password } },
+  );
+  expect(tokenResponse.ok(), `Keycloak admin token: ${tokenResponse.status()}`).toBe(true);
+  const { access_token: token } = await tokenResponse.json() as { access_token: string };
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+  const realmUrl = `${KEYCLOAK_BASE_URL}/admin/realms/${encodeURIComponent(SHARED_REALM)}`;
+  const realmResponse = await page.request.get(realmUrl, { headers });
+  expect(realmResponse.ok(), `read shared realm settings: ${realmResponse.status()}`).toBe(true);
+  const originalRealm = await realmResponse.json() as Record<string, unknown>;
+  const updatedRealm = { ...originalRealm, accessTokenLifespan: seconds };
+  const updateResponse = await page.request.put(realmUrl, { headers, data: updatedRealm });
+  expect(updateResponse.ok(), `set short access-token lifespan: ${updateResponse.status()}`).toBe(true);
+
+  return async () => {
+    const restoreResponse = await page.request.put(realmUrl, { headers, data: originalRealm });
+    expect(restoreResponse.ok(), `restore shared realm settings: ${restoreResponse.status()}`).toBe(true);
+  };
+}
+
+function accessTokenExpiration(token: string): number {
+  const payload = token.split('.')[1];
+  if (!payload) throw new Error('The access token is not a JWT');
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { exp?: number };
+  if (typeof claims.exp !== 'number') throw new Error('The access token has no exp claim');
+  return claims.exp * 1000;
+}
 
 async function templateByKey(page: Page, key: string): Promise<TemplateRow | undefined> {
   const result = await backendFetch(page, `/v1.0/m8flow/templates?template_key=${encodeURIComponent(key)}`);
@@ -313,6 +359,124 @@ test.describe('Process flow: ways to create and run a process', { tag: ['@workfl
       expected: 'The template is imported with its files; the model created from it runs to Complete',
       actual: `Template #${template!.id} (${files.join(', ') || 'files listed'}); instance #${id} "${done.status}"`,
     });
+  });
+
+  test('FLW-67: Importing a template after the access token expires refreshes and retries the upload', async ({ page }) => {
+    const restoreRealm = await setSharedRealmAccessTokenLifespan(page, 5);
+    const key = `e2e-expired-import-${flow.stamp}`;
+    try {
+      await signInAsSharedRealmUser(page, editorCredentials());
+      await page.goto('/templates');
+      await page.getByRole('button', { name: 'Import', exact: true }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Import template' });
+      const templateName = `E2E Expired Import ${flow.stamp}`;
+      await dialog.locator('#import-file').setInputFiles({
+        name: `${key}.zip`,
+        mimeType: 'application/zip',
+        buffer: zipFiles(templateFiles(APPROVAL_TEMPLATE)),
+      });
+      await dialog.locator('#import-key').fill(key);
+      await dialog.locator('#import-name').fill(templateName);
+
+      const accessToken = await page.evaluate(() => {
+        const token = document.cookie.split('; ').find((entry) => entry.startsWith('access_token='));
+        return token ? decodeURIComponent(token.slice('access_token='.length)) : null;
+      });
+      expect(accessToken, 'login should set an access token').toBeTruthy();
+      const expiry = accessTokenExpiration(accessToken!);
+      expect(expiry - Date.now(), 'Keycloak should issue a short-lived token').toBeLessThanOrEqual(5_000);
+
+      const importStatuses: number[] = [];
+      page.on('response', (response) => {
+        if (response.request().method() === 'POST' && /\/m8flow\/templates\/import(?:\?|$)/.test(response.url())) {
+          importStatuses.push(response.status());
+        }
+      });
+      // Leave the import dialog open until the real Keycloak-signed access token expires.
+      await page.waitForTimeout(Math.max(0, expiry - Date.now() + 250));
+      await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+
+      await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+      expect(importStatuses, 'the expired upload should receive 401, refresh, then succeed').toEqual([401, expect.any(Number)]);
+      expect(importStatuses[1]).toBeGreaterThanOrEqual(200);
+      expect(importStatuses[1]).toBeLessThan(300);
+
+      let imported: TemplateRow | undefined;
+      await expect.poll(async () => Boolean((imported = await templateByKey(page, key))), { timeout: 15_000 }).toBe(true);
+      flow.track.templates.push(imported!.id);
+    } finally {
+      const imported = await templateByKey(page, key).catch(() => undefined);
+      if (imported && !flow.track.templates.includes(imported.id)) flow.track.templates.push(imported.id);
+      await restoreRealm();
+    }
+  });
+
+  test('FLW-68: Failed refresh redirects to sign-in and allows template import retry', async ({ page }) => {
+    const restoreRealm = await setSharedRealmAccessTokenLifespan(page, 5);
+    const key = `e2e-refresh-failed-import-${flow.stamp}`;
+    const templateName = `E2E Refresh Failed Import ${flow.stamp}`;
+    const zip = zipFiles(templateFiles(APPROVAL_TEMPLATE));
+    const importStatuses: number[] = [];
+    const refreshStatuses: number[] = [];
+    page.on('response', (response) => {
+      if (response.request().method() !== 'POST') return;
+      if (/\/m8flow\/templates\/import(?:\?|$)/.test(response.url())) importStatuses.push(response.status());
+      if (/\/v\d+\.\d+\/refresh(?:\?|$)/.test(response.url())) refreshStatuses.push(response.status());
+    });
+
+    try {
+      await signInAsSharedRealmUser(page, editorCredentials());
+      await page.goto('/templates');
+      await page.getByRole('button', { name: 'Import', exact: true }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Import template' });
+      await dialog.locator('#import-file').setInputFiles({ name: `${key}.zip`, mimeType: 'application/zip', buffer: zip });
+      await dialog.locator('#import-key').fill(key);
+      await dialog.locator('#import-name').fill(templateName);
+
+      const accessToken = await page.evaluate(() => {
+        const token = document.cookie.split('; ').find((entry) => entry.startsWith('access_token='));
+        return token ? decodeURIComponent(token.slice('access_token='.length)) : null;
+      });
+      expect(accessToken, 'login should set an access token').toBeTruthy();
+      const expiry = accessTokenExpiration(accessToken!);
+      expect(expiry - Date.now(), 'Keycloak should issue a short-lived token').toBeLessThanOrEqual(5_000);
+      await page.context().clearCookies({ name: 'refresh_token' });
+      await page.waitForTimeout(Math.max(0, expiry - Date.now() + 250));
+
+      await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+      await expect(page).toHaveURL(/\/realms\/m8flow\//);
+      await expect(page.getByText('Please re-authenticate to continue', { exact: true })).toBeVisible();
+      await expect(page.locator('#password')).toBeVisible();
+      expect(importStatuses).toEqual([401]);
+      expect(refreshStatuses).toEqual([401]);
+
+      // Keycloak recognizes the existing SSO user and requests password re-authentication.
+      await page.locator('#password').fill(editorCredentials().password);
+      await page.locator('#kc-login').click();
+      await expect(page).toHaveURL(/\/templates(?:[?#].*)?$/);
+      await expect(page.getByRole('dialog', { name: 'Import template' })).toHaveCount(0);
+
+      // The browser cannot restore a file input across the full-page login redirect.
+      // Confirm the user can reopen the dialog, reselect the ZIP, and complete the import.
+      await page.getByRole('button', { name: 'Import', exact: true }).first().click();
+      const retryDialog = page.getByRole('dialog', { name: 'Import template' });
+      await retryDialog.locator('#import-file').setInputFiles({ name: `${key}.zip`, mimeType: 'application/zip', buffer: zip });
+      await retryDialog.locator('#import-key').fill(key);
+      await retryDialog.locator('#import-name').fill(templateName);
+      await retryDialog.getByRole('button', { name: 'Import', exact: true }).click();
+      await expect(retryDialog).toHaveCount(0, { timeout: 15_000 });
+      expect(importStatuses).toHaveLength(2);
+      expect(importStatuses[1]).toBeGreaterThanOrEqual(200);
+      expect(importStatuses[1]).toBeLessThan(300);
+
+      let imported: TemplateRow | undefined;
+      await expect.poll(async () => Boolean((imported = await templateByKey(page, key))), { timeout: 15_000 }).toBe(true);
+      flow.track.templates.push(imported!.id);
+    } finally {
+      const imported = await templateByKey(page, key).catch(() => undefined);
+      if (imported && !flow.track.templates.includes(imported.id)) flow.track.templates.push(imported.id);
+      await restoreRealm();
+    }
   });
 
   /**

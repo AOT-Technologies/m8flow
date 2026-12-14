@@ -126,65 +126,65 @@
     "metadataUnreadable": "无法读取机密元数据。"
   },
   "namedValues": {
-    "title": "Configuration variables",
-    "subtitle": "Tenant-scoped values used to configure processes and connectors.",
-    "add": "Add a variable",
-    "loading": "Loading configuration variables…",
-    "empty": "No configuration variables have been created for this tenant.",
-    "name": "Name",
-    "value": "Value",
-    "sensitive": "Sensitive",
-    "standard": "Standard",
-    "configured": "Configured",
-    "notConfigured": "Not configured",
-    "sensitiveHelp": "Sensitive values are stored in the configured secret provider and can never be viewed after saving.",
-    "standardHelp": "Standard values are stored with tenant configuration metadata and can be viewed while editing.",
-    "valueKeep": "Leave blank to keep the saved value. The current sensitive value cannot be displayed.",
+    "title": "配置变量",
+    "subtitle": "用于配置流程和连接器的租户级值。",
+    "add": "添加变量",
+    "loading": "正在加载配置变量…",
+    "empty": "此租户尚未创建配置变量。",
+    "name": "名称",
+    "value": "值",
+    "sensitive": "敏感",
+    "standard": "标准",
+    "configured": "已配置",
+    "notConfigured": "未配置",
+    "sensitiveHelp": "敏感值存储在已配置的机密提供程序中，保存后将永远无法查看。",
+    "standardHelp": "标准值与租户配置元数据一起存储，编辑时可以查看。",
+    "valueKeep": "留空以保留已保存的值。当前敏感值无法显示。",
     "columns": {
-      "name": "Name",
-      "sensitivity": "Storage",
-      "value": "Value",
-      "updated": "Updated"
+      "name": "名称",
+      "sensitivity": "存储方式",
+      "value": "值",
+      "updated": "更新时间"
     },
-    "deleteTitle": "Delete configuration variable?",
-    "deleteDescription": "Delete \"{{name}}\"? Any processes or connector settings using it may stop working.",
-    "notAllowed": "Not allowed",
-    "notAllowedBody": "Your permissions do not allow this configuration variable action.",
+    "deleteTitle": "删除配置变量？",
+    "deleteDescription": "删除“{{name}}”？使用它的流程或连接器设置可能会停止工作。",
+    "notAllowed": "不允许",
+    "notAllowedBody": "您的权限不允许执行此配置变量操作。",
     "gate": {
-      "accessDeniedTitle": "Access denied",
-      "accessDeniedBody": "You do not have permission to access this configuration variable page.",
-      "unavailableTitle": "Not available",
-      "needsTenantTitle": "Choose a tenant",
-      "unavailableBody": "You do not have permission to read configuration variables.",
-      "needsTenantBody": "Configuration variables belong to one tenant. Select a concrete tenant in the tenant selector before continuing."
+      "accessDeniedTitle": "拒绝访问",
+      "accessDeniedBody": "您无权访问此配置变量页面。",
+      "unavailableTitle": "不可用",
+      "needsTenantTitle": "选择租户",
+      "unavailableBody": "您无权读取配置变量。",
+      "needsTenantBody": "配置变量属于单个租户。请先在租户选择器中选择一个具体租户，然后再继续。"
     },
     "new": {
-      "title": "New configuration variable",
-      "subtitle": "Choose whether this value contains sensitive data before saving.",
-      "save": "Create variable"
+      "title": "新建配置变量",
+      "subtitle": "保存前请选择此值是否包含敏感数据。",
+      "save": "创建变量"
     },
     "edit": {
-      "title": "Edit configuration variable",
-      "subtitle": "Sensitive values are write-only. Supply a new value to replace one or change its sensitivity.",
-      "save": "Save changes",
-      "action": "Edit"
+      "title": "编辑配置变量",
+      "subtitle": "敏感值只能写入。请提供新值以替换它或更改其敏感性。",
+      "save": "保存更改",
+      "action": "编辑"
     },
     "view": {
-      "title": "Configuration variable",
-      "subtitle": "View this tenant's configuration variable.",
-      "action": "View"
+      "title": "配置变量",
+      "subtitle": "查看此租户的配置变量。",
+      "action": "查看"
     },
     "validation": {
-      "name": "Name must use 1–255 letters, numbers, underscores, or hyphens.",
-      "valueRequired": "Enter a value. A new value is required when changing sensitivity."
+      "name": "名称必须由 1–255 个字母、数字、下划线或连字符组成。",
+      "valueRequired": "请输入一个值。更改敏感性时需要提供新值。"
     },
     "errors": {
-      "list": "Could not load configuration variables.",
-      "load": "Could not load this configuration variable.",
-      "create": "Could not create this configuration variable.",
-      "update": "Could not update this configuration variable.",
-      "delete": "Could not delete this configuration variable.",
-      "unreadable": "The configuration variable response was unreadable."
+      "list": "无法加载配置变量。",
+      "load": "无法加载此配置变量。",
+      "create": "无法创建此配置变量。",
+      "update": "无法更新此配置变量。",
+      "delete": "无法删除此配置变量。",
+      "unreadable": "无法读取配置变量响应。"
     }
   }
 }

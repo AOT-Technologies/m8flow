@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Realm-template load/fill/sanitize for Keycloak spoke-realm provisioning.
 
 The JSON export stays on disk (out of scope); this module is the reader and
@@ -490,10 +494,10 @@ def _fill_realm_template(
     )
 
     backend_origin = _origin_from_url(
-        _env_public_url("SPIFFWORKFLOW_BACKEND_URL", "M8FLOW_BACKEND_URL")
+        _env_public_url("M8FLOW_BACKEND_URL")
     )
     frontend_origin = _origin_from_url(
-        _env_public_url("SPIFFWORKFLOW_BACKEND_URL_FOR_FRONTEND", "M8FLOW_BACKEND_URL_FOR_FRONTEND")
+        _env_public_url("M8FLOW_BACKEND_URL_FOR_FRONTEND")
     )
     backend_wildcard = _wildcard_from_origin(backend_origin)
     frontend_wildcard = _wildcard_from_origin(frontend_origin)

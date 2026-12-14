@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for auth provider composition in :mod:`src.main`.
 
 Focus: browser login and realm access tokens must coexist. An OIDCProxy alone rejects

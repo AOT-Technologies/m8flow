@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from __future__ import annotations
 
 import subprocess
@@ -129,6 +133,30 @@ def test_poll_due_jobs_with_no_tenants_does_not_call_run_due(monkeypatch, db_ses
     monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     assert poll_due_jobs() == 0
     assert called == []
+
+
+def test_poll_due_jobs_rotates_first_tenant_and_wraps_after_deactivation(monkeypatch, db_session):
+    first = ensure_tenant(db_session, tenant_id="t1", slug="t1")
+    second = ensure_tenant(db_session, tenant_id="t2", slug="t2")
+    ensure_tenant(db_session, tenant_id="t3", slug="t3")
+    db_session.commit()
+    called = []
+
+    def fake_run_due(session, *, tenant_id, limit, **kwargs):
+        called.append(tenant_id)
+        return limit
+
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
+    assert poll_due_jobs(limit=2, worker_id="worker-one") == 2
+    first.status = TenantStatus.INACTIVE
+    db_session.commit()
+    assert poll_due_jobs(limit=2, worker_id="worker-two") == 2
+    assert poll_due_jobs(limit=2, worker_id="worker-one") == 2
+    assert poll_due_jobs(limit=2, worker_id="worker-two") == 2
+    second.status = TenantStatus.INACTIVE
+    db_session.commit()
+    assert poll_due_jobs(limit=2) == 2
+    assert called == ["t1", "t2", "t3", "t2", "t3"]
 
 
 def test_poll_due_jobs_shares_remaining_limit_across_tenants(monkeypatch, db_session):

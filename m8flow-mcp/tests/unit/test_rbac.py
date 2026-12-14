@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for RBAC role extraction and authorization (fail-closed)."""
 
 from __future__ import annotations

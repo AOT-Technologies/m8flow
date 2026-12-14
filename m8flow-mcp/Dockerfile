@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # m8flow MCP Server — Production Multi-Stage Build
 # syntax=docker/dockerfile:1.4
 #
@@ -80,8 +84,9 @@ RUN /usr/local/bin/pip install --no-cache-dir --root-user-action=ignore --upgrad
 
 # Upgrade only the packages with trixie fixes the pinned base predates, so every
 # other package stays as the base pins it: zlib1g (DSA-6613-1), OpenSSL to
-# 3.5.9-1~deb13u1 and libzstd1 to 1.5.7+dfsg-1+deb13u1. Drop each once a
-# Dependabot base bump ships that version or later.
+# 3.5.10-1~deb13u1, libzstd1 to 1.5.7+dfsg-1+deb13u1, glibc (libc6, libc-bin)
+# to 2.41-12+deb13u5 and shadow (passwd, login.defs) to 1:4.17.4-2+deb13u1.
+# Drop each once a Dependabot base bump ships that version or later.
 # Then purge util-linux (with the libraries it alone needs), perl-base, the
 # ncurses packages bash does not need, apt itself (with libapt-pkg and sqv)
 # and libsqlite3-0 (only Python's unused sqlite3 module links it): the base
@@ -89,7 +94,7 @@ RUN /usr/local/bin/pip install --no-cache-dir --root-user-action=ignore --upgrad
 # apt or dpkg runs after this, so the missing Essential packages do not matter.
 RUN apt-get update \
     && apt-get install -y -q --no-install-recommends --only-upgrade zlib1g \
-    libssl3t64 openssl openssl-provider-legacy libzstd1 \
+    libssl3t64 openssl openssl-provider-legacy libzstd1 libc6 libc-bin passwd login.defs \
     && apt-get purge -y --allow-remove-essential util-linux bsdutils mount login libmount1 \
     libsmartcols1 libblkid1 libuuid1 liblastlog2-2 perl-base ncurses-bin ncurses-base libncursesw6 \
     libsqlite3-0 apt libapt-pkg7.0 sqv \

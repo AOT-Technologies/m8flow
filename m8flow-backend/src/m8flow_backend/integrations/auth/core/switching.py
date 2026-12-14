@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tenant-switch vocabulary: how a provider makes a session's token carry a
 different tenant, and what a switch produced.
 

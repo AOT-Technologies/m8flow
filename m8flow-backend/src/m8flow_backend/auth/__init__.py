@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Public interface of the active-tenant deep module: token encode/decode,
 session finalization, request authentication, and re-exports of the
 request-binding helpers (bind.py) that most external callers reach for.
@@ -48,7 +52,7 @@ from m8flow_backend.auth.bind import (  # noqa: F401 -- re-exported public surfa
     TENANT_CONTEXT_EXEMPT_PATH_PREFIXES,
 )
 
-from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
+from m8flow_backend.config import is_unit_testing_environment
 from m8flow_backend.routes.session_cookies import clear_session_cookie, set_session_cookie
 
 logger = logging.getLogger(__name__)

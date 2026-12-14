@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for NatsMonitoringService.
 
 The /jsz and /varz fixtures were captured from a live NATS 2.10 server, so these tests

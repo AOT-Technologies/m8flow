@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Queue fairness, capacity reuse and bounded remaining poll budgets."""
 
 from datetime import datetime, timezone

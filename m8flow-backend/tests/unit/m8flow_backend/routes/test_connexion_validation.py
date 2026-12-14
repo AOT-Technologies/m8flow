@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Connexion request validation surfaces in the app's {error_code, message} shape.
 
 Connexion routes + validates at the ASGI layer before Flask, so its validation

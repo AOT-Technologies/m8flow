@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """external_form_service and external_form_notification_service must import cleanly in either order."""
 
 import subprocess

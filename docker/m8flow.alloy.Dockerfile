@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 FROM grafana/alloy:v1.21.2
 
 # The upstream image is Ubuntu 24.04. Apply the repository's current security

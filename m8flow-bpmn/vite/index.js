@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Vite plugin for hosts that mount m8flow-bpmn with the properties panel /
  * bpmn-js-spiffworkflow. Owns the Preact single-instance aliases and the

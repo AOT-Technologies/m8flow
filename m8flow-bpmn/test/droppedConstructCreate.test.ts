@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import BpmnModdle from 'bpmn-moddle';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -37,6 +41,22 @@ describe('omitDroppedReplaceEntries', () => {
   it('passes through empty/missing menus', () => {
     expect(omitDroppedReplaceEntries(undefined)).toBeUndefined();
     expect(omitDroppedReplaceEntries(null)).toBeNull();
+  });
+});
+
+describe('gateway replace menu', () => {
+  it('offers no complex gateway because the catalog rejects it', () => {
+    const moddle = new BpmnModdle();
+    const menu = new (DroppedConstructReplaceMenuProvider as any)(
+      undefined, { registerProvider: vi.fn() }, undefined, moddle,
+      { replaceElement: vi.fn() }, { allowed: () => true }, (label: string) => label,
+    );
+    const businessObject = moddle.create('bpmn:ExclusiveGateway');
+    const entries = menu.getPopupMenuEntries({ type: 'bpmn:ExclusiveGateway', businessObject });
+
+    expect(entries).toHaveProperty('replace-with-inclusive-gateway');
+    expect(entries).toHaveProperty('replace-with-parallel-gateway');
+    expect(entries).not.toHaveProperty('replace-with-complex-gateway');
   });
 });
 

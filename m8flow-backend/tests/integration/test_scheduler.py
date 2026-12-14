@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Scheduler jobs core creates for timers, run through the host under RLS.
 
 Mirrors ``scheduler.poll_due_jobs``: one tenant bound into the context per
@@ -11,7 +15,9 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 
 import pytest
 import sqlalchemy as sa
@@ -41,6 +47,26 @@ def _wait_for_due_timer(poll: Callable[[], int], *, timeout_seconds: float = 15.
         if remaining <= 0:
             pytest.fail(f"Timer poll did not process a due job within {timeout_seconds:g} seconds.")
         time.sleep(min(0.05, remaining))
+
+
+def test_concurrent_celery_polls_reserve_distinct_starting_tenants(monkeypatch):
+    from m8flow_backend import scheduler, workflow
+
+    tenant_ids = ["concurrent-a", "concurrent-b"]
+    monkeypatch.setattr(scheduler, "_active_tenant_ids", lambda session: tenant_ids)
+    processing = Barrier(2, timeout=10)
+    first_tenants = []
+
+    def process_batch(session, *, tenant_id, limit, **kwargs):
+        first_tenants.append(tenant_id)
+        processing.wait()
+        return limit
+
+    monkeypatch.setattr(workflow, "_run_due_bounded", process_batch)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        polls = [workers.submit(scheduler.poll_due_jobs, limit=2) for _ in tenant_ids]
+        assert [poll.result() for poll in polls] == [2, 2]
+    assert sorted(first_tenants) == tenant_ids
 
 
 def test_intermediate_timer_waits_until_due_then_releases_the_user_task():

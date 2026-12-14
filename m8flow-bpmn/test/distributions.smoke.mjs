@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Distribution export smoke — vite-node resolves camunda-shaped entry points.
  * Full construct/importXML needs a real browser (jsdom lacks SVG/CSS APIs

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Process-instance helpers for the next-gen backend (``/v1.0/m8flow/process-instances``).
 
 Instances are addressed by their bare id; no process-model-qualified paths.

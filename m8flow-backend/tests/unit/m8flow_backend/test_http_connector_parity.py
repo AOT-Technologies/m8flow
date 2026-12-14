@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """HTTP-family journeys that must hold together: Connectors, picker, execute.
 
 The host talks to node-wire at POST /v1/do/http/{command}. These tests stub
@@ -86,7 +90,6 @@ def node_wire_stub(monkeypatch):
     host, port = server.server_address
     url = f"http://{host}:{port}"
     monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_URL", url)
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
     try:
         yield _NodeWireStub
     finally:

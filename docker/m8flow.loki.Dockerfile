@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 FROM golang:1.27.3 AS builder
 
 ARG IMAGE_TAG=3.7.8

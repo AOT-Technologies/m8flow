@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Service tasks run by core through the host registry and a stub connector proxy.
 
 Covers the chain core -> host registry wrappers (connector profiles, secret
@@ -80,7 +84,6 @@ def connector_proxy(monkeypatch) -> Iterator[StubProxy]:
     thread.start()
     host, port = server.server_address
     monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_URL", f"http://{host}:{port}")
-    monkeypatch.delenv("SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL", raising=False)
     try:
         yield stub
     finally:

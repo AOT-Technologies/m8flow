@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """HTTP connector family template — basic-auth on the profile, URL/payload on the task."""
 
 from __future__ import annotations

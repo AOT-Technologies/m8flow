@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for architecture review finding I3:
 startup/shared_realm_bootstrap.py (mass-UPDATE across every dynamically-
 discovered tenant-scoped table, plus tenant-prefixed group-identifier

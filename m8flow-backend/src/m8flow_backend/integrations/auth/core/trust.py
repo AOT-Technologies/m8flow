@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Host-owned issuer trust policy, applied to every verified token so no
 claim shape (legacy, contract, or a new provider's) can route around it.
 

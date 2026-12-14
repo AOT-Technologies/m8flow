@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 import pytest
 
 from m8flow_backend.catalog import resolve_process_model_leaf, slugify_process_model_leaf

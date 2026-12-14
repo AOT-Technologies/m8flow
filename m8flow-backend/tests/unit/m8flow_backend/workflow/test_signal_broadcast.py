@@ -1,12 +1,18 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Host delivery loop acceptance tests on the pinned, unmodified core wheel."""
 
 import pytest
 
 from integration.signal_broadcast_support import (
     exercise_broadcast,
+    exercise_event_subprocess_broadcast,
     exercise_multifile_start_release,
     exercise_saturated_scheduler,
     exercise_start_lifecycle,
+    exercise_tenant_poll_rotation,
 )
 
 
@@ -23,6 +29,15 @@ def test_broadcast_three_instances_and_signal_start_exactly_once(throw_kind, cat
 
 def test_celery_poller_drains_durable_broadcast_in_bounded_batches():
     exercise_broadcast(use_celery=True, limit=1)
+
+
+@pytest.mark.parametrize("interrupting", [True, False], ids=["interrupting", "non-interrupting"])
+def test_celery_broadcast_reaches_event_subprocess_in_another_instance(interrupting):
+    exercise_event_subprocess_broadcast(interrupting=interrupting)
+
+
+def test_busy_tenant_cannot_starve_another_tenants_signal_delivery():
+    exercise_tenant_poll_rotation()
 
 
 @pytest.mark.parametrize("status", ["paused", "draft", "deleted"])

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Broadcast acceptance scenarios shared by SQLite and PostgreSQL/RLS tests."""
 
 import time
@@ -11,7 +15,11 @@ from m8flow_core.models.signals import SignalDeliveryModel, SignalPublicationMod
 
 from m8flow_backend import workflow
 from m8flow_backend.catalog import versioned
+from m8flow_backend.models.native import ConfigurationModel
+from m8flow_backend.scheduler import _POLL_CURSOR_KEY, poll_due_jobs
 
+from .signal_event_subprocess_support import SignalRuntime
+from .signal_event_subprocess_support import signal_model as signal_handler_model
 from .support import FIXTURES, new_tenant_id, provision_member, tenant_session
 
 
@@ -59,18 +67,9 @@ def publish_model(session, tenant_id, user_id, model_id, xml):
     return model
 
 
-def exercise_saturated_scheduler(*, limit, use_celery=False):
-    """Both queues advance on repeated polls with more due jobs than the limit."""
-    tenant_id = new_tenant_id("busy-signals")
+def _start_due_timers(tenant_id, user_id, count):
     timer_ids = []
-    with tenant_session(tenant_id) as session:
-        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
-        publish_model(session, tenant_id, user_id, "signals/wait", signal_model("catch"))
-        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
-        publish_model(session, tenant_id, user_id, "signals/timer", (
-            FIXTURES / "timer_then_approval.bpmn"
-        ).read_text(encoding="utf-8"))
-    for _ in range(3 * max(2, limit)):
+    for _ in range(count):
         with tenant_session(tenant_id) as session:
             timer_ids.append(workflow.start(
                 session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/timer",
@@ -85,6 +84,20 @@ def exercise_saturated_scheduler(*, limit, use_celery=False):
     assert delay < 10
     if delay > 0:
         time.sleep(delay + 0.05)
+    return timer_ids
+
+
+def exercise_saturated_scheduler(*, limit, use_celery=False):
+    """Both queues advance on repeated polls with more due jobs than the limit."""
+    tenant_id = new_tenant_id("busy-signals")
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        publish_model(session, tenant_id, user_id, "signals/wait", signal_model("catch"))
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
+        publish_model(session, tenant_id, user_id, "signals/timer", (
+            FIXTURES / "timer_then_approval.bpmn"
+        ).read_text(encoding="utf-8"))
+    timer_ids = _start_due_timers(tenant_id, user_id, 3 * max(2, limit))
 
     for poll in range(2):
         with tenant_session(tenant_id) as session:
@@ -94,8 +107,6 @@ def exercise_saturated_scheduler(*, limit, use_celery=False):
         with tenant_session(tenant_id) as session:
             workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
         if use_celery:
-            from m8flow_backend.scheduler import poll_due_jobs
-
             count = poll_due_jobs(limit=limit)
         else:
             with tenant_session(tenant_id) as session:
@@ -121,6 +132,102 @@ def exercise_saturated_scheduler(*, limit, use_celery=False):
         assert list(session.scalars(select(SchedulerJobModel.id).where(
             SchedulerJobModel.m8f_tenant_id == tenant_id,
         ))) == []
+
+
+def exercise_tenant_poll_rotation():
+    """A later tenant's signal advances while the first tenant is still busy."""
+    prefix = new_tenant_id("poll-rotation")
+    busy_tenant, listener_tenant = f"{prefix}-a", f"{prefix}-b"
+    with tenant_session(busy_tenant) as session:
+        busy_user = provision_member(session, tenant_id=busy_tenant, role="editor").id
+        publish_model(session, busy_tenant, busy_user, "signals/timer", (
+            FIXTURES / "timer_then_approval.bpmn"
+        ).read_text(encoding="utf-8"))
+    with tenant_session(listener_tenant) as session:
+        listener_user = provision_member(session, tenant_id=listener_tenant, role="editor").id
+        publish_model(session, listener_tenant, listener_user, "signals/wait", signal_model("catch"))
+        publish_model(session, listener_tenant, listener_user, "signals/throw", signal_model("throw"))
+    with tenant_session(listener_tenant) as session:
+        listener_id = workflow.start(
+            session, tenant_id=listener_tenant, user_id=listener_user, process_model_identifier="signals/wait",
+        ).id
+    with tenant_session(listener_tenant) as session:
+        workflow.start(
+            session, tenant_id=listener_tenant, user_id=listener_user, process_model_identifier="signals/throw",
+        )
+    _start_due_timers(busy_tenant, busy_user, 6)
+
+    # Integration tests share a database. Start immediately before these two
+    # adjacent tenant IDs regardless of which tenant the last test polled first.
+    with tenant_session(None) as session:
+        cursor = session.scalar(select(ConfigurationModel).where(ConfigurationModel.key == _POLL_CURSOR_KEY))
+        if cursor is None:
+            session.add(ConfigurationModel(key=_POLL_CURSOR_KEY, value=prefix))
+        else:
+            cursor.value = prefix
+
+    delivery_status = select(SignalDeliveryModel.status).where(
+        SignalDeliveryModel.m8f_tenant_id == listener_tenant,
+        SignalDeliveryModel.process_instance_id == listener_id,
+    )
+    assert poll_due_jobs(limit=2, worker_id="first-worker") == 2
+    with tenant_session(listener_tenant) as session:
+        assert session.execute(delivery_status).scalar_one() == "pending"
+
+    assert poll_due_jobs(limit=2, worker_id="second-worker") == 2
+    with tenant_session(listener_tenant) as session:
+        assert session.execute(delivery_status).scalar_one() == "delivered"
+        assert session.get(ProcessInstanceModel, listener_id).status == "complete"
+    with tenant_session(busy_tenant) as session:
+        assert workflow.run_due(session, tenant_id=busy_tenant) >= 3
+
+
+def exercise_event_subprocess_broadcast(*, interrupting):
+    tenant_id = new_tenant_id("broadcast-handler")
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        publish_model(session, tenant_id, user_id, "signals/handler", signal_handler_model(
+            None if interrupting else "false", nested=False, local_throws=False,
+        ))
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
+    with tenant_session(tenant_id) as session:
+        listener_id = workflow.start(
+            session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/handler",
+        ).id
+    listener = SignalRuntime(tenant_id, user_id, listener_id, interrupting, nested=False)
+    main_id = listener.task_id("main")
+    with tenant_session(tenant_id) as session:
+        emitter = workflow.start(
+            session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw",
+        )
+        assert emitter.id != listener_id
+        assert emitter.status == "complete"
+
+    deliveries = select(SignalDeliveryModel.status).where(
+        SignalDeliveryModel.m8f_tenant_id == tenant_id,
+        SignalDeliveryModel.process_instance_id == listener_id,
+    )
+    with tenant_session(tenant_id) as session:
+        assert session.scalars(deliveries).all() == ["pending"]
+    assert listener.pending() == {main_id: "main"}
+
+    poll_due_jobs()
+    side_id = listener.task_id("side")
+    expected = {side_id: "side"} if interrupting else {main_id: "main", side_id: "side"}
+    assert listener.pending() == expected
+    if interrupting:
+        listener.assert_cancelled(main_id)
+
+    poll_due_jobs()
+    assert listener.pending() == expected
+    with tenant_session(tenant_id) as session:
+        assert session.scalars(deliveries).all() == ["delivered"]
+
+    listener.complete(side_id)
+    if not interrupting:
+        assert listener.pending() == {main_id: "main"}
+        listener.complete(main_id)
+    assert listener.status() == "complete"
 
 
 def exercise_broadcast(*, throw_kind="throw", catch_kind="catch", use_celery=False, limit=100):
@@ -168,8 +275,6 @@ def exercise_broadcast(*, throw_kind="throw", catch_kind="catch", use_celery=Fal
     processed = 0
     for _ in range(4):
         if use_celery:
-            from m8flow_backend.scheduler import poll_due_jobs
-
             count = poll_due_jobs(limit=limit)
         else:
             with tenant_session(tenant_id) as session:

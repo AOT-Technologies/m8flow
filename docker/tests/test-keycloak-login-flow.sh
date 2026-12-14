@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Run with bash/jq, or inside the Keycloak image with the repo mounted read-only.
 set -euo pipefail
 source "${1:-$(dirname "$0")/../keycloak-login-flow.sh}"

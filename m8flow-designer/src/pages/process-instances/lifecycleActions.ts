@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 const TERMINAL = new Set(['complete', 'error', 'terminated']);
 const SUSPENDABLE = new Set(['running', 'waiting', 'user_input_required', 'not_started']);
 

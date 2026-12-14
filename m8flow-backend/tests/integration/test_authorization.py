@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Core commands authorized by the host policy from real m8flow.yml grants.
 
 Core decides every command through the policy the host installs at boot, so a

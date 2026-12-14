@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery task history: the worker-signal recorder and the read side, on SQLite.
 
 The handlers are called directly with the shapes Celery passes them (a worker Request on

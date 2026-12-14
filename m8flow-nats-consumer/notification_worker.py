@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """External-form notification worker.
 
 Consumes external_form.requests_created events from the M8FLOW_NOTIFICATIONS

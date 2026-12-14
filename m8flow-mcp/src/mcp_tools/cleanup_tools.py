@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Cleanup and duplicate prevention tools for M8Flow MCP
 Helps prevent Claude from creating duplicate workflows
@@ -18,6 +22,7 @@ from src.errors import M8flowAPIError, NotFoundError
 from src.utils.catalog import GROUPS, MODELS, create_model_with_bpmn, model_path, primary_file_name, write_file
 from src.utils.context import get_auth_token
 from src.utils.instances import purge_model_instances
+from src.utils.logging import log_safe
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +89,7 @@ async def _delete_models(
                     continue
                 await client.delete(model_path(model_id), token)
             deleted.append(model_id)
-            logger.info(f"Deleted: {model_id}")
+            logger.info("Deleted: %s", log_safe(model_id))
         except M8flowAPIError as e:
             reason = (
                 "has process instances; pass delete_instances=True to remove finished ones first"
@@ -279,7 +284,7 @@ def register_cleanup_tools(mcp: FastMCP) -> None:
             try:
                 await client.delete(model_path(workflow_id), token)
                 deleted.append(workflow_id)
-                logger.info(f"Deleted: {workflow_id}")
+                logger.info("Deleted: %s", log_safe(workflow_id))
             except M8flowAPIError as e:
                 reason = "has process instances, cannot be deleted" if e.status_code == 409 else str(e)
                 failed.append(f"{workflow_id} - {reason}")

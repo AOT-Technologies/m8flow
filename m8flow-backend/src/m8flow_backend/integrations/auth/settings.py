@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Neutral settings envelope threading configuration into the provider registry.
 
 ``AuthSettings`` is deliberately thin: it carries the provider-selection key

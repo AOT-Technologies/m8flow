@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tenant-scoped connector profile CRUD. Ciphertext goes through ``secrets``."""
 
 from __future__ import annotations
