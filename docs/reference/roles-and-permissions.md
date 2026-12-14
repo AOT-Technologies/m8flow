@@ -99,3 +99,15 @@ from the database as well as from the file.
 
 - [About multi-tenancy and access control](../explanation/multi-tenancy-and-access.md)
 - [Manage tenants and members](../how-to/manage-tenants-and-members.md)
+## Task Review assignment
+
+An eligible reviewer can claim a task in their queue. The owner can unclaim it
+or hand it to another active member of its original reviewer group. A supervisor
+can also reassign someone else's claim within the original group, take over if
+they belong to the group, or complete it on the owner's behalf.
+
+Super Admin can assign to a named user in another group within the selected
+tenant. To grant a non-admin supervisor access, use the existing user
+permission provisioning helper with `command="task.override"`,
+`permission="execute"`, `resource_type="tenant"`, and the exact local tenant
+ID as `resource_id`. A direct assignment lets the recipient work that task.

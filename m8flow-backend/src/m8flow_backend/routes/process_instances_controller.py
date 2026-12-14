@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from flask import g, request
+from m8flow_backend.api_versions import api_version_prefix_for_path
 from sqlalchemy import select
 
 from m8flow_backend import workflow
@@ -271,6 +272,7 @@ def list_process_instance_events(process_instance_id: int):
         tenant_id=tenant_id,
         process_instance_id=process_instance_id,
         event_type=request.args.get("event_type") or None,
+        include_assignment=api_version_prefix_for_path(request.path) == "/v2.0",
         task_type=request.args.get("task_type") or None,
         page=page,
         per_page=per_page,

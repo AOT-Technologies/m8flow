@@ -10,6 +10,7 @@ import {
   resumeLoginAfterLogout,
 } from './auth';
 import { apiVersionPath } from './apiVersion';
+import { pathForApiVersion, type ApiVersion } from './apiVersionConfig';
 
 export { API_VERSION, API_VERSION_PREFIX } from './apiVersion';
 
@@ -176,13 +177,15 @@ async function fetchWithAuthRetry(
   path: string,
   init: RequestInit,
   alreadyRetried = false,
+  version?: ApiVersion,
 ): Promise<Response> {
   const token = getAccessToken();
   const headers = new Headers(init.headers);
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const response = await fetch(`${API_BASE_URL}${apiVersionPath(path)}`, {
+  const versionedPath = version ? pathForApiVersion(path, version) : apiVersionPath(path);
+  const response = await fetch(`${API_BASE_URL}${versionedPath}`, {
     ...init,
     headers,
     credentials: 'include',
@@ -199,7 +202,7 @@ async function fetchWithAuthRetry(
     redirectToLoginAfterFailedRefresh();
     return response;
   }
-  return fetchWithAuthRetry(path, init, true);
+  return fetchWithAuthRetry(path, init, true, version);
 }
 
 /**
@@ -211,8 +214,8 @@ async function fetchWithAuthRetry(
  * unlike the JSON-only routes apiGet was built for). Throws ApiError with
  * the real HTTP method on failure, not a hardcoded 'GET'.
  */
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetchWithAuthRetry(path, init);
+export async function apiFetch(path: string, init: RequestInit = {}, version?: ApiVersion): Promise<Response> {
+  const response = await fetchWithAuthRetry(path, init, false, version);
   if (!response.ok) {
     const serverError = await readServerError(response);
     throw new ApiError(
@@ -227,12 +230,12 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   return response;
 }
 
-export async function apiPost<T>(path: string, body: unknown): Promise<T> {
+export async function apiPost<T>(path: string, body: unknown, version?: ApiVersion): Promise<T> {
   const response = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
-  });
+  }, version);
   return (await response.json()) as T;
 }
 
@@ -249,8 +252,9 @@ const inFlightGets = new Map<string, Promise<unknown>>();
  * Thin authenticated GET against m8flow-backend. Uses the access_token cookie
  * as a Bearer header (same pattern as m8flow-frontend HttpService).
  */
-export async function apiGet<T>(path: string): Promise<T> {
-  const existing = inFlightGets.get(path);
+export async function apiGet<T>(path: string, version?: ApiVersion): Promise<T> {
+  const key = version ? pathForApiVersion(path, version) : apiVersionPath(path);
+  const existing = inFlightGets.get(key);
   if (existing) {
     return existing as Promise<T>;
   }
@@ -258,12 +262,12 @@ export async function apiGet<T>(path: string): Promise<T> {
     const response = await apiFetch(path, {
       method: 'GET',
       headers: { Accept: 'application/json' },
-    });
+    }, version);
     return (await response.json()) as T;
   })().finally(() => {
-    inFlightGets.delete(path);
+    inFlightGets.delete(key);
   });
-  inFlightGets.set(path, request);
+  inFlightGets.set(key, request);
   return request;
 }
 
@@ -346,10 +350,11 @@ export type PermissionCheckResult = Record<string, Record<string, boolean>>;
  */
 export function checkPermissions(
   requestsToCheck: Record<string, string[]>,
+  version?: ApiVersion,
 ): Promise<PermissionCheckResult> {
   return apiPost<{ results: PermissionCheckResult }>('/permissions-check', {
     requests_to_check: requestsToCheck,
-  }).then((response) => response.results ?? {});
+  }, version).then((response) => response.results ?? {});
 }
 
 export type HomeRecentInstance = {

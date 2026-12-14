@@ -566,6 +566,131 @@ def test_super_admin_cannot_submit_task_review(client, db_session):
     assert task.completed is False
 
 
+def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client, db_session, monkeypatch):
+    from types import SimpleNamespace
+
+    from m8flow_backend.identity import sync_lane_groups
+    from m8flow_backend.integrations.auth.base.models import Group, User
+    from m8flow_backend.workflow import task_assignment
+    from m8flow_core import api
+    from m8flow_core.models.work_item_user import WorkItemUserModel
+    from m8flow_core.services.authorization import grant_permission_to_user
+
+    tenant_id = "tenant-finance"
+    users, headers = {}, {}
+    for name, role in (
+        ("asha", "reviewer"), ("ravi", "reviewer"), ("auditor", "viewer"),
+        ("supervisor", "reviewer"), ("administrator", "super-admin"),
+    ):
+        if name == "auditor":
+            user, token = _login_user_without_task_grant(
+                client, db_session, username=name, tenant_id=tenant_id
+            )
+        else:
+            group = role if role == "super-admin" else f"{tenant_id}:{role}"
+            user, token = _login_user(client, db_session, username=name, groups=[group], tenant_id=tenant_id)
+        users[name], headers[name] = user, {"Authorization": f"Bearer {token}"}
+    for name in ("asha", "ravi", "supervisor"):
+        sync_lane_groups(db_session, user=users[name], tenant_id=tenant_id, lane_group_identifiers=["Finance"])
+    grant_permission_to_user(
+        db_session, user_id=users["supervisor"].id, permission="execute",
+        command=api.TASK_OVERRIDE_COMMAND, resource_type="tenant", resource_id=tenant_id,
+    )
+    finance, audit = Group("Finance", path="/Finance"), Group("Audit", path="/Audit")
+    directory_users = {name: User(name, name) for name in users}
+    directory_users["disabled"] = User("disabled", "disabled", enabled=False)
+    directory = SimpleNamespace(
+        list_groups=lambda _tenant: [finance, audit],
+        list_group_members=lambda group: [
+            directory_users[name] for name in (
+                ("asha", "ravi", "supervisor") if group == finance else ("auditor", "disabled")
+            )
+        ],
+        get_member=lambda *, username, tenant_ref: directory_users[username],
+    )
+    monkeypatch.setattr(task_assignment, "AuthService", lambda _: SimpleNamespace(directory_admin=directory))
+    monkeypatch.setattr(task_assignment, "get_auth_provider", lambda: SimpleNamespace(
+        default_issuer_claim=lambda: "https://example.test/realms/m8flow",
+    ))
+    instance = _seed_instance(db_session, tenant_id=tenant_id, initiator_id=users["asha"].id)
+    item = _seed_pending_task(
+        db_session, tenant_id=tenant_id, process_instance_id=instance.id, assignee_user_id=users["asha"].id,
+    )
+    item.lane_assignment_id = api.resolve_lane_assignment_id("Finance", tenant_id=tenant_id)
+    db_session.add(WorkItemUserModel(
+        m8f_tenant_id=tenant_id, work_item_id=item.id, user_id=users["ravi"].id,
+    ))
+    db_session.commit()
+    task_url = f"/v2.0/m8flow/task-review/{item.id}"
+    v1_url = f"/v1.0/m8flow/task-review/{item.id}"
+    legacy_detail = client.get(v1_url, headers=headers["asha"])
+    assert legacy_detail.status_code == 200
+    assert "claimed_at" not in legacy_detail.get_json()["task"]
+    assert client.post(f"{v1_url}/claim", headers=headers["asha"], json={}).status_code == 404
+    target = f"/m8flow/task-review/{item.id}/claim"
+    checked = client.post(
+        "/v2.0/permissions-check", headers=headers["asha"], json={"requests_to_check": {target: ["POST"]}},
+    )
+    assert checked.get_json()["results"][target]["POST"] is True
+    claimed = client.post(f"{task_url}/claim", headers=headers["asha"], json={})
+    assert claimed.status_code == 200, claimed.get_json()
+    assert claimed.get_json()["claimed_at"]
+    unassigned = client.get("/v2.0/m8flow/task-review?assignment=unassigned", headers=headers["ravi"])
+    assert unassigned.get_json()["results"] == []
+    legacy_inbox = client.get("/v1.0/m8flow/task-review?assignment=unassigned", headers=headers["ravi"])
+    assert [row["id"] for row in legacy_inbox.get_json()["results"]] == [item.id]
+    assert "assigned_to" not in legacy_inbox.get_json()["results"][0]
+    assert client.get(v1_url, headers=headers["ravi"]).get_json()["activity"] == []
+    assert client.post(f"{task_url}/claim", headers=headers["ravi"], json={}).status_code == 403
+    assert client.post(f"{task_url}/submit-claimed", headers=headers["ravi"], json={}).status_code == 403
+    eligible = client.get(f"{task_url}/assignees", headers=headers["asha"])
+    assert [group["name"] for group in eligible.get_json()["groups"]] == ["Finance"]
+    assert client.post(
+        f"{task_url}/reassign", headers=headers["asha"],
+        json={"group": "/Finance", "username": "ravi", "subject": "ravi", "comment": "Coverage"},
+    ).status_code == 200
+    cross_group = {"group": "/Audit", "username": "auditor", "subject": "auditor"}
+    for name in ("asha", "ravi", "supervisor"):
+        assert client.post(
+            f"{task_url}/reassign", headers=headers[name], json=cross_group,
+        ).status_code == 403
+    taken = client.post(f"{task_url}/take-over", headers=headers["supervisor"], json={})
+    assert taken.status_code == 200, taken.get_json()
+    assert taken.get_json()["assigned_to_me"] is True
+    assert client.post(
+        f"{task_url}/reassign", headers=headers["administrator"],
+        json={**cross_group, "username": "disabled", "subject": "disabled"},
+    ).status_code == 403
+    reassigned = client.post(f"{task_url}/reassign", headers=headers["administrator"], json=cross_group)
+    assert reassigned.status_code == 200, reassigned.get_json()
+    assert client.post(f"{task_url}/submit-claimed", headers=headers["ravi"], json={}).status_code == 403
+    direct_task = client.get(task_url, headers=headers["auditor"])
+    assert direct_task.status_code == 200, direct_task.get_json()
+    assert direct_task.get_json()["task"]["assigned_to_me"] is True
+    assert [row["event_type"] for row in direct_task.get_json()["activity"]] == [
+        "task_claimed", "task_reassigned", "task_taken_over", "task_reassigned",
+    ]
+    assert client.post(f"{task_url}/unclaim", headers=headers["auditor"], json={}).status_code == 200
+    returned = client.get("/v2.0/m8flow/task-review?assignment=unassigned", headers=headers["ravi"])
+    assert [row["id"] for row in returned.get_json()["results"]] == [item.id]
+    assert client.post(f"{task_url}/claim", headers=headers["ravi"], json={}).status_code == 200
+
+    ensure_tenant(db_session, tenant_id="tenant-other", slug="tenant-other")
+    db_session.commit()
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "tenant-other")
+    assert client.post(
+        f"{task_url}/reassign", headers=headers["administrator"], json=cross_group,
+    ).status_code == 403
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
+    assert client.post(
+        f"{task_url}/reassign", headers=headers["administrator"], json=cross_group,
+    ).status_code == 200
+    completed = client.post(f"{task_url}/submit-claimed", headers=headers["auditor"], json={})
+    assert completed.status_code == 200, completed.get_json()
+    db_session.refresh(item)
+    assert item.completed and item.completed_by_user_id == users["auditor"].id
+
+
 # --------------------------------------------------------------------------
 # Detail
 # --------------------------------------------------------------------------

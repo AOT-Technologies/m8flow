@@ -20,6 +20,7 @@ import { DEFAULT_PAGE_SIZE, LIST_QUERY_KEYS, PAGE_SIZE_OPTIONS, readPageSize, us
 import { formatRelativeTime } from '@/lib/relativeTime';
 import {
   fetchTaskReviewList,
+  type TaskReviewAssignmentFilter,
   type TaskReviewListItem,
   type TaskReviewPagination,
   type TaskReviewSort,
@@ -57,6 +58,8 @@ export default function TaskReviewInboxPage() {
   const page = Math.max(1, Number(params.get('page')) || 1);
   const perPage = readPageSize(params);
   const sort: TaskReviewSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
+  const assignment = params.get('assignment') as TaskReviewAssignmentFilter | null;
+  const [canSupervise, setCanSupervise] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,11 +74,12 @@ export default function TaskReviewInboxPage() {
     const load = (background: boolean) => {
       if (inFlight) return;
       inFlight = true;
-      fetchTaskReviewList({ page, perPage, tenantId: scopedTenantId ?? undefined, sort })
-        .then(({ results, pagination: pg }) => {
+      fetchTaskReviewList({ page, perPage, tenantId: scopedTenantId ?? undefined, sort, assignment: assignment ?? undefined })
+        .then(({ results, pagination: pg, can_supervise }) => {
           if (!cancelled) {
             setTasks(results);
             setPagination(pg);
+            setCanSupervise(can_supervise === true);
             setError(null);
           }
         })
@@ -102,7 +106,7 @@ export default function TaskReviewInboxPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [scopedTenantId, page, perPage, sort]);
+  }, [scopedTenantId, page, perPage, sort, assignment]);
 
   const toggleSort = () => update({ sort: sort === 'newest' ? 'oldest' : null });
   const SortIcon = sort === 'newest' ? ArrowDown : ArrowUp;
@@ -152,6 +156,18 @@ export default function TaskReviewInboxPage() {
         ]
       : []),
     {
+      key: 'assignee',
+      header: t('taskReview.assignment.owner'),
+      width: 'minmax(120px,1fr)',
+      render: (task) => {
+        const owner = task.assigned_to_me ? t('taskReview.assignment.me') : task.assigned_to;
+        if (!owner) return t('taskReview.assignment.unassigned');
+        return task.claimed_at
+          ? t('taskReview.assignment.withOwnerSince', { name: owner, time: new Date(task.claimed_at).toLocaleString() })
+          : t('taskReview.assignment.withOwner', { name: owner });
+      },
+    },
+    {
       key: 'status',
       header: t('common.status'),
       width: 'minmax(0,140px)',
@@ -189,6 +205,18 @@ export default function TaskReviewInboxPage() {
             {t('taskReview.inbox.subtitle')}
           </p>
         </div>
+        <label className="grid gap-1 text-sm">
+          {t('taskReview.assignment.filter')}
+          <select className="rounded-md border bg-background p-2" value={assignment ?? 'all'}
+            onChange={(event) => update({ assignment: event.target.value === 'all' ? null : event.target.value })}>
+            <option value="all">{t('taskReview.assignment.all')}</option>
+            <option value="unassigned">{t('taskReview.assignment.unassigned')}</option>
+            <option value="mine">{t('taskReview.assignment.mine')}</option>
+            {canSupervise || assignment === 'supervised' ? (
+              <option value="supervised">{t('taskReview.assignment.supervised')}</option>
+            ) : null}
+          </select>
+        </label>
         {isFiltered && (
           <Button type="button" variant="ghost" size="sm" onClick={clear}>
             {t('common.clearFilters')}

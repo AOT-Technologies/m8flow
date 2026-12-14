@@ -1473,6 +1473,10 @@ def test_upgrade_head_on_empty_postgres_applies_rls_and_seed(monkeypatch):
             assert f"{table}_tenant_isolation" in policies, table
             assert f"{table}_super_admin_select" in policies, table
 
+        inspector = sa.inspect(connection)
+        assert "claimed_at" in {column["name"] for column in inspector.get_columns("work_item")}
+        assert "assignment" in {column["name"] for column in inspector.get_columns("process_instance_event")}
+
         # Host-only uniqueness constraint the core ORM omits.
         user_uniques = {
             c["name"] for c in sa.inspect(connection).get_unique_constraints("user")

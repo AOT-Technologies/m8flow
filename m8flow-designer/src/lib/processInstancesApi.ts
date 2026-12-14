@@ -204,6 +204,7 @@ export function fetchProcessInstanceTask(
 }
 
 export type ProcessInstanceEventRow = {
+  assignment?: import('./tasksApi').TaskAssignmentEvent;
   /** Null for rows the backend synthesized from task rows (core logs no event for them). */
   id: number | null;
   task_guid: string | null;
@@ -251,7 +252,7 @@ export function fetchProcessInstanceEvents(
   tenantId?: string | null,
   filters: ProcessInstanceEventFilters = {},
 ): Promise<ProcessInstanceEventsPage> {
-  return apiGet<Partial<ProcessInstanceEventsPage>>(processInstanceEventsPath(id, tenantId, filters)).then(
+  return apiGet<Partial<ProcessInstanceEventsPage>>(processInstanceEventsPath(id, tenantId, filters), '2.0').then(
     (r) => ({
       results: r.results ?? [],
       pagination: r.pagination ?? { count: 0, total: 0, pages: 0 },

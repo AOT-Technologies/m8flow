@@ -135,6 +135,25 @@ Replace the following:
 For every other endpoint and its request and response schemas, see the
 interactive API reference.
 
+## Task Review assignment
+
+List tasks with `GET /v2.0/m8flow/task-review`. The `assignment` filter accepts
+`all`, `unassigned`, `mine`, and `supervised`. The supervised queue requires
+the dedicated override permission and a selected tenant. Task rows include the
+assignee display name, whether the caller owns the task, and its claim time in UTC.
+
+Use `POST /v2.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
+`unclaim`, `reassign`, `take-over`, and `submit-claimed`. Use the concrete
+URI and method with `permissions-check` to determine which actions to show.
+`GET /v2.0/m8flow/task-review/{work_item_id}/assignees` returns the groups
+and active users available to the caller. For a handoff, send the returned
+`group`, `username`, and `subject`, plus an optional `comment`.
+The original reviewer group remains the task's queue if the new owner unclaims it.
+
+The existing `/submit` route still claims and completes in one request.
+The Designer uses `/submit-claimed` to submit an existing claim. Assignment
+events appear in Task Review activity and process instance history.
+
 ## Start a process instance
 
 Send a JSON object with `process_model_identifier`, such as

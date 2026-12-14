@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { apiFetch, apiGet } from './api';
+import { apiFetch, apiGet, apiPost, checkPermissions } from './api';
+
+const TASK_ASSIGNMENT_API_VERSION = '2.0';
 
 /**
  * Client for m8flow-backend's `/m8flow/task-review*` routes (the Task
@@ -32,6 +34,9 @@ export type TaskReviewListItem = {
   created_at: string | null;
   /** Tenant name (present for the super-admin cross-tenant view). */
   tenant_name: string | null;
+  assigned_to?: string | null;
+  assigned_to_me?: boolean;
+  claimed_at?: string | null;
 };
 
 export type TaskReviewPagination = {
@@ -43,6 +48,7 @@ export type TaskReviewPagination = {
 export type TaskReviewListResponse = {
   results: TaskReviewListItem[];
   pagination: TaskReviewPagination;
+  can_supervise?: boolean;
 };
 
 export type TaskReviewListFilters = {
@@ -52,9 +58,11 @@ export type TaskReviewListFilters = {
   tenantId?: string | null;
   /** Created-time order; backend default is `newest`. */
   sort?: TaskReviewSort;
+  assignment?: TaskReviewAssignmentFilter;
 };
 
 export type TaskReviewSort = 'newest' | 'oldest';
+export type TaskReviewAssignmentFilter = 'all' | 'unassigned' | 'mine' | 'supervised';
 
 export function taskReviewListPath(filters: TaskReviewListFilters = {}): string {
   const params = new URLSearchParams();
@@ -62,6 +70,7 @@ export function taskReviewListPath(filters: TaskReviewListFilters = {}): string 
   if (filters.perPage !== undefined) params.set('per_page', String(filters.perPage));
   if (filters.tenantId) params.set('tenantId', filters.tenantId);
   if (filters.sort) params.set('sort', filters.sort);
+  if (filters.assignment && filters.assignment !== 'all') params.set('assignment', filters.assignment);
   const qs = params.toString();
   return qs ? `/m8flow/task-review?${qs}` : '/m8flow/task-review';
 }
@@ -69,7 +78,7 @@ export function taskReviewListPath(filters: TaskReviewListFilters = {}): string 
 export function fetchTaskReviewList(
   filters: TaskReviewListFilters = {},
 ): Promise<TaskReviewListResponse> {
-  return apiGet<TaskReviewListResponse>(taskReviewListPath(filters));
+  return apiGet<TaskReviewListResponse>(taskReviewListPath(filters), TASK_ASSIGNMENT_API_VERSION);
 }
 
 // ---------------------------------------------------------------------------
@@ -97,6 +106,9 @@ export type TaskReviewTaskHeader = {
   bpmn_process_identifier: string;
   submitted_by: string | null;
   created_at: string | null;
+  assigned_to?: string | null;
+  assigned_to_me?: boolean;
+  claimed_at?: string | null;
 };
 
 /** Editable form for the review task: JSON schema + optional ui-schema +
@@ -126,12 +138,21 @@ export type TaskReviewApprovalNode = {
 };
 
 export type TaskReviewActivityEvent = {
+  id?: number;
+  assignment?: TaskAssignmentEvent;
   event_type: TaskReviewEventType;
   /** Actor display name, or null for system events. */
   actor_name: string | null;
   occurred_at: string;
   task_guid: string | null;
   task_title: string | null;
+};
+
+export type TaskAssignmentEvent = {
+  from_name: string | null;
+  to_name: string | null;
+  comment?: string | null;
+  override?: boolean;
 };
 
 export type TaskReviewInstanceSummary = {
@@ -163,7 +184,7 @@ export function taskReviewDetailPath(taskId: number): string {
 }
 
 export function fetchTaskReviewDetail(taskId: number): Promise<TaskReviewDetail> {
-  return apiGet<TaskReviewDetail>(taskReviewDetailPath(taskId));
+  return apiGet<TaskReviewDetail>(taskReviewDetailPath(taskId), TASK_ASSIGNMENT_API_VERSION);
 }
 
 // ---------------------------------------------------------------------------
@@ -202,4 +223,45 @@ export async function submitTaskReview(
     body: JSON.stringify(payload),
   });
   return (await response.json()) as SubmitTaskReviewResponse;
+}
+
+const taskActions = ['claim', 'unclaim', 'reassign', 'take-over', 'submit-claimed'] as const;
+export type TaskAssignmentAction = typeof taskActions[number];
+
+function taskActionPath(taskId: number, action: TaskAssignmentAction | 'assignees'): string {
+  return `${taskReviewDetailPath(taskId)}/${action}`;
+}
+
+export async function checkTaskAssignmentActions(taskId: number): Promise<Set<TaskAssignmentAction>> {
+  const permissions = await checkPermissions(
+    Object.fromEntries(taskActions.map((action) => [taskActionPath(taskId, action), ['POST']])),
+    TASK_ASSIGNMENT_API_VERSION,
+  );
+  return new Set(taskActions.filter((action) => permissions[taskActionPath(taskId, action)]?.POST));
+}
+
+export type AssigneeChoice = { username: string; subject: string; name: string };
+export type AssigneeChoices = {
+  groups: Array<{ id: string; name: string }>;
+  group: string | null;
+  users: AssigneeChoice[];
+};
+
+export function fetchAssigneeChoices(taskId: number, group?: string, query?: string): Promise<AssigneeChoices> {
+  const params = new URLSearchParams();
+  if (group) params.set('group', group);
+  if (query) params.set('query', query);
+  const search = params.toString();
+  return apiGet<AssigneeChoices>(
+    `${taskActionPath(taskId, 'assignees')}${search ? `?${search}` : ''}`,
+    TASK_ASSIGNMENT_API_VERSION,
+  );
+}
+
+export function changeTaskAssignment(
+  taskId: number,
+  action: TaskAssignmentAction,
+  body: Record<string, unknown> = {},
+): Promise<unknown> {
+  return apiPost(taskActionPath(taskId, action), body, TASK_ASSIGNMENT_API_VERSION);
 }
