@@ -760,6 +760,107 @@ def test_process_model_api_publication_reconciles_timer_start_jobs(
     assert client.post(start_url, headers=headers).status_code == 409
 
 
+def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
+    client, db_session, monkeypatch, tmp_path
+):
+    """The Camunda-style cron sample is publishable and recurring in the host."""
+    tenant_id = "timer-cron-api-tenant"
+    model_id = "timers/cron-fixture"
+    fixture_path = (
+        Path(__file__).parents[2]
+        / "fixtures"
+        / "timer_start"
+        / "row06-timer-start-cron.bpmn"
+    )
+    sample_bpmn = fixture_path.read_text(encoding="utf-8")
+    user = _seed_model(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        tenant_id=tenant_id,
+        model_id=model_id,
+        bpmn=sample_bpmn,
+    )
+    sync_groups(
+        db_session,
+        user=user,
+        group_identifiers=[f"{tenant_id}:editor"],
+        tenant_id=tenant_id,
+    )
+    from m8flow_core.services.authorization import ensure_v1_role as ensure_core_v1_role
+
+    ensure_core_v1_role(db_session, tenant_id=tenant_id, role_name="admin", user_ids=(user.id,))
+    db_session.commit()
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
+    headers = {"Authorization": f"Bearer {encode_auth_token(user=user)}"}
+    model_url = f"/v1.0/m8flow/process-models/{model_id.replace('/', ':')}"
+
+    published = client.put(model_url, headers=headers, json={"status": "published"})
+    assert published.status_code == 200, published.get_json()
+
+    jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert [job.job_type for job in jobs] == ["timer_start"]
+    recurring_job_id = jobs[0].id
+    assert jobs[0].run_at > datetime.now(timezone.utc)
+    cron_event_value = jobs[0].payload_json["timer_task"]["event_value"]
+    assert cron_event_value["cron"] == "0 0/5 * * * ?"
+    assert cron_event_value["cycles"] == -1
+    assert jobs[0].run_at.minute % 5 == 0
+    assert jobs[0].run_at.second == 0
+    schedules = workflow.list_process_model_timer_start_schedules(
+        db_session,
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+    )
+    assert len(schedules) == 1
+    assert schedules[0]["next_run_at"] == jobs[0].run_at.isoformat()
+
+    # Move the cron job's persisted due time into the past so this integration
+    # test exercises the production scheduler service and occurrence path
+    # without waiting for the next five-minute wall-clock boundary. The direct
+    # service call keeps this test independent of an external Redis worker.
+    # Core marks the selected timer start due with a 1970 sentinel; freeze its
+    # cron clock at that boundary so this simulated occurrence runs promptly.
+    from m8flow_core.services import cron_timers
+
+    monkeypatch.setattr(
+        cron_timers,
+        "utc_now",
+        lambda: datetime(1970, 1, 1, 0, 5, tzinfo=timezone.utc),
+    )
+    jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+    _poll_twice(db_session, tenant_id=tenant_id)
+    db_session.expire_all()
+
+    instance_ids = db_session.scalars(
+        sa.select(ProcessInstanceModel.id).where(
+            ProcessInstanceModel.m8f_tenant_id == tenant_id
+        )
+    ).all()
+    assert len(instance_ids) == 1
+    task_ids = _instance_task_ids(db_session, tenant_id, instance_ids[0])
+    assert "Task_record" in task_ids
+    assert "Task_Review_run" in task_ids
+
+    # The cron schedule is unbounded. Its original scheduler row survives the
+    # fire and points to a later five-minute boundary.
+    recurring_jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert len(recurring_jobs) == 1
+    assert recurring_jobs[0].job_type == "timer_start"
+    assert recurring_jobs[0].id == recurring_job_id
+    assert recurring_jobs[0].run_at > datetime.now(timezone.utc)
+    assert recurring_jobs[0].run_at.minute % 5 == 0
+    assert recurring_jobs[0].run_at.second == 0
+    next_schedules = workflow.list_process_model_timer_start_schedules(
+        db_session,
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+    )
+    assert len(next_schedules) == 1
+    assert next_schedules[0]["next_run_at"] == recurring_jobs[0].run_at.isoformat()
+
+
 def test_failed_timer_started_instance_does_not_stop_later_occurrences(
     db_session, monkeypatch, tmp_path
 ):
