@@ -63,11 +63,10 @@ Published BPMN models with timer start events are scheduled automatically by
 `m8flow-core`; no manual process start is required. Draft and paused models do
 not keep pending timer-start jobs. Publishing synchronizes the schedule from
 the model's current primary BPMN, while pausing or moving a model back to draft
-removes pending start and occurrence jobs. The Compose stack runs one
-`m8flow-celery-beat` poller. In other deployments, run one effective Beat
-poller against the shared database and set
-`M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP=false` on API and worker
-processes so no second scheduler loop competes with Beat. Core persists timer
+removes pending start and occurrence jobs. Timers fire only when Celery
+Beat and a Celery worker are running; the API has no scheduler of its own. The
+Compose stack runs one `m8flow-celery-beat` poller. In other deployments, run
+exactly one Beat instance against the shared database. Core persists timer
 occurrences separately from process execution, so a slow or failed instance
 does not delay later occurrences.
 

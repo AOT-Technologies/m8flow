@@ -74,7 +74,7 @@ def _login_return_path() -> str:
     """
     path_prefix = (request.script_root or "").strip().rstrip("/")
     if not path_prefix:
-        path_prefix = (os.environ.get("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX") or "").strip().rstrip("/")
+        path_prefix = (os.environ.get("M8FLOW_BACKEND_WSGI_PATH_PREFIX") or "").strip().rstrip("/")
     if path_prefix and not path_prefix.startswith("/"):
         path_prefix = f"/{path_prefix}"
     version_prefix = api_version_prefix_for_path(request.path)

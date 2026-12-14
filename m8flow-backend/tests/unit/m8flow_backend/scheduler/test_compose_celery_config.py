@@ -19,9 +19,6 @@ def test_compose_configures_beat_as_the_only_timer_polling_owner():
     beat_service = services["m8flow-celery-beat"]
     beat_environment = beat_service["environment"]
 
-    assert api_environment["M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP"] == "false"
-    assert worker_environment["M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP"] == "false"
-    assert beat_environment["M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP"] == "false"
     assert beat_service["depends_on"]["redis"]["condition"] == "service_healthy"
     assert "m8flow-backend" not in beat_service["depends_on"]
     assert [name for name in services if "celery-beat" in name] == ["m8flow-celery-beat"]
