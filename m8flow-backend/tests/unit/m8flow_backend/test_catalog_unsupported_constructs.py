@@ -296,15 +296,16 @@ def test_catalog_rejects_conversation_and_choreography_collaboration_elements(co
 
     assert error.value.error_code == "unsupported_bpmn"
     assert error.value.status_code == 400
+    assert f'{construct} "node" is a modeling-only element' in error.value.message
 
 
 @pytest.mark.parametrize(("root_element", "message"), [
-    ('<globalConversation id="quote"/>', "Conversations are not supported"),
-    ('<globalChoreographyTask id="quote"/>', "Choreographies are not supported"),
+    ('<globalConversation id="quote"/>', 'Conversations are not supported: globalConversation "quote"'),
+    ('<globalChoreographyTask/>', "Choreographies are not supported: globalChoreographyTask is"),
     (
         '<choreography id="shipping"><choreographyTask id="order"/><subChoreography id="ship"/>'
         '<callChoreography id="pay"/></choreography>',
-        "Choreographies are not supported",
+        'Choreographies are not supported: choreography "shipping"',
     ),
 ])
 def test_catalog_rejects_root_level_conversation_and_choreography(root_element, message):

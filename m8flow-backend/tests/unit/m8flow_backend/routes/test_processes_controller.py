@@ -3131,6 +3131,42 @@ def test_create_file_rejects_invalid_bpmn_upload(
     assert saved.status_code == 404
 
 
+@pytest.mark.parametrize(("construct", "message"), [
+    ("conversationLink", 'Conversations are not supported: conversationLink "node"'),
+    ("choreographyTask", 'Choreographies are not supported: choreographyTask "node"'),
+])
+@pytest.mark.parametrize("route", ["save", "upload"])
+def test_bpmn_with_modeling_only_construct_is_refused_by_the_route(
+    client, db_session, tmp_path, monkeypatch, route, construct, message,
+):
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _user, token = _login_user(
+        client, db_session, username="file-modeling-only", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<bpmn:collaboration id="collab"><bpmn:participant id="shop" processRef="simple_approval"/>'
+        f'<bpmn:{construct} id="node"/></bpmn:collaboration>'
+        '<bpmn:process id="simple_approval" isExecutable="true"><bpmn:startEvent id="begin"/></bpmn:process>'
+        '</bpmn:definitions>'
+    )
+    base = "/v1.0/m8flow/process-models/finance:invoice-approval/files"
+    if route == "save":
+        name = "invoice-approval.bpmn"
+        before = _get_model_file(client, headers, "finance:invoice-approval", name).data
+        response = client.put(f"{base}/{name}", data=xml, headers=headers, content_type="application/octet-stream")
+    else:
+        name, before = "modeling-only.bpmn", None
+        response = client.post(base, headers=headers, json={"file_name": name, "content": xml})
+
+    assert response.status_code == 400, response.get_json()
+    assert response.get_json()["error_code"] == "unsupported_bpmn"
+    assert message in response.get_json()["message"]
+    saved = _get_model_file(client, headers, "finance:invoice-approval", name)
+    assert saved.data == before if before is not None else saved.status_code == 404
+
+
 def test_delete_file_path_traversal_is_rejected(client, db_session, tmp_path, monkeypatch):
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
     _user, token = _login_user(
