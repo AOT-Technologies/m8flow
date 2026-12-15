@@ -60,6 +60,13 @@ const SCRIPT_EDITOR_TITLE_KEYS: Record<string, ParseKeys> = {
   'spiffworkflow:PostScript': 'modeler.canvas.editPostScript',
 };
 
+// Call Activity search uses the definitions to find processes in the open file.
+function findDefinitionsRoot(businessObject: any): any {
+  if (businessObject.$type === 'bpmn:Definitions') return businessObject;
+  if (businessObject.$parent) return findDefinitionsRoot(businessObject.$parent);
+  return null;
+}
+
 /** Minimal shape BpmnCanvas needs from a process model's file list — kept
  * this narrow (not api.ts's ProcessModelDetailFile) so this file stays
  * decoupled from the host page's API types. */
