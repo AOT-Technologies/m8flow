@@ -10,6 +10,7 @@ from integration.signal_broadcast_support import (
     exercise_broadcast,
     exercise_event_subprocess_broadcast,
     exercise_multifile_start_release,
+    exercise_multifile_start_timer_reconciliation,
     exercise_saturated_scheduler,
     exercise_start_lifecycle,
     exercise_tenant_poll_rotation,
@@ -47,6 +48,10 @@ def test_signal_starts_follow_model_lifecycle(status):
 
 def test_signal_starts_follow_all_published_files_and_captured_release():
     exercise_multifile_start_release()
+
+
+def test_timer_reconciliation_preserves_secondary_signal_start():
+    exercise_multifile_start_timer_reconciliation()
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3])

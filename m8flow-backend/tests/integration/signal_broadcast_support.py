@@ -7,6 +7,7 @@
 import time
 from datetime import datetime, timezone
 
+from flask import Flask
 from sqlalchemy import select
 
 from m8flow_core.models.process_instance import ProcessInstanceModel
@@ -14,9 +15,10 @@ from m8flow_core.models.scheduler_job import SchedulerJobModel
 from m8flow_core.models.signals import SignalDeliveryModel, SignalPublicationModel
 
 from m8flow_backend import workflow
-from m8flow_backend.catalog import versioned
+from m8flow_backend.catalog import versioned, versions
 from m8flow_backend.models.native import ConfigurationModel
 from m8flow_backend.scheduler import _POLL_CURSOR_KEY, poll_due_jobs
+from m8flow_backend.services.timer_start_reconciliation import reconcile_published_timer_start_models
 
 from .signal_event_subprocess_support import SignalRuntime
 from .signal_event_subprocess_support import signal_model as signal_handler_model
@@ -375,3 +377,43 @@ def exercise_multifile_start_release():
     with tenant_session(tenant_id) as session:
         assert workflow.run_due(session, tenant_id=tenant_id) == 1
         assert workflow.run_due(session, tenant_id=tenant_id) == 0
+
+
+def exercise_multifile_start_timer_reconciliation():
+    tenant_id = new_tenant_id("signal-timer-reconciliation")
+    model_id = "signals/timer-and-signal"
+    timer_file = FIXTURES / "timer_start" / "row05-timer-plus-manual-start.bpmn"
+    timer_schedule = select(SchedulerJobModel.id, SchedulerJobModel.run_at).where(
+        SchedulerJobModel.m8f_tenant_id == tenant_id,
+        SchedulerJobModel.job_type == "timer_start",
+    )
+
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        model = versioned.create(
+            session, tenant_id, model_id, name="Timer and signal starts", primary="timer.bpmn",
+            files={"timer.bpmn": timer_file.read_bytes(), "signal.bpmn": signal_model("start").encode()},
+        )
+        versioned.publish(session, model, user_id=user_id, username=f"editor-{tenant_id}")
+        release = versions.release(session, model, model.latest_version)
+        signal_digest = versions.definition_digest(release, "signal.bpmn")
+        original_timer = session.execute(timer_schedule).one()
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
+        versioned.remove_file(model, "signal.bpmn")
+
+    with Flask(__name__).app_context(), tenant_session(tenant_id) as session:
+        result = reconcile_published_timer_start_models(session, tenant_id=tenant_id, user_id=user_id, apply=True)
+        assert result.reconciled == [model_id]
+        assert result.failures == {}
+        assert session.execute(timer_schedule).one() == original_timer
+        workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+
+    with tenant_session(tenant_id) as session:
+        assert workflow.run_due(session, tenant_id=tenant_id) == 1
+        assert workflow.run_due(session, tenant_id=tenant_id) == 0
+        started = session.scalars(select(ProcessInstanceModel).where(
+            ProcessInstanceModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceModel.process_model_identifier == model_id,
+        )).one()
+        assert started.bpmn_process_definition.process_xml_digest == signal_digest
+        assert session.execute(timer_schedule).one() == original_timer

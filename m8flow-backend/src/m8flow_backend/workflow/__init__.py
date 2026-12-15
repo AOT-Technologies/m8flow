@@ -415,6 +415,7 @@ def reconcile_process_model_timer_starts(
     When called during publication without an active definition, sync the
     current primary BPMN through core before retiring historical definitions.
     Reuse an unchanged definition when it already owns an active timer job.
+    Signal starts follow every deployed BPMN file in the published release.
     Callers that acquire the tenant lock before importing a definition must
     pass ``tenant_lock_held=True``; otherwise this function acquires it. The
     import and reconciliation must remain in the same locked transaction.
@@ -541,17 +542,50 @@ def reconcile_process_model_timer_starts(
         SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
         SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
     )
+    active_signal_definition_ids: set[int] = set()
     if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED:
         if active_definition_id is None:
             return
         jobs_to_remove = jobs_to_remove.where(
             SchedulerJobModel.bpmn_process_definition_id != active_definition_id
         )
+        active_signal_definition_ids = _published_signal_start_definition_ids(
+            session,
+            tenant_id=tenant_id,
+            model_id=process_model_identifier,
+            legacy_definition_id=active_definition_id,
+        )
     session.execute(jobs_to_remove)
     _sync_model_signal_starts(
         session, tenant_id=tenant_id, model_id=process_model_identifier,
-        active_definition_ids={active_definition_id} if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED else set(),
+        active_definition_ids=active_signal_definition_ids,
     )
+
+
+def _published_signal_start_definition_ids(
+    session: Session, *, tenant_id: str, model_id: str, legacy_definition_id: int,
+) -> set[int]:
+    from m8flow_backend.catalog import PROCESS_MODEL_STATUS_PUBLISHED, versions
+
+    model = versions.write_state(session, tenant_id, model_id)
+    if model is None:
+        return {legacy_definition_id}
+    if model.deleted or model.status != PROCESS_MODEL_STATUS_PUBLISHED:
+        return set()
+
+    release = versions.release(session, model, model.latest_version)
+    if release is None:
+        return set()
+    digests = [versions.definition_digest(release, name) for name in versions.bpmn_names(release.contents)]
+    definition_ids = set(session.scalars(select(BpmnProcessDefinitionModel.id).where(
+        BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+        BpmnProcessDefinitionModel.properties_json[PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY].as_string() == model_id,
+        BpmnProcessDefinitionModel.process_xml_digest.in_(digests),
+    )))
+    if not definition_ids and release.published_at is None:
+        # An imported legacy baseline can be published before its release is deployed.
+        return {legacy_definition_id}
+    return definition_ids
 
 
 def _sync_model_signal_starts(
