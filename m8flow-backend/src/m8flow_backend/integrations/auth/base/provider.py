@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Abstract ``AuthProvider``: session/verify + directory read, plus typed capability accessors.
 
 ``ABC`` with ``@abstractmethod`` on every required method: a half-built

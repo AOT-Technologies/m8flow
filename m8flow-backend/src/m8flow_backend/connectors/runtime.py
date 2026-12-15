@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Inject connector-profile values on service-task execute.
 
 A Service Task opts in with ``m8flow_profile``. The host pops that parameter,

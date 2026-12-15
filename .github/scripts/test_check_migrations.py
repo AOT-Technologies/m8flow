@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for check_migrations.py (stdlib unittest; run from the repo root):
 
     python3 -m unittest discover -s .github/scripts -p "test_*.py"

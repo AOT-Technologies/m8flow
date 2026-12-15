@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """HTTP client for m8flow backend API."""
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from src.errors import (
     TimeoutError,
 )
 from src.utils.context import get_tenant_id
+from src.utils.logging import log_safe
 
 logger = logging.getLogger(__name__)
 
@@ -283,7 +288,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            logger.exception("Unexpected error during request to %s", path)
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def get(
@@ -344,7 +349,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            logger.exception("Unexpected error during request to %s", path)
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def post(
@@ -426,7 +431,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            logger.exception("Unexpected error during request to %s", path)
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def put(
@@ -492,7 +497,7 @@ class M8flowAPIClient:
         except (AuthenticationError, AuthorizationError, NotFoundError, TenantError, ServerError, M8flowAPIError):
             raise  # Re-raise our custom errors
         except Exception as e:
-            logger.exception("Unexpected error during request to %s", path)
+            logger.exception("Unexpected error during request to %s", log_safe(path))
             raise M8flowAPIError(0, f"Unexpected error: {type(e).__name__}: {e}", {}) from e
 
     async def delete(

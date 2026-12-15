@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Use with: docker compose -f docker/m8flow-docker-compose.yml -f docker/m8flow-docker-compose.prod.yml up -d
 # Set production env vars (KEYCLOAK_HOSTNAME, M8FLOW_BACKEND_DATABASE_URI, etc.) before running.
 

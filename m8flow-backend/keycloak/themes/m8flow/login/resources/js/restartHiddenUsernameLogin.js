@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Only the username-only (identity-first) page is a stuck challenge. A password
 // form with a hidden username is a real re-authentication and is shown as-is.
 const LOGIN_RESTART_MARKER_ID = 'm8f-username-only-login';

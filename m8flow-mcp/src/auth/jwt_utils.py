@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Lightweight JWT helpers for the m8flow MCP server.
 
 These helpers decode a JWT *payload without verifying its signature*. They exist

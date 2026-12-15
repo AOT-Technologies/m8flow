@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """BPMN unit tests for a process model: `test_{bpmn_stem}.json` files.
 
 The JSON contract matches the old catalog product (test case name → tasks +

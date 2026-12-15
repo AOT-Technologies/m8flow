@@ -1,4 +1,7 @@
-from importlib.metadata import version
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from pathlib import Path
 
 import pytest
@@ -61,10 +64,4 @@ def test_inline_compensation_requires_core_validation_api(monkeypatch):
 
 @pytest.mark.parametrize("validate", [_reject_unsupported_constructs, versioned.validate_bpmn])
 def test_inline_compensation_with_installed_core(validate):
-    source = FIXTURE.read_text(encoding="utf-8")
-    if version("m8flow-core") == "1.1.0b3":
-        with pytest.raises(ApiError, match="Event subprocesses in compensation models"):
-            validate(source)
-    else:
-        # A fixed wheel must actually validate; do not silently skip a broken release.
-        validate(source)
+    validate(FIXTURE.read_text(encoding="utf-8"))

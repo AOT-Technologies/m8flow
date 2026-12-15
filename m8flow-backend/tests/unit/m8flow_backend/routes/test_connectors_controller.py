@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Metadata contract for the Connectors tab.
 
 The tab is built entirely from the connector-proxy catalogue, so a connector

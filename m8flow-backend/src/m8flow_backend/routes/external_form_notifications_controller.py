@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Admin-facing view of external-form email notifications.
 
 Gives tenant admins the two things the delivery path could otherwise only report to the

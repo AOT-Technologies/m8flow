@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Behaviour tests for the pre-deploy image check (verify-image.yml).
 
 They run the real `Verify image` step with `docker` replaced by a stand-in, and

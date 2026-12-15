@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """JSON log formatting + OTel trace/span correlation for uvicorn-log.yaml.
 
 Grafana (via Alloy/Loki) ingests container stdout, so the wire format for a

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """RLS transaction callbacks must not load expired request ORM state."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * The Properties panel's `getGroups` middleware chain hands every provider
  * the same plain array of `{ id, ... }` group objects to mutate and return.

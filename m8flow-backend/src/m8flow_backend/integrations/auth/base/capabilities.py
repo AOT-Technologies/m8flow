@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Optional capability protocols for the auth seam.
 
 Callers must not sniff these with ``hasattr``. Use the typed accessors on

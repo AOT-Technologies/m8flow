@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Pytest configuration and fixtures for M8Flow MCP tests.
 
 This module provides shared fixtures and configuration for all tests.

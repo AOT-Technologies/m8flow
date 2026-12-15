@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Applies the E2E gate criteria to one run and writes a short report.
 //
 // Usage (from m8flow-designer/):

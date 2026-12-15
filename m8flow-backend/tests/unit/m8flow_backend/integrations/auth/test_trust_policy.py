@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Host-owned issuer trust policy (``integrations.auth.core.trust``)."""
 from __future__ import annotations
 

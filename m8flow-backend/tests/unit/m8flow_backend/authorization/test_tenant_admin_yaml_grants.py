@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """YAML grant boundary for tenant-admin members/groups/roles.
 
 `_uri_permitted` is the seam (same as test_v1_permission_gaps): it reads DB

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Pin one authorization idiom in routes/: gates via @require_permission,
 queries via user_has_permission — no inline allow_uri gates.
 

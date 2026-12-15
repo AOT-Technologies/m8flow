@@ -12,13 +12,15 @@ after you upgrade.
 
 ### Changed
 
+* Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
+
 * The Processes, Templates, Process Instances and Task Review pages keep their title, actions, search and filters in place while the list scrolls. Table column headings stay pinned, pagination and the record count stay at the bottom, and a **Back to top** button appears once you scroll down. Processes, Process Instances and Task Review offer 25, 50 or 100 rows per page; Processes is now paginated, and Task Review shows 25 rows by default instead of 20.
 
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed
 
-* Compensation event subprocess models now reach the public core validator during saves and template-based model creation. A core release with inline compensation support can execute completed embedded subprocess undo handlers; older cores still reject them. Deploying this capability requires the coordinated fixed core release and host dependency pin update.
+* Saving or creating a model from a template now supports inline compensation handlers in regular embedded subprocesses. The backend uses `m8flow-core` 1.1.0b7 to validate these models and run their undo handlers after the containing subprocess completes.
 
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from __future__ import annotations
 
 import importlib.util
@@ -37,6 +41,8 @@ LOGGER = logging.getLogger(__name__)
 
 UNSUPPORTED_CONSTRUCTS = (
     "compensateEventDefinition",
+    # Core has no task spec for it; it would fail only when an instance starts.
+    "complexGateway",
 )
 
 _GROUP_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -1668,8 +1674,7 @@ def _event_subprocess_start_supported(start) -> bool:
     if len(kinds) == 1 and kinds[0] in {"errorEventDefinition", "escalationEventDefinition"}:
         return True
     if len(kinds) == 1 and kinds[0] == "compensateEventDefinition":
-        # This is a candidate, not a capability claim: the public core validator
-        # below checks placement and rejects it on cores without inline handlers.
+        # The catalog delegates compensation placement and handler validation to core.
         return True
     if len(kinds) == 1 and kinds[0] == "messageEventDefinition":
         # Core validates message correlation or collaboration routing.
@@ -1707,7 +1712,6 @@ def _tenant_models_root(tenant_id: str) -> Path:
     """
     base = os.path.realpath(
         os.environ.get("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR")
-        or os.environ.get("SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR")
         or "/tmp/m8flow-process-models"
     )
     root = os.path.realpath(os.path.join(base, tenant_id))

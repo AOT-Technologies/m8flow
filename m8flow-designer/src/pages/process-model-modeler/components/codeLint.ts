@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Static, dependency-free linter for the properties-panel "Launch Editor"
  * popup (EditorDialog). spiffworkflow-frontend's own script editor ships no

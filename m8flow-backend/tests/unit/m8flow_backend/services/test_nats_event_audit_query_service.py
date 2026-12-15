@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tenant-isolation and query tests for NatsEventAuditQueryService.
 
 There is no ORM-level tenant auto-filter on this branch and PostgreSQL RLS does not run

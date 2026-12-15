@@ -12,9 +12,10 @@ file contains one of the following constructs, the save fails with the
 | Construct | BPMN element |
 |---|---|
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
-| Unsupported compensation start events | Core validates `startEvent` with `compensateEventDefinition`; only inline handlers belonging to regular embedded subprocesses are supported by a core release containing compensation event-subprocess support. |
+| Unsupported compensation start events | Compensation starts are supported for inline handlers belonging to regular embedded subprocesses. Core validates placement and handler structure. |
+| Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` requires supported start events. Error, escalation, signal, and non-interrupting timer starts are supported; embedded compensation handlers and additional trigger variants depend on the installed core. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` requires supported start events. Supported forms include error, escalation, signal, non-interrupting timer, and inline compensation handlers as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
 start from an error, escalation or signal event, and non-interrupting timer event
@@ -67,22 +68,59 @@ A call activity's `calledElement` names the BPMN process ID of a published
 process model in the same tenant. The child runs inside the parent instance,
 and the parent continues when the child completes.
 
+Standard BPMN input and output mappings can be defined with the call activity's
+`ioSpecification`, `dataInputAssociation`, and `dataOutputAssociation` elements.
+For an input mapping, the association's `sourceRef` identifies a supported
+parent data item and its `targetRef` identifies a call-activity `dataInput`. The
+call-activity data item's `name` must match a `dataInput` name in the called
+process; the value is then available to that child input. Output mappings work
+in the opposite direction: the call-activity `dataOutput` name must match a
+called-process `dataOutput` name, and the association's `targetRef` identifies
+the parent data item to update. Parent references can identify process
+properties, data-object references, or process I/O items.
+
+When associations are present for a direction, only those mapped values cross
+that direction of the call boundary. This allows a parent value to be renamed
+for the child and keeps other parent values private. If a direction has no
+associations, M8Flow preserves its existing pass-through behavior for that
+direction. This also applies when mappings exist in the other direction, for
+backward compatibility with existing models. Models with no mappings therefore
+continue to pass data in and out as before.
+
+The current runtime supports simple associations with exactly one `sourceRef`
+and one `targetRef`. Association `assignment` and `transformation` elements,
+multiple sources, data-store references, and selecting among alternative input
+or output sets are not supported; the model is rejected with a validation
+error when it is started. Each mapped call input or output must match exactly
+one item by name in the called process. Camunda-specific `camunda:in` / `camunda:out`,
+`calledElementBinding`, and `versionTag` extensions are separate compatibility
+work and are not covered by these standard BPMN mappings.
+
+The Process Modeler provides **Input mappings** and **Output mappings** groups
+in the Call Activity properties panel. Use them to select a supported parent
+data item and a declared child input or output name. The editor validates that
+parent references belong to the containing process, child names are declared
+unambiguously, and the child process I/O sets are supported; incomplete or
+invalid mappings cannot be saved. The browser regression test authors mappings
+through these controls, saves and reloads the BPMN, then executes the sample to
+verify the mapped data transfer.
+The [Call Activity Data Mapping sample template](../../m8flow-backend/sample_templates/README.md#template-10)
+demonstrates a renamed input, a mapped output, and data that remains private to
+each process.
+
 ### Transaction cancellation and compensation
 
-With a core release containing compensation event-subprocess support, a regular
-embedded subprocess can contain an inline undo handler: a `subProcess` with
-`triggeredByEvent="true"` and one compensation start event. The handler runs
+With `m8flow-core` 1.1.0b7, a regular embedded subprocess can contain an inline
+undo handler defined as a `subProcess` with `triggeredByEvent="true"` and one
+compensation start event. The handler runs
 only when compensation selects its completed containing subprocess. It reads
 that occurrence's completion snapshot, and its outputs remain in saved handler
 data. Active or cancelled parents cannot be compensated. Inline handlers stay
 outside normal sequence flow and replace default child compensation.
 
 The catalog delegates this validation to the public core API for both ordinary
-saves and creation from templates. An older installed core still returns
-`unsupported_bpmn`; the current `1.1.0b3` dependency pin requires a coordinated
-core release and host dependency update before this feature is available in a
-deployment. Root-process inline handlers, recursive compensation inside inline
-handlers, and existing unsupported compensation combinations remain rejected.
+saves and creation from templates. Root-process inline handlers and recursive
+compensation inside inline handlers return `unsupported_bpmn`.
 
 Add a Cancel End Event directly inside a Transaction and attach one
 interrupting Cancel Boundary Event to the Transaction. Use a compensation

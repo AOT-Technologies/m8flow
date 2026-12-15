@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Regression coverage for architecture review finding C5: the primary
 DB-grant (m8flow.yml permission) path was silently broken for every caller,
 multi-org or not, for two independent reasons now fixed:

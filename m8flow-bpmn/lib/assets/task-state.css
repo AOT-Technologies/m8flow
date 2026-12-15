@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Instance diagram task states. Each state pairs colour with
    stroke weight, fill tint, glow or dash. Legend swatches below mirror these.
    !important beats the renderer's inline style="" stroke/fill/filter. */

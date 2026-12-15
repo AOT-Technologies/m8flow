@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Pre-deploy check, called by each component's *-cicd.yaml before its deploy
 # jobs. A deploy patches whatever image_uri it is given onto the cluster, and
 # nothing upstream checks it: a typo, another component's image, or a commit

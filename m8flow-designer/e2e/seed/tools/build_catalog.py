@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writes the E2E seed catalog templates into e2e/seed/catalog/templates/<key>/.
 
     python e2e/seed/tools/build_catalog.py          (from m8flow-designer)

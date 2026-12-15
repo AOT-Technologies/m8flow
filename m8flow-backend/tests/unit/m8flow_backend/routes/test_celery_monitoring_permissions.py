@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery monitoring and control access, end to end.
 
 Locks in: every /m8flow/celery/* route is super-admin only; tenant-admin, editor and

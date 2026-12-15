@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Error tools read the next-gen instance detail (``tasks`` with per-task state)."""
 
 from __future__ import annotations

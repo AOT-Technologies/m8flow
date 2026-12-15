@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Visualization tools against the next-gen backend (raw file bytes, instance ``bpmn_xml``)."""
 
 from __future__ import annotations

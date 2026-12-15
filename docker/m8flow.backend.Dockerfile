@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # ── m8flow-backend image (m8flow-core wheel, no SpiffArena vendor trees) ──
 ARG UV_VERSION=0.7.2
 ARG PYTHON_BASE=docker.io/m8flow/m8flow-python-base:ubuntu24.04-py3.12
@@ -107,6 +111,11 @@ COPY m8flow-telemetry /app/m8flow-telemetry
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system --break-system-packages \
       -r /app/m8flow-backend/pyproject.toml "/app/m8flow-telemetry[flask,asgi]" flower "flask>=3.1.3"
+
+# The dev image is the default local Compose target. Catch incompatible
+# OpenTelemetry SDK resolution during build instead of restarting the backend
+# and workers at runtime.
+RUN python -c "from m8flow_telemetry.bootstrap import LoggingHandler; assert LoggingHandler"
 
 FROM dev-dependencies AS dev
 

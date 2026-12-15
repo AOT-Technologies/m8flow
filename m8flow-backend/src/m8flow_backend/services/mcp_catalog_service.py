@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP catalog service: MCP-client bridge to the m8flow-mcp server for the admin catalog UI.
 
 Every function here opens its own short-lived MCP client session against the

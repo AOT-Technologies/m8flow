@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Restyles diagram node rendering to match `Process Modeler.dc.html`
  * (node shape styling, Process Modeler visual fidelity map):

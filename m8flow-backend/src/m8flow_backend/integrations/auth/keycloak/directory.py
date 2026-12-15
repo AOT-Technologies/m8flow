@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak Admin API directory: realm users.
 
 Tenant/membership HTTP lives in ``tenants.py``. HTTP plumbing (URLs, headers,

@@ -1,7 +1,11 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 from opentelemetry.sdk._logs import LogRecordProcessor, ReadWriteLogRecord
 
@@ -23,7 +27,7 @@ class TenantAttributeLogProcessor(LogRecordProcessor):
             else:
                 attrs[M8FLOW_TENANT_ID_ATTR] = tenant_id
 
-    def shutdown(self) -> None:
+    def shutdown(self, timeout_millis: float = 30000) -> None:
         return None
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:

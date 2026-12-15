@@ -1,3 +1,9 @@
+<#--
+SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <#import "template.ftl" as layout>
 <#-- The registration link moved into the form section (styled like the
      platform-admin hint), so the "info" footer has nothing left to show —

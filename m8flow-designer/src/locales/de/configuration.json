@@ -126,65 +126,65 @@
     "metadataUnreadable": "Die Secret-Metadaten konnten nicht gelesen werden."
   },
   "namedValues": {
-    "title": "Configuration variables",
-    "subtitle": "Tenant-scoped values used to configure processes and connectors.",
-    "add": "Add a variable",
-    "loading": "Loading configuration variables…",
-    "empty": "No configuration variables have been created for this tenant.",
+    "title": "Konfigurationsvariablen",
+    "subtitle": "Mandantenbezogene Werte zur Konfiguration von Prozessen und Konnektoren.",
+    "add": "Variable hinzufügen",
+    "loading": "Konfigurationsvariablen werden geladen…",
+    "empty": "Für diesen Mandanten wurden noch keine Konfigurationsvariablen angelegt.",
     "name": "Name",
-    "value": "Value",
-    "sensitive": "Sensitive",
+    "value": "Wert",
+    "sensitive": "Vertraulich",
     "standard": "Standard",
-    "configured": "Configured",
-    "notConfigured": "Not configured",
-    "sensitiveHelp": "Sensitive values are stored in the configured secret provider and can never be viewed after saving.",
-    "standardHelp": "Standard values are stored with tenant configuration metadata and can be viewed while editing.",
-    "valueKeep": "Leave blank to keep the saved value. The current sensitive value cannot be displayed.",
+    "configured": "Konfiguriert",
+    "notConfigured": "Nicht konfiguriert",
+    "sensitiveHelp": "Vertrauliche Werte werden im konfigurierten Secret-Anbieter gespeichert und können nach dem Speichern nie mehr angezeigt werden.",
+    "standardHelp": "Standardwerte werden mit den Konfigurationsmetadaten des Mandanten gespeichert und können beim Bearbeiten angezeigt werden.",
+    "valueKeep": "Leer lassen, um den gespeicherten Wert beizubehalten. Der aktuelle vertrauliche Wert kann nicht angezeigt werden.",
     "columns": {
       "name": "Name",
-      "sensitivity": "Storage",
-      "value": "Value",
-      "updated": "Updated"
+      "sensitivity": "Speicherung",
+      "value": "Wert",
+      "updated": "Aktualisiert"
     },
-    "deleteTitle": "Delete configuration variable?",
-    "deleteDescription": "Delete \"{{name}}\"? Any processes or connector settings using it may stop working.",
-    "notAllowed": "Not allowed",
-    "notAllowedBody": "Your permissions do not allow this configuration variable action.",
+    "deleteTitle": "Konfigurationsvariable löschen?",
+    "deleteDescription": "„{{name}}“ löschen? Prozesse oder Konnektoreinstellungen, die sie verwenden, funktionieren dann möglicherweise nicht mehr.",
+    "notAllowed": "Nicht erlaubt",
+    "notAllowedBody": "Ihre Berechtigungen erlauben diese Aktion für Konfigurationsvariablen nicht.",
     "gate": {
-      "accessDeniedTitle": "Access denied",
-      "accessDeniedBody": "You do not have permission to access this configuration variable page.",
-      "unavailableTitle": "Not available",
-      "needsTenantTitle": "Choose a tenant",
-      "unavailableBody": "You do not have permission to read configuration variables.",
-      "needsTenantBody": "Configuration variables belong to one tenant. Select a concrete tenant in the tenant selector before continuing."
+      "accessDeniedTitle": "Zugriff verweigert",
+      "accessDeniedBody": "Sie haben keine Berechtigung für diese Seite der Konfigurationsvariablen.",
+      "unavailableTitle": "Nicht verfügbar",
+      "needsTenantTitle": "Mandanten auswählen",
+      "unavailableBody": "Sie haben keine Berechtigung, Konfigurationsvariablen zu lesen.",
+      "needsTenantBody": "Konfigurationsvariablen gehören zu einem Mandanten. Wählen Sie in der Mandantenauswahl einen konkreten Mandanten aus, bevor Sie fortfahren."
     },
     "new": {
-      "title": "New configuration variable",
-      "subtitle": "Choose whether this value contains sensitive data before saving.",
-      "save": "Create variable"
+      "title": "Neue Konfigurationsvariable",
+      "subtitle": "Legen Sie vor dem Speichern fest, ob dieser Wert vertrauliche Daten enthält.",
+      "save": "Variable anlegen"
     },
     "edit": {
-      "title": "Edit configuration variable",
-      "subtitle": "Sensitive values are write-only. Supply a new value to replace one or change its sensitivity.",
-      "save": "Save changes",
-      "action": "Edit"
+      "title": "Konfigurationsvariable bearbeiten",
+      "subtitle": "Vertrauliche Werte können nur geschrieben werden. Geben Sie einen neuen Wert ein, um ihn zu ersetzen oder seine Vertraulichkeit zu ändern.",
+      "save": "Änderungen speichern",
+      "action": "Bearbeiten"
     },
     "view": {
-      "title": "Configuration variable",
-      "subtitle": "View this tenant's configuration variable.",
-      "action": "View"
+      "title": "Konfigurationsvariable",
+      "subtitle": "Konfigurationsvariable dieses Mandanten anzeigen.",
+      "action": "Anzeigen"
     },
     "validation": {
-      "name": "Name must use 1–255 letters, numbers, underscores, or hyphens.",
-      "valueRequired": "Enter a value. A new value is required when changing sensitivity."
+      "name": "Der Name muss aus 1–255 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen bestehen.",
+      "valueRequired": "Geben Sie einen Wert ein. Beim Ändern der Vertraulichkeit ist ein neuer Wert erforderlich."
     },
     "errors": {
-      "list": "Could not load configuration variables.",
-      "load": "Could not load this configuration variable.",
-      "create": "Could not create this configuration variable.",
-      "update": "Could not update this configuration variable.",
-      "delete": "Could not delete this configuration variable.",
-      "unreadable": "The configuration variable response was unreadable."
+      "list": "Konfigurationsvariablen konnten nicht geladen werden.",
+      "load": "Diese Konfigurationsvariable konnte nicht geladen werden.",
+      "create": "Diese Konfigurationsvariable konnte nicht angelegt werden.",
+      "update": "Diese Konfigurationsvariable konnte nicht aktualisiert werden.",
+      "delete": "Diese Konfigurationsvariable konnte nicht gelöscht werden.",
+      "unreadable": "Die Antwort zur Konfigurationsvariable war nicht lesbar."
     }
   }
 }

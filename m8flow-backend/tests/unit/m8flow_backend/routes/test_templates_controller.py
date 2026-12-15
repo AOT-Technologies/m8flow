@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from __future__ import annotations
 
 import socket
@@ -1039,8 +1043,6 @@ def test_creator_cannot_manage_own_private_template_from_another_tenant(
 def test_compensation_template_save_publish_and_execute(
     client, db_session, app, tmp_path, monkeypatch, keep, extra_definition
 ):
-    from importlib.metadata import version
-
     from defusedxml import ElementTree
     from m8flow_core import api
     from m8flow_core.models.process_instance import ProcessInstanceModel
@@ -1049,8 +1051,6 @@ def test_compensation_template_save_publish_and_execute(
 
     from m8flow_backend import human_task
 
-    if version("m8flow-core") == "1.1.0b3":
-        pytest.skip("Requires the fixed core wheel; the published pin rejects inline compensation")
     fixture_dir = Path(__file__).resolve().parents[3] / "fixtures/compensation_event_subprocess"
     files = {path.name: path.read_bytes() for path in fixture_dir.iterdir()}
     bpmn_name = "row41-compensation-event-subprocess.bpmn"
@@ -1093,14 +1093,16 @@ def test_compensation_template_save_publish_and_execute(
     detail = client.get(path, headers=headers)
     assert detail.status_code == 200, detail.json
     assert {entry["name"] for entry in detail.json["files"]} == set(files)
-    # Template copies already receive a new root process ID. All handler IDs,
-    # contents, and form references must survive that established transformation.
+    # Template copies update the root process ID and its diagram reference.
+    # Preserve the handler IDs, contents, and form references.
     copied_source = client.get(f"{path}/files/{bpmn_name}", headers=headers).data
     namespace = "{http://www.omg.org/spec/BPMN/20100524/MODEL}"
     old_id = ElementTree.fromstring(files[bpmn_name]).find(namespace + "process").get("id")
     new_id = ElementTree.fromstring(copied_source).find(namespace + "process").get("id")
     assert old_id != new_id
-    assert copied_source == files[bpmn_name].replace(f'id="{old_id}"'.encode(), f'id="{new_id}"'.encode(), 1)
+    expected_source = files[bpmn_name].replace(f'id="{old_id}"'.encode(), f'id="{new_id}"'.encode(), 1)
+    expected_source = expected_source.replace(f'bpmnElement="{old_id}"'.encode(), f'bpmnElement="{new_id}"'.encode())
+    assert copied_source == expected_source
     files[bpmn_name] = copied_source
     for name, content in files.items():
         assert client.get(f"{path}/files/{name}", headers=headers).data == content
@@ -1155,3 +1157,37 @@ def test_compensation_template_save_publish_and_execute(
     assert client.get("/v1.0/tasks", headers=headers).json == []
     for name, content in files.items():
         assert client.get(f"{path}/files/{name}", headers=headers).data == content
+
+
+def test_template_import_rejects_complex_gateway_and_stores_nothing(client, db_session, app, tmp_path, monkeypatch):
+    from m8flow_backend.models.template import TemplateModel
+
+    _template_storage(app, tmp_path, monkeypatch)
+    _editor, token = _login_user(
+        client, db_session, username="complex-gateway-editor", groups=["t1:editor"], tenant_id="t1"
+    )
+    complex_bpmn = MINIMAL_BPMN.replace(
+        b'<bpmn:startEvent id="StartEvent_1"/>',
+        b'<bpmn:startEvent id="StartEvent_1"/><bpmn:complexGateway id="Gateway_1"/>',
+    )
+    archive_buffer = BytesIO()
+    with ZipFile(archive_buffer, "w") as package:
+        package.writestr("diagram.bpmn", complex_bpmn)
+    headers = _headers(token, **{"X-Template-Key": "complex-gateway", "X-Template-Name": "Complex gateway"})
+
+    imported = client.post(
+        "/v1.0/m8flow/templates/import",
+        data=archive_buffer.getvalue(),
+        content_type="application/zip",
+        headers=headers,
+    )
+
+    assert imported.status_code == 400, imported.json
+    assert imported.json["error_code"] == "unsupported_bpmn"
+    assert imported.json["message"] == "Unsupported BPMN construct: complexGateway"
+    assert db_session.query(TemplateModel).filter_by(template_key="complex-gateway").count() == 0
+    assert not any((tmp_path / "templates").rglob("diagram.bpmn"))
+
+    created = _create_template(client, token, name="Complex gateway", bpmn=complex_bpmn)
+    assert created.status_code == 400, created.json
+    assert created.json["message"] == "Unsupported BPMN construct: complexGateway"

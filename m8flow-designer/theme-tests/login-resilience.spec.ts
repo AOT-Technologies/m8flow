@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test, type Page } from '@playwright/test';
 
 const keycloak = process.env.M8FLOW_KEYCLOAK_TEST_BASE_URL ?? 'http://localhost:16842';

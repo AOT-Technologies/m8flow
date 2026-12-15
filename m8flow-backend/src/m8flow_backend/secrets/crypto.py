@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Host-owned at-rest encryption for the database secret provider.
 
 Fernet key is HKDF-derived from ``M8FLOW_SECRETS_ENCRYPTION_KEY``, falling back
@@ -15,7 +19,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
+from m8flow_backend.config import is_unit_testing_environment
 
 _SALT = b"m8flow-secrets-v1"
 _INFO = b"secret-at-rest"

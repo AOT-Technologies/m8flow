@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Policy checks for the supplemental Snyk image scan workflows."""
 
 from pathlib import Path

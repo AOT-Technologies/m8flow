@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak-specific overrides on top of ``base/oidc.py``'s spec-defined
 engine.
 
@@ -96,7 +100,7 @@ class _KeycloakOidcClient(OidcClient):
     def client_auth_params(self) -> dict[str, str]:
         # Prefer the spoke secret when set; otherwise the master secret resolved
         # by KeycloakSettings (required outside unit-testing — no committed fallback).
-        from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
+        from m8flow_backend.config import is_unit_testing_environment
 
         secret = (spoke_client_secret() or master_client_secret()).strip()
         if not secret and not is_unit_testing_environment():

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Minimize button for the modeler palette. diagram-js already has the
  * closed state (`palette.close()` hides the entries and shows its own

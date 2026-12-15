@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Per-request correlation id, propagated the same way tenant id is.
 
 Mirrors ``m8flow_backend.auth.tenant_context``'s ContextVar + ``flask.g`` + logging.Filter

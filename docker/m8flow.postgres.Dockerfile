@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 FROM postgres:15.19
 
 # Keep the Debian/glibc Postgres variant so existing Debian-initialized data
