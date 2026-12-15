@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """`db.session` must be one session per app context, not one per access.
 
 Services are written against a stable `db.session` for a whole call (query a

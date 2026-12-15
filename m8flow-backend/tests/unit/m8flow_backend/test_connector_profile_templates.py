@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Profile-form contract for connector templates.
 
 The designer's Add/Edit profile form renders sections from ``groups``, masks

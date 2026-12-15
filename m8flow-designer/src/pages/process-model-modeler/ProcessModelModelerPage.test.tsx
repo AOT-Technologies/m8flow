@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { forwardRef, useLayoutEffect, useImperativeHandle, useState, type Ref } from 'react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
@@ -323,6 +327,17 @@ describe('ProcessModelModelerPage file chrome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open called process' }));
 
     expect(await screen.findByText('called-child-file')).toBeInTheDocument();
+  });
+
+  it('shows an actionable message when Launch Editor cannot resolve the called process', async () => {
+    stubFetch(DETAIL, []);
+    renderModeler(EDITOR_CONTEXT);
+
+    expect(await screen.findByText('canvas-ready')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open called process' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not find a BPMN process');
+    expect(screen.getByRole('alert')).toHaveTextContent('Publish its process model in this tenant');
   });
 
   it('deletes a non-primary file after confirm and returns to the overview', async () => {

@@ -1,4 +1,9 @@
 #!/bin/bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 set -eo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -108,6 +113,19 @@ run_m8flow_db_upgrade() {
   run_python_module alembic -c "$repo_root/m8flow-backend/migrations/alembic.ini" upgrade head
 }
 
+run_timer_start_backfill() {
+  if [[ "$use_uv_runner" == "true" ]]; then
+    (
+      cd "$repo_root/m8flow-backend"
+      exec_uv_python bin/reconcile_published_timer_starts.py --all-tenants --apply --system-backfill
+    )
+    return
+  fi
+
+  python "$repo_root/m8flow-backend/bin/reconcile_published_timer_starts.py" \
+    --all-tenants --apply --system-backfill
+}
+
 run_python_module() {
   local module="$1"
   shift
@@ -200,10 +218,6 @@ if [[ -n "$resolved_bpmn_spec_dir" ]]; then
   export M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="$resolved_bpmn_spec_dir"
 fi
 
-# Bridge: upstream spiffworkflow-backend reads SPIFFWORKFLOW_BACKEND_* env vars — map from M8FLOW_ names.
-export SPIFFWORKFLOW_BACKEND_DATABASE_URI="${M8FLOW_BACKEND_DATABASE_URI}"
-export SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR="${M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR}"
-
 if [[ -z "${UVICORN_LOG_LEVEL:-}" && ! is_running_in_container ]]; then
   export UVICORN_LOG_LEVEL=debug
 fi
@@ -220,6 +234,8 @@ fi
 if [[ "${M8FLOW_BACKEND_UPGRADE_DB:-true}" != "false" ]]; then
   run_timed_step "Running M8Flow migrations" run_m8flow_db_upgrade
 fi
+
+run_timed_step "Reconciling published timer-start schedules" run_timer_start_backfill
 
 log_config="$repo_root/uvicorn-log.yaml"
 default_backend_port="6840"

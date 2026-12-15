@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Verify legacy secret payloads and backfill configuration-variable metadata.
 
 The default mode is read-only. Pass ``--apply`` to create named-value rows,

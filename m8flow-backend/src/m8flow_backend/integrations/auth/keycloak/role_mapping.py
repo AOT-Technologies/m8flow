@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak organization-group name ↔ neutral tenant role.
 
 Token verification uses this mapping for RBAC roles. The membership adapter

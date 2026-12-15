@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The migration chain must build a complete schema from a genuinely empty DB.
 
 This is the regression that the old incremental chain failed: its root revision

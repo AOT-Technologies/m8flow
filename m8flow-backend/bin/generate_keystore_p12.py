@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Generate a PKCS#12 keystore (keystore.p12) for M8Flow Keycloak spoke client JWT authentication.
 

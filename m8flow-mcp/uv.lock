@@ -1099,7 +1099,7 @@ requires-dist = [
     { name = "opentelemetry-instrumentation-flask", marker = "extra == 'flask'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'asgi'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'flask'", specifier = ">=0.48b0" },
-    { name = "opentelemetry-instrumentation-logging", specifier = ">=0.48b0" },
+    { name = "opentelemetry-instrumentation-logging", specifier = ">=0.61b0" },
     { name = "opentelemetry-instrumentation-requests", marker = "extra == 'flask'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-starlette", marker = "extra == 'asgi'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-wsgi", marker = "extra == 'flask'", specifier = ">=0.48b0" },

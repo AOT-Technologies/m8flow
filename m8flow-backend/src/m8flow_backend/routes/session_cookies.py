@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared session-cookie shape for every path that mints or refreshes a
 Keycloak token set: browser-redirect login (login_controller.py) and the
 in-session tenant switch (auth.try_finalize_shared_realm_session, which
@@ -38,11 +42,7 @@ def session_cookies_are_secure() -> bool:
         return True
     if override in {"0", "false", "no"}:
         return False
-    env = (
-        os.environ.get("SPIFFWORKFLOW_BACKEND_ENV")
-        or os.environ.get("M8FLOW_BACKEND_ENV")
-        or ""
-    ).strip().lower()
+    env = (os.environ.get("M8FLOW_BACKEND_ENV") or "").strip().lower()
     return env not in _HTTP_COOKIE_ENVIRONMENTS
 
 

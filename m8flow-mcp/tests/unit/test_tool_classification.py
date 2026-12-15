@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Guard test: every registered MCP tool must carry classification metadata.
 
 Asserts that every tool registered by ``register_tools()`` declares a non-empty

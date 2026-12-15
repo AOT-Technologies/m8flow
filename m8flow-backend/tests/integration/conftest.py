@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Postgres harness for the host-on-core integration suite.
 
 Opt-in: set ``M8FLOW_TEST_POSTGRES_URI`` to a PostgreSQL role that may

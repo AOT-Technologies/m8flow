@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Read side of the NATS event audit trail.
 
 **Tenant scoping is explicit here.** Every query constrains the tenant itself; the only

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 FROM golang:1.27.3-alpine3.23 AS builder
 
 RUN apk --no-cache add bash build-base cmake device-mapper findutils git \

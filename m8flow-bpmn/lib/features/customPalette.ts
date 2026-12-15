@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /** BPMN palette with persistent Data Store references. */
 export const KEEP_SCOPE_PALETTE_ACTIONS = [
   'hand-tool',

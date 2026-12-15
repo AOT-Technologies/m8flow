@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 #requires -Version 5.1
 # Usage:
 #   .\run_m8flow_alembic.ps1 upgrade head
@@ -36,10 +40,6 @@ if (Test-Path $envPath) {
     Set-Item -Path ("Env:{0}" -f $name) -Value $value
   }
 }
-
-# Bridge: upstream spiffworkflow-backend reads SPIFFWORKFLOW_BACKEND_* env vars — map from M8FLOW_ names.
-$env:SPIFFWORKFLOW_BACKEND_DATABASE_URI = $env:M8FLOW_BACKEND_DATABASE_URI
-$env:SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR = $env:M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR
 
 $extraPaths = @(
   (Join-Path $repoRoot "m8flow-backend\src")

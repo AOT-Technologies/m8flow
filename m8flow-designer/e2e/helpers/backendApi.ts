@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, type Page } from '@playwright/test';
 
 import { cookieValue, masterBootstrapAdminCredentials, SELECTED_TENANT_COOKIE } from './auth';

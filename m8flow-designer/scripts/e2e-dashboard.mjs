@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Builds, from every saved run (e2e/reports/<run id>/results.json):
 //   e2e/reports/index.html             dashboard over all runs (KPIs, trend,
 //                                      run history, test cases)

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP Prompts for m8flow - Pre-built conversation templates.
 
 Prompts are reusable conversation starters that guide users through

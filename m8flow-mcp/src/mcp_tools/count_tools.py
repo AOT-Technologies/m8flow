@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Count tools for efficient metrics without fetching full data.
 
 These tools provide fast counts (95% token savings) by returning only totals

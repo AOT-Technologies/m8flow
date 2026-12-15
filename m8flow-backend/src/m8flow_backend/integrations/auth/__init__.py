@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Pluggable auth-provider seam.
 
 Callers obtain the active provider with ``get_auth_provider()``. A second

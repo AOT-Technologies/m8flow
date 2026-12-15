@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -360,7 +364,7 @@ export default function ProcessesPage() {
   }
 
   return (
-    <main className="min-w-0 flex-1 px-11 py-10">
+    <main className="flex h-screen min-w-0 flex-1 flex-col overflow-y-auto px-11 py-10">
       {picker}
       <ProcessesModelsList
         models={visibleModels}

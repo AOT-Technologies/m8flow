@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # m8flow-designer (primary UI) -- Vite SPA built to static files, served by nginx.
 #
 # Context is the repo root because m8flow-designer depends on ../m8flow-bpmn

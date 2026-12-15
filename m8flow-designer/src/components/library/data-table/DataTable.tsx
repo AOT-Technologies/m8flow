@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 
@@ -95,7 +99,7 @@ function DataTable<T>({
         <div
           data-slot="data-table-header"
           role="row"
-          className="grid gap-4 border-y border-border bg-muted px-7 py-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+          className="sticky top-0 z-10 grid gap-4 border-y border-border bg-muted px-7 py-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
           style={{ gridTemplateColumns }}
         >
           {columns.map((column) => (

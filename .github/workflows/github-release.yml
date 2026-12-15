@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Creates the draft GitHub Release for a GA tag. release.yaml (channel ga)
 # calls it once the images and the git tag X.Y.Z exist; run it by hand
 # (Actions → "GitHub Release" → Run workflow, version X.Y.Z) only to redo a

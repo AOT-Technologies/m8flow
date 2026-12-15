@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test } from '@playwright/test';
 
 import {
@@ -5,7 +9,7 @@ import {
   useSession,
 } from './helpers/auth';
 import { useSeededModelCopy } from './helpers/seedCatalog';
-import { openChangeElementMenu, paletteEntry, selectElement } from './helpers/diagram';
+import { openChangeElementMenu, openPropertiesPanelGroup, paletteEntry, selectElement } from './helpers/diagram';
 
 /** Persistent Data Store authoring uses an isolated seeded model copy. */
 const GUARD_FILE = 'order-fulfilment.bpmn';
@@ -34,7 +38,10 @@ test.describe('Process Modeler: persistent Data Stores', () => {
     const menu = await openChangeElementMenu(page, DATA_OBJECT_ID);
     await expect(menu.locator('[data-id="replace-with-data-store-reference"]')).toBeVisible();
     await menu.locator('[data-id="replace-with-data-store-reference"]').click();
-    await expect(page.locator('[data-entry-id="persistent-store-key"]')).toBeVisible();
+    const group = await openPropertiesPanelGroup(page, 'custom-datastore-properties');
+    const keyInput = group.locator('[data-entry-id="persistent-store-key"] input');
+    await expect(keyInput).toBeVisible();
+    await expect(keyInput).toBeEditable();
   });
 
   test('Data Store settings are not shown on a task', async ({ page }) => {

@@ -12,9 +12,6 @@ from m8flow_backend.errors import map_bpmn_error
 from m8flow_backend.models.data_store import DataStoreModel
 from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
 
-pytestmark = pytest.mark.skipif(not hasattr(api, "DataStoreContext"), reason="Requires the coordinated core wheel")
-
-
 @pytest.fixture
 def engine(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'stores.db'}")

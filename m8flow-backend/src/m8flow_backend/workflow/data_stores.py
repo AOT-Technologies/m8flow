@@ -51,8 +51,4 @@ class DatabaseDataStoreProvider:
 
 
 def install_data_store_provider() -> None:
-    # Older core releases remain importable while the coordinated release is
-    # prepared. Catalog validation rejects stores until the public hook exists.
-    register = getattr(api, "set_default_data_store_provider_factory", None)
-    if register is not None:
-        register(DatabaseDataStoreProvider)
+    api.set_default_data_store_provider_factory(DatabaseDataStoreProvider)

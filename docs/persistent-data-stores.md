@@ -44,18 +44,10 @@ PostgreSQL RLS and explicit tenant predicates protect the persistence table.
 
 ## Installation and release dependency
 
-Apply the forward `persistent_data_stores` host migration and use the coordinated
-core build exposing `DataStoreProvider` and `set_default_data_store_provider_factory`.
-The host registers its provider during application startup. Model validation
-performs no database reads or writes and rejects unresolved references on save
-and upload.
-
-The current committed dependency remains `m8flow-core==1.1.0b2` until the new core
-API is published. That release does not contain this hook: the host rejects
-Data Store saves with an upgrade message under that dependency. Before shipping
-this feature, publish the coordinated core change, then update the host's exact
-PyPI pin and regenerate `uv.lock`. Do not commit a local source/wheel dependency
-or claim the old pin supplies the feature.
+Apply the `persistent_data_stores` host migration before enabling the feature.
+The host uses the published `m8flow-core==1.1.0b6` package and registers its
+Data Store provider during startup. Model validation rejects unresolved
+references on save and upload without reading or writing stored documents.
 
 Downgrading the host migration drops the Data Store table and its documents;
 back up those documents before downgrade. Older core builds cannot restore

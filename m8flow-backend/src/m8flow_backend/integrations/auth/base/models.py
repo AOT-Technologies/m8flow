@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Neutral, provider-agnostic domain objects for the auth seam.
 
 The backend speaks only in these terms; a provider translates them to and from

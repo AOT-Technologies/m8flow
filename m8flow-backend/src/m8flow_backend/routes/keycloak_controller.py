@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak API controller: tenant provisioning, tenant login, create user in
 realm, organization membership lookup, and tenant lifecycle (rename/delete).
 """

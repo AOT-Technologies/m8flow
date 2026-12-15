@@ -15,10 +15,7 @@ from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
 
 from .support import FIXTURES, new_tenant_id, provision_member, save_model, tenant_session
 
-pytestmark = [
-    pytest.mark.usefixtures("host_db"),
-    pytest.mark.skipif(not hasattr(api, "DataStoreContext"), reason="Requires coordinated core wheel"),
-]
+pytestmark = pytest.mark.usefixtures("host_db")
 
 
 def _prepare(tenant):

@@ -17,7 +17,7 @@
     "system": "系统",
     "celery": "Celery",
     "nats": "NATS",
-    "configurationVariables": "Configuration variables"
+    "configurationVariables": "配置变量"
   },
   "locale": {
     "label": "语言",
@@ -73,6 +73,6 @@
     "celery": "正在加载 Celery…",
     "apiKeys": "正在加载 API 密钥…",
     "invitation": "正在加载邀请…",
-    "namedValues": "Loading configuration variables…"
+    "namedValues": "正在加载配置变量…"
   }
 }

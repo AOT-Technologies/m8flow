@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Pad/palette agreement for dropped BPMN constructs.
  *
  * Catalog `_reject_unsupported_constructs` rejects message events,
- * compensation start events, and event subprocesses outside the supported
- * error, escalation, and non-interrupting timer cases.
+ * compensation start events, event subprocesses outside the supported
+ * error, escalation, and non-interrupting timer cases, and complex gateways.
  * Call activity and multi-instance are supported, so
  * their morphs and the multi-instance toggles stay in the pad.
  * This replaces stock `replaceMenuProvider` so the pad cannot morph or
@@ -28,6 +32,7 @@ export const DROPPED_REPLACE_ACTIONS = [
   'replace-with-non-interrupting-message-boundary',
   'replace-with-non-interrupting-message-start',
   'replace-with-compensation-start',
+  'replace-with-complex-gateway',
 ] as const;
 
 export function omitDroppedReplaceEntries<T extends Record<string, unknown>>(

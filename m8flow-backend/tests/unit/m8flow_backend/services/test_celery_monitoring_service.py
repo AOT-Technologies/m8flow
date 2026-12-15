@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery monitoring service: normalization against a real capture, redaction, errors, cache.
 
 ``celery_inspect.json`` was recorded from a Celery 5.6.3 worker (concurrency 1) holding

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Neutral auth-provider interface, domain objects, errors, and role vocabulary."""
 from m8flow_backend.integrations.auth.base.capabilities import SupportsDirectoryAdmin, SupportsProvisioning
 from m8flow_backend.integrations.auth.base.errors import (

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 export const DEFAULT_API_VERSION = '1.0';
 export const SUPPORTED_API_VERSIONS = ['1.0', '2.0'] as const;
 

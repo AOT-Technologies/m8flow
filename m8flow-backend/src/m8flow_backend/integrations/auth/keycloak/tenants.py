@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keycloak Organizations Admin API as neutral tenants + memberships.
 
 Group/role mutations live in ``groups.py``; HTTP plumbing lives in
