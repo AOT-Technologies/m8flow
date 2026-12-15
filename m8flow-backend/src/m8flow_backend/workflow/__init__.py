@@ -21,7 +21,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -3524,7 +3524,7 @@ _TASK_ASSIGNMENT_EVENT_TYPES = ("task_claimed", "task_unclaimed", "task_reassign
 
 
 def list_instance_events(
-    session: Session, *, tenant_id: str, process_instance_id: int, include_assignment: bool = True
+    session: Session, *, tenant_id: str, process_instance_id: int
 ) -> list[dict[str, Any]]:
     """Activity feed for a process instance: the real, ordered event log
     (`ProcessInstanceEventModel`), oldest-first. Uses core's native
@@ -3560,16 +3560,14 @@ def list_instance_events(
         )
         .order_by(ProcessInstanceEventModel.occurred_at, ProcessInstanceEventModel.id)
     )
-    if not include_assignment:
-        stmt = stmt.where(ProcessInstanceEventModel.event_type.not_in(_TASK_ASSIGNMENT_EVENT_TYPES))
     event_rows = session.execute(stmt).all()
-    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows)) if include_assignment else {}
+    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows))
     rows: list[dict[str, Any]] = []
     for event, actor_display, actor_username, task_title in event_rows:
         rows.append(
             {
                 "event_type": event.event_type,
-                **(_assignment_event_details(event, assignment_names) if include_assignment else {}),
+                **_assignment_event_details(event, assignment_names),
                 "category": _event_category(event),
                 "actor_name": actor_display or actor_username,
                 "occurred_at": _iso_datetime(event.occurred_at),
@@ -3639,7 +3637,6 @@ def list_instance_events_for_designer(
     tenant_id: str,
     process_instance_id: int,
     event_type: str | None = None,
-    include_assignment: bool = True,
     task_type: str | None = None,
     page: int = 1,
     per_page: int = 50,
@@ -3709,10 +3706,8 @@ def list_instance_events_for_designer(
         session, tenant_id=tenant_id, process_instance_id=process_instance_id
     )
 
-    if not include_assignment:
-        event_stmt = event_stmt.where(ProcessInstanceEventModel.event_type.not_in(_TASK_ASSIGNMENT_EVENT_TYPES))
     event_rows = session.execute(event_stmt).all()
-    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows)) if include_assignment else {}
+    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows))
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str | None, str]] = set()
     for event, actor_display, actor_username, bpmn_process, task_name, task_identifier, task_type_ in event_rows:
@@ -3726,7 +3721,7 @@ def list_instance_events_for_designer(
                 "task_identifier": task_identifier,
                 "task_type": task_type_,
                 "event_type": event.event_type,
-                **(_assignment_event_details(event, assignment_names) if include_assignment else {}),
+                **_assignment_event_details(event, assignment_names),
                 "category": _event_category(event),
                 "user": actor_display or actor_username or "system",
                 "occurred_at": _iso_datetime(event.occurred_at),
@@ -3882,8 +3877,9 @@ def list_pending_tasks_for_user(
 
 def _task_inbox_filter(user_id, candidates, assignment, include_candidates):
     owner_id = WorkItemModel.actual_owner_id
-    if assignment == "supervised":
-        return owner_id.is_not(None)
+    if assignment == "team":
+        # Every open task in the (caller-verified) tenant scope.
+        return sa_true()
     if assignment == "mine" or not include_candidates:
         return (owner_id == user_id) & (assignment != "unassigned")
     if assignment == "unassigned":

@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Translation } from '.';
-import { withTaskAssignmentMessages } from './taskAssignmentMessages';
 import acceptInvitation from './fr-FR/acceptInvitation.json';
 import apiKeys from './fr-FR/apiKeys.json';
 import celery from './fr-FR/celery.json';
@@ -44,7 +43,7 @@ const fr: Translation = {
   processModelDetail,
   processes,
   shell,
-  taskReview: withTaskAssignmentMessages(taskReview),
+  taskReview,
   templates,
   tenantManagement,
   tenantSelect,

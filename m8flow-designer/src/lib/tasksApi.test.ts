@@ -60,7 +60,7 @@ describe('fetchTaskReviewList', () => {
     const payload = { results: [], pagination: { page: 1, per_page: 20, total: 0 } };
     mockApiGet.mockResolvedValue(payload);
     const out = await fetchTaskReviewList({ page: 1, perPage: 20 });
-    expect(mockApiGet).toHaveBeenCalledWith('/m8flow/task-review?page=1&per_page=20', '2.0');
+    expect(mockApiGet).toHaveBeenCalledWith('/m8flow/task-review?page=1&per_page=20');
     expect(out).toBe(payload);
   });
 });
@@ -69,7 +69,7 @@ describe('fetchTaskReviewDetail', () => {
   it('calls apiGet with the detail path', async () => {
     mockApiGet.mockResolvedValue({ task: { id: 42 } });
     await fetchTaskReviewDetail(42);
-    expect(mockApiGet).toHaveBeenCalledWith('/m8flow/task-review/42', '2.0');
+    expect(mockApiGet).toHaveBeenCalledWith('/m8flow/task-review/42');
   });
 });
 

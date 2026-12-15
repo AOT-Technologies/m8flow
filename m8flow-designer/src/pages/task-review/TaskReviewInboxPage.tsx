@@ -59,7 +59,7 @@ export default function TaskReviewInboxPage() {
   const perPage = readPageSize(params);
   const sort: TaskReviewSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
   const assignment = params.get('assignment') as TaskReviewAssignmentFilter | null;
-  const [canSupervise, setCanSupervise] = useState(false);
+  const [canManageAssignments, setCanManageAssignments] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,11 +75,11 @@ export default function TaskReviewInboxPage() {
       if (inFlight) return;
       inFlight = true;
       fetchTaskReviewList({ page, perPage, tenantId: scopedTenantId ?? undefined, sort, assignment: assignment ?? undefined })
-        .then(({ results, pagination: pg, can_supervise }) => {
+        .then(({ results, pagination: pg, can_manage_assignments }) => {
           if (!cancelled) {
             setTasks(results);
             setPagination(pg);
-            setCanSupervise(can_supervise === true);
+            setCanManageAssignments(can_manage_assignments === true);
             setError(null);
           }
         })
@@ -212,8 +212,8 @@ export default function TaskReviewInboxPage() {
             <option value="all">{t('taskReview.assignment.all')}</option>
             <option value="unassigned">{t('taskReview.assignment.unassigned')}</option>
             <option value="mine">{t('taskReview.assignment.mine')}</option>
-            {canSupervise || assignment === 'supervised' ? (
-              <option value="supervised">{t('taskReview.assignment.supervised')}</option>
+            {canManageAssignments || assignment === 'team' ? (
+              <option value="team">{t('taskReview.assignment.team')}</option>
             ) : null}
           </select>
         </label>

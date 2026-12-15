@@ -30,7 +30,7 @@ import {
   type TaskReviewDetail,
   type TaskAssignmentAction,
 } from '@/lib/tasksApi';
-import TaskAssignmentControls from './TaskAssignmentControls';
+import TaskAssignmentCard from './TaskAssignmentCard';
 
 // Presentation lives in the frontend (contract §Conventions): the backend
 // returns raw status/event enums and this page owns the wording.
@@ -441,8 +441,9 @@ export default function TaskReviewDetailPage() {
   const { task, form, instructions, outcomes, approval_chain, activity, instance } = detail;
   const manual = isFormlessManualTask(task.task_type, form.schema as JsonSchema);
   const instanceSuspended = instance.status === 'suspended';
+  // submit-claimed drives the form; the rest belong to the assignment card.
+  const assignmentActions = new Set([...actions].filter((action) => action !== 'submit-claimed'));
   const formLocked = !actions.has('submit-claimed') || submitting || assignmentBusy || instanceSuspended || task.completed;
-  const owner = task.assigned_to_me ? t('taskReview.assignment.me') : task.assigned_to;
 
   return (
     <main className="flex-1 px-11 py-10">
@@ -474,20 +475,6 @@ export default function TaskReviewDetailPage() {
           />
           {task.created_at != null ? ` · ${formatRelativeTime(task.created_at)}` : ''}
         </p>
-        <p className="text-sm text-muted-foreground">
-          {owner
-            ? task.claimed_at
-              ? t('taskReview.assignment.withOwnerSince', { name: owner, time: new Date(task.claimed_at).toLocaleString() })
-              : t('taskReview.assignment.withOwner', { name: owner })
-            : t('taskReview.assignment.unassigned')}
-        </p>
-        {actions.size > 0 && !instanceSuspended && !task.completed ? (
-          <TaskAssignmentControls taskId={parsedId} actions={actions} disabled={submitting || assignmentBusy}
-            onBusy={setAssignmentBusy} onRefresh={(message) => {
-              setSubmitError(message ?? null);
-              setLoadAttempt((attempt) => attempt + 1);
-            }} />
-        ) : null}
       </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
@@ -572,6 +559,19 @@ export default function TaskReviewDetailPage() {
         </div>
 
         <aside className="space-y-6">
+          {task.completed ? null : (
+            <TaskAssignmentCard
+              taskId={parsedId}
+              task={task}
+              actions={instanceSuspended ? new Set() : assignmentActions}
+              disabled={submitting || assignmentBusy}
+              onBusy={setAssignmentBusy}
+              onRefresh={(message) => {
+                setSubmitError(message ?? null);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            />
+          )}
           <ApprovalChainCard nodes={approval_chain} />
           <InstanceCard instance={instance} />
         </aside>

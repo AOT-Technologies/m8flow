@@ -252,7 +252,7 @@ export function fetchProcessInstanceEvents(
   tenantId?: string | null,
   filters: ProcessInstanceEventFilters = {},
 ): Promise<ProcessInstanceEventsPage> {
-  return apiGet<Partial<ProcessInstanceEventsPage>>(processInstanceEventsPath(id, tenantId, filters), '2.0').then(
+  return apiGet<Partial<ProcessInstanceEventsPage>>(processInstanceEventsPath(id, tenantId, filters)).then(
     (r) => ({
       results: r.results ?? [],
       pagination: r.pagination ?? { count: 0, total: 0, pages: 0 },

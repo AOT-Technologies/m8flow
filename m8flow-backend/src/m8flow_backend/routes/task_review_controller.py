@@ -11,7 +11,6 @@ from flask import g, request
 from sqlalchemy import select
 
 from m8flow_backend import human_task, workflow
-from m8flow_backend.api_versions import api_version_prefix_for_path
 from m8flow_backend.auth import require_current_user
 from m8flow_backend.authorization import (
     actor_is_super_admin,
@@ -134,14 +133,13 @@ def list_task_review():
     scope_tenant_id = (override or None) if super_admin else own_tenant_id
 
     sort = "oldest" if request.args.get("sort") == "oldest" else "newest"
-    assignment_enabled = api_version_prefix_for_path(request.path) == "/v2.0"
-    assignment = request.args.get("assignment", "all") if assignment_enabled else "all"
-    if assignment not in {"all", "unassigned", "mine", "supervised"}:
+    assignment = request.args.get("assignment", "all")
+    if assignment not in {"all", "unassigned", "mine", "team"}:
         raise ApiError("invalid_assignment_filter", "Unknown task assignment filter", 400)
-    if assignment == "supervised" and (
+    if assignment == "team" and (
         scope_tenant_id is None or not can_override_tasks(session, user, scope_tenant_id)
     ):
-        raise ApiError("permission_denied", "Select a tenant with task supervisor access", 403)
+        raise ApiError("permission_denied", "Select a tenant where you can manage task assignments", 403)
     include_candidates = database_permission(user, "GET", "/m8flow/task-review-access", session=session)
     start = (page - 1) * per_page
     if super_admin:
@@ -152,8 +150,6 @@ def list_task_review():
             rows = [row for row in rows if row.actual_owner_id is None]
         elif assignment == "mine":
             rows = [row for row in rows if row.actual_owner_id == user.id]
-        elif assignment == "supervised":
-            rows = [row for row in rows if row.actual_owner_id is not None]
         rows.sort(
             key=lambda row: (row.created_at or datetime.min.replace(tzinfo=timezone.utc), row.id),
             reverse=sort == "newest",
@@ -195,7 +191,7 @@ def list_task_review():
         session, {row.process_instance_id for row in page_rows}
     )
     name_by_tenant = _tenant_name_by_id(session, {row.m8f_tenant_id for row in page_rows})
-    owner_names = _owner_names(session, page_rows) if assignment_enabled else {}
+    owner_names = _owner_names(session, page_rows)
 
     results = [
         {
@@ -217,13 +213,14 @@ def list_task_review():
                 else row.created_at
             ),
             "tenant_name": name_by_tenant.get(row.m8f_tenant_id) or row.m8f_tenant_id,
-            **(_assignment_fields(row, user.id, owner_names) if assignment_enabled else {}),
+            **_assignment_fields(row, user.id, owner_names),
         }
         for row in page_rows
     ]
     payload = {"results": results, "pagination": {"page": page, "per_page": per_page, "total": total}}
-    if assignment_enabled:
-        payload["can_supervise"] = scope_tenant_id is not None and can_override_tasks(session, user, scope_tenant_id)
+    payload["can_manage_assignments"] = scope_tenant_id is not None and can_override_tasks(
+        session, user, scope_tenant_id
+    )
     return success_response(payload, 200)
 
 
@@ -250,11 +247,9 @@ def get_task_review(work_item_id: int):
     # even for an all-tenants super-admin read (same as _instance_or_404).
     tenant_id = task.m8f_tenant_id
     work_item = task
-    supervised = (
-        task.actual_owner_id is not None and not task.completed
-        and can_override_tasks(session, user, tenant_id)
-    )
-    if not supervised:
+    # Assignment managers open any open task in the tenant to (re)assign it.
+    managing = not task.completed and can_override_tasks(session, user, tenant_id)
+    if not managing:
         require_task_candidate(session, user, task)
 
     instance_row = session.execute(
@@ -275,10 +270,8 @@ def get_task_review(work_item_id: int):
     approval_chain = workflow.list_human_tasks_for_instance(
         session, tenant_id=tenant_id, process_instance_id=task.process_instance_id
     )
-    assignment_enabled = api_version_prefix_for_path(request.path) == "/v2.0"
     activity = workflow.list_instance_events(
         session, tenant_id=tenant_id, process_instance_id=task.process_instance_id,
-        include_assignment=assignment_enabled,
     )
 
     # Link the instance page only when its read gate would let this caller in:
@@ -322,7 +315,7 @@ def get_task_review(work_item_id: int):
             "bpmn_process_identifier": task.bpmn_process_identifier,
             "submitted_by": submitted_by,
             "created_at": _iso_datetime(task.created_at),
-            **(_assignment_fields(task, user.id, _owner_names(session, [task])) if assignment_enabled else {}),
+            **_assignment_fields(task, user.id, _owner_names(session, [task])),
         },
         "form": form,
         "instructions": human_task.instructions_for_task(

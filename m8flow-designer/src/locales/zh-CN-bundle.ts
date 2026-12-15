@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Translation } from '.';
-import { withTaskAssignmentMessages } from './taskAssignmentMessages';
 import acceptInvitation from './zh-CN/acceptInvitation.json';
 import apiKeys from './zh-CN/apiKeys.json';
 import celery from './zh-CN/celery.json';
@@ -44,7 +43,7 @@ const zh: Translation = {
   processModelDetail,
   processes,
   shell,
-  taskReview: withTaskAssignmentMessages(taskReview),
+  taskReview,
   templates,
   tenantManagement,
   tenantSelect,

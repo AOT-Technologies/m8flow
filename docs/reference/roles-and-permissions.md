@@ -101,13 +101,18 @@ from the database as well as from the file.
 - [Manage tenants and members](../how-to/manage-tenants-and-members.md)
 ## Task Review assignment
 
-An eligible reviewer can claim a task in their queue. The owner can unclaim it
-or hand it to another active member of its original reviewer group. A supervisor
-can also reassign someone else's claim within the original group, take over if
-they belong to the group, or complete it on the owner's behalf.
+Claim and reassign are separate actions. Tenant admin and Super Admin manage
+assignments in the selected tenant through the `task.override` grant
+(`manage-task-assignments` in `m8flow.yml`). There's no separate supervisor role.
 
-Super Admin can assign to a named user in another group within the selected
-tenant. To grant a non-admin supervisor access, use the existing user
-permission provisioning helper with `command="task.override"`,
-`permission="execute"`, `resource_type="tenant"`, and the exact local tenant
-ID as `resource_id`. A direct assignment lets the recipient work that task.
+| Action | Unclaimed task | Claimed by you | Claimed by someone else |
+|---|---|---|---|
+| Claim | Eligible reviewer | Not applicable | Not applicable |
+| Release | Not applicable | Owner | Not applicable |
+| Reassign within the task's group | Tenant admin, Super Admin | Owner, tenant admin, Super Admin | Tenant admin, Super Admin |
+| Reassign to another group | Super Admin | Super Admin | Super Admin |
+| Take over | Not applicable | Not applicable | Tenant admin in the task's group, Super Admin |
+| Complete | Eligible reviewer | Owner | Tenant admin, Super Admin |
+
+A direct assignment lets the recipient work that task. If the recipient
+releases it, the task returns to its original reviewer group.

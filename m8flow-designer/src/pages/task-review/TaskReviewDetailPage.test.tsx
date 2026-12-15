@@ -13,6 +13,11 @@ vi.mock('@/components/session/hooks', () => ({ useCapabilities: () => permission
 vi.mock('@/lib/tasksApi', () => ({
   fetchTaskReviewDetail: vi.fn(),
   changeTaskAssignment: vi.fn(),
+  fetchAssigneeChoices: vi.fn(async () => ({
+    groups: [{ id: '/Finance', name: 'Finance' }],
+    group: '/Finance',
+    users: [{ username: 'ravi', subject: 'ravi-sub', name: 'Ravi Kumar' }],
+  })),
   checkTaskAssignmentActions: vi.fn(async () =>
     new Set(permissions.canSubmitTaskReviews ? ['submit-claimed'] : [])),
 }));
@@ -146,9 +151,45 @@ describe('TaskReviewDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Claim' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Claim' }));
-    expect(await screen.findByText(/With me since/)).toBeInTheDocument();
+    expect(await screen.findByText('With me')).toBeInTheDocument();
+    expect(screen.getByText(/^Since /)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
     expect(mockSubmit).toHaveBeenCalledWith(42, 'claim', {});
+  });
+
+  it('assigns an unclaimed task from the dialog without claiming it first', async () => {
+    const ready = mockDetail();
+    mockFetch.mockResolvedValueOnce(ready).mockResolvedValueOnce({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to: 'Ravi Kumar', claimed_at: '2026-12-01T09:00:00Z' },
+    });
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim', 'reassign']));
+    mockSubmit.mockResolvedValueOnce({});
+    renderDetail();
+    expect(await screen.findByText(/Unassigned — waiting/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Assign…' }));
+    expect(await screen.findByRole('heading', { name: 'Assign task' })).toBeInTheDocument();
+    // Single group: no group picker.
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Assign' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(await screen.findByRole('radio', { name: /Ravi Kumar/ }));
+    fireEvent.change(screen.getByLabelText('Optional comment'), { target: { value: 'Please cover' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'reassign', {
+      group: '/Finance', username: 'ravi', subject: 'ravi-sub', comment: 'Please cover',
+    }));
+    expect(await screen.findByText('With Ravi Kumar')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Assign task' })).not.toBeInTheDocument();
+  });
+
+  it('hides assignment actions the backend does not allow', async () => {
+    mockFetch.mockResolvedValueOnce(mockDetail());
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim']));
+    renderDetail();
+    expect(await screen.findByRole('button', { name: 'Claim' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Assign…|Reassign…/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
   });
 
   it('preserves entered values after a failed submit and retries only when the user submits again', async () => {

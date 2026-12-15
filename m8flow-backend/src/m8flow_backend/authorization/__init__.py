@@ -489,12 +489,13 @@ def allow_uri(
             item_id = int(path.rsplit("/", 1)[-1]) if path != _TASK_REVIEW_PREFIX else None
             if _owns_review_task(db_session, user.id, tenant_id, item_id):
                 return True
+            # Assignment managers open any open task in the tenant, claimed or
+            # not, so they can assign or reassign it.
             if can_override_tasks(db_session, user, tenant_id) and (
                 item_id is None
                 or db_session.scalar(select(exists().where(
                     WorkItemModel.id == item_id,
                     WorkItemModel.m8f_tenant_id == tenant_id,
-                    WorkItemModel.actual_owner_id.is_not(None),
                     WorkItemModel.completed.is_(False),
                 )))
             ):
@@ -507,7 +508,11 @@ def allow_uri(
 
 
 def can_override_tasks(session: Session, user: UserModel, tenant_id: str) -> bool:
-    """The selected tenant's dedicated grant, plus the platform operator role."""
+    """Whether ``user`` may assign unclaimed tasks or act on others' claims.
+
+    Super-admin, or the selected tenant's ``task.override`` grant (tenant-admin
+    via m8flow.yml). Always scoped to the selected tenant.
+    """
     if tenant_id != current_tenant_id_or_none():
         return False
     return actor_is_super_admin(user) or _resource_permitted(
@@ -553,8 +558,11 @@ def _allow_task_review_action(
             WorkItemUserModel.work_item_id == item_id,
             WorkItemUserModel.user_id == user.id,
         ))))
+    if action in {"reassign", "assignees"} and task.lane_assignment_id is None:
+        return actor_is_super_admin(user)
     if owner_id is None:
-        return False
+        # Assigning an unclaimed task is an override; candidates claim instead.
+        return action in {"reassign", "assignees"} and can_override_tasks(session, user, tenant_id)
     if action == "unclaim":
         return owner_id == user.id
     if action == "take-over":
@@ -566,8 +574,6 @@ def _allow_task_review_action(
                 UserGroupAssignmentModel.user_id == user.id,
             ))))
         )
-    if action in {"reassign", "assignees"} and task.lane_assignment_id is None:
-        return actor_is_super_admin(user)
     return owner_id == user.id or can_override_tasks(session, user, tenant_id)
 
 
