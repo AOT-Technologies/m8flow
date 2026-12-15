@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // @ts-expect-error upstream properties panel has no type declarations
 import { SelectEntry, TextFieldEntry } from '@bpmn-io/properties-panel';
 // @ts-expect-error upstream properties panel has no type declarations

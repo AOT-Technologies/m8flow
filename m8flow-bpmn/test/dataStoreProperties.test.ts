@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import BpmnModdle from 'bpmn-moddle';
 import BpmnFactory from 'bpmn-js/lib/features/modeling/BpmnFactory';
 import Ids from 'ids';

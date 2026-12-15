@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+# SPDX-License-Identifier: Apache-2.0
+
 """Add persistent tenant-scoped BPMN Data Store documents.
 
 Downgrade removes this feature's stored documents; back them up first.
