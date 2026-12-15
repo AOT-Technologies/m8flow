@@ -37,6 +37,7 @@ every value in the following table:
 | `M8FLOW_BACKEND_CORS_ALLOW_ORIGINS` | Local designer origins | Extra browser origins allowed to call the API with credentials, comma-separated |
 | `M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH` | `m8flow.yml` in the backend config | The permission policy file |
 | `MULTI_TENANT_ON` | `true` | Turns the tenant selection routes on or off |
+| `M8FLOW_BACKEND_WSGI_PATH_PREFIX` | Empty | Path prefix the ingress keeps in front of the API, for example `/api` |
 
 ## Storage
 
@@ -73,11 +74,10 @@ every value in the following table:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `M8FLOW_BACKEND_CELERY_BROKER_URL` | `redis://redis:6379/0` | Celery broker. Read before the older `M8FLOW_CELERY_BROKER_URL` and `SPIFFWORKFLOW_BACKEND_CELERY_BROKER_URL`, so the worker, Flower, and the **Celery** page reach the same Redis. |
+| `M8FLOW_BACKEND_CELERY_BROKER_URL` | `redis://redis:6379/0` | Celery broker. Read before the older `M8FLOW_CELERY_BROKER_URL`, so the worker, Flower, and the **Celery** page reach the same Redis. |
 | `M8FLOW_BACKEND_CELERY_RESULT_BACKEND` | `redis://redis:6379/0` | Celery result store |
 | `M8FLOW_BACKEND_CELERY_AUTOSCALE_MIN`, `M8FLOW_BACKEND_CELERY_AUTOSCALE_MAX` | `2`, `4` | Worker pool size range |
 | `M8FLOW_SCHEDULER_POLL_SECONDS` | `10` | How often the scheduler looks for due timers |
-| `M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP` | `true` in source setup; Compose sets `false` | Runs timer polling inside each API process. If Celery Beat owns timer polling, set this to `false` on every API replica and run exactly one Beat instance. Do not run the in-process scheduler and Beat together. |
 | `M8FLOW_BACKEND_CELERY_MONITORING_ENABLED` | Follows `M8FLOW_BACKEND_CELERY_ENABLED` | Turns on the API behind the super-admin **Celery** page |
 | `M8FLOW_BACKEND_CELERY_TASK_HISTORY_ENABLED` | Follows `M8FLOW_BACKEND_CELERY_MONITORING_ENABLED` | Whether workers record task history for the **Celery** page. A recording failure never fails a task. |
 | `M8FLOW_BACKEND_CELERY_TASK_HISTORY_RETENTION_DAYS` | `7` | How long task-history rows are kept. `0` keeps them forever. |
@@ -167,6 +167,27 @@ address. The default version is `1.0` for existing deployments.
 | `OTEL_SDK_DISABLED` | `true` | Set to `false` to send logs, metrics, and traces |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://m8flow-alloy:4317` | Where to send OpenTelemetry data |
 | `M8FLOW_SQL_SLOW_MS` | `100` | Threshold for `sql query slow` log lines. `0` logs every statement and `off` turns the lines off. |
+
+## Upgrading from `SPIFFWORKFLOW_BACKEND_*` names
+
+The backend reads only `M8FLOW_*` names. It no longer copies or falls back to
+`SPIFFWORKFLOW_BACKEND_*` variables, and it ignores any that are still set. Before
+upgrading, rename each `SPIFFWORKFLOW_BACKEND_<NAME>` in your `.env`, Compose
+overrides, Helm values, or deployment secrets to `M8FLOW_BACKEND_<NAME>`. The
+ones that change behavior if left unrenamed:
+
+| Old name | New name |
+|---|---|
+| `SPIFFWORKFLOW_BACKEND_ENV` | `M8FLOW_BACKEND_ENV` |
+| `SPIFFWORKFLOW_BACKEND_URL` | `M8FLOW_BACKEND_URL` |
+| `SPIFFWORKFLOW_BACKEND_URL_FOR_FRONTEND` | `M8FLOW_BACKEND_URL_FOR_FRONTEND` |
+| `SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX` | `M8FLOW_BACKEND_WSGI_PATH_PREFIX` |
+| `SPIFFWORKFLOW_BACKEND_CORS_ALLOW_ORIGINS` | `M8FLOW_BACKEND_CORS_ALLOW_ORIGINS` |
+| `SPIFFWORKFLOW_BACKEND_CELERY_BROKER_URL` | `M8FLOW_BACKEND_CELERY_BROKER_URL` |
+| `SPIFFWORKFLOW_BACKEND_CONNECTOR_PROXY_URL` | `M8FLOW_BACKEND_CONNECTOR_PROXY_URL` |
+| `SPIFFWORKFLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR` | `M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR` |
+
+A deployment that already sets only the `M8FLOW_BACKEND_*` names needs no change.
 
 ## Related pages
 

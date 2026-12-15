@@ -23,7 +23,7 @@ from m8flow_backend.errors import ApiError
 from m8flow_backend.routes.capabilities_controller import permissions_check
 from m8flow_backend.routes import login_controller
 from m8flow_backend.routes.task_review_controller import require_task_candidate
-from m8flow_backend.startup.env_var_mapper import is_unit_testing_environment
+from m8flow_backend.config import is_unit_testing_environment
 from m8flow_backend.auth import (
     SELECTED_TENANT_COOKIE_NAME,
     is_super_admin_request,

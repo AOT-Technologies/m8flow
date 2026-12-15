@@ -29,11 +29,9 @@ Optional components start from extra Compose files or profiles: the NATS
 server and `m8flow-nats-consumer` for event triggers, the Grafana observability
 stack, and the `m8flow-mcp` Model Context Protocol (MCP) server for AI assistants.
 
-Timer polling must have one owner. The default Compose stack uses Celery Beat
-and sets `M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP=false` on the
-API. A deployment that uses Beat must set that value on every API replica and
-run exactly one Beat instance. If Beat is not deployed, use the in-process
-scheduler instead; do not enable both modes together.
+Celery Beat owns timer polling: it queues a due-timer check that a Celery
+worker runs for each tenant. The API has no scheduler of its own, so timers fire
+only when Beat and a worker are running. Run exactly one Beat instance.
 
 The following figure shows how the components connect:
 

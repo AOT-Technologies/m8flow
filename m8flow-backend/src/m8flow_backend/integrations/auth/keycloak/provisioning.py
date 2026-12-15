@@ -384,10 +384,10 @@ def ensure_backend_redirect_uri_in_keycloak_client(realm_id: str) -> None:
         return
     realm_id = str(realm_id).strip()
     backend_origin = _origin_from_url(
-        _env_public_url("SPIFFWORKFLOW_BACKEND_URL", "M8FLOW_BACKEND_URL")
+        _env_public_url("M8FLOW_BACKEND_URL")
     )
     frontend_origin = _origin_from_url(
-        _env_public_url("SPIFFWORKFLOW_BACKEND_URL_FOR_FRONTEND", "M8FLOW_BACKEND_URL_FOR_FRONTEND")
+        _env_public_url("M8FLOW_BACKEND_URL_FOR_FRONTEND")
     )
     backend_wildcard = _wildcard_from_origin(backend_origin)
     frontend_wildcard = _wildcard_from_origin(frontend_origin)
