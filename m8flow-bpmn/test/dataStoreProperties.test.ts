@@ -14,7 +14,7 @@ vi.mock('bpmn-js-properties-panel', () => ({ useService: vi.fn() }));
 vi.mock('@bpmn-io/properties-panel', () => ({ SelectEntry: vi.fn(), TextFieldEntry: vi.fn() }));
 
 import {
-  configureDataStore, declaredDataStores, DataStorePropertiesProvider, dataStorePropertiesModule, DataStoreDeclarationHandler,
+  configureDataStore, declaredDataStores, DataStorePropertiesProvider, dataStorePropertiesModule,
 } from '../lib/features/dataStoreProperties';
 
 function harness() {
@@ -29,9 +29,12 @@ function harness() {
   process.flowElements.push(reference);
   const element = { type: reference.$type, businessObject: reference };
   const factory = new BpmnFactory(moddle);
-  const commandStack = new CommandStack(new EventBus(), {});
+  const eventBus = new EventBus();
+  const commandStack = new CommandStack(eventBus, { instantiate: (Handler: any) => new Handler(moddle) });
   commandStack.register('element.updateModdleProperties', new UpdateModdlePropertiesHandler({}));
-  commandStack.register('dataStore.addDeclaration', new (DataStoreDeclarationHandler as any)(moddle));
+  const registerCommands = dataStorePropertiesModule.dataStoreCommands[1] as (eventBus: any, commandStack: any) => void;
+  registerCommands(eventBus, commandStack);
+  eventBus.fire('diagram.init');
   commandStack.register('properties-panel.multi-command-executor', {
     preExecute(commands: any[]) { commands.forEach(({ cmd, context }) => commandStack.execute(cmd, context)); },
   });
@@ -54,18 +57,65 @@ describe('persistent Data Store properties', () => {
     expect(rootElement.rootElements[0].flowElements[0].dataStoreRef.id).toBe('shared_store');
   });
 
-  it('reuses declarations and changing a key preserves the original declaration', () => {
-    const { element, factory, commandStack } = harness();
+  it('removes an unused declaration on key change and restores it on undo', async () => {
+    const { moddle, definitions, element, factory, commandStack } = harness();
+    const imported = moddle.create('bpmn:DataStore', { id: 'imported' });
+    imported.$parent = definitions;
+    definitions.rootElements.push(imported);
+    configureDataStore(element, 'ord', 'Orders', factory, commandStack);
+    const original = element.businessObject.dataStoreRef;
+    configureDataStore(element, 'orders', 'Orders', factory, commandStack);
+    const replacement = element.businessObject.dataStoreRef;
+    expect(declaredDataStores(element)).toEqual([imported, replacement]);
+    expect(moddle.ids.assigned('ord')).toBeFalsy();
+
+    commandStack.undo();
+    expect(declaredDataStores(element)).toEqual([imported, original]);
+    expect(element.businessObject.dataStoreRef).toBe(original);
+    expect(original.$parent).toBe(definitions);
+    expect(moddle.ids.assigned('ord')).toBe(original);
+    expect(moddle.ids.assigned('orders')).toBeFalsy();
+
+    commandStack.redo();
+    expect(element.businessObject.dataStoreRef).toBe(replacement);
+    expect(moddle.ids.assigned('ord')).toBeFalsy();
+    expect(moddle.ids.assigned('orders')).toBe(replacement);
+    const { xml } = await moddle.toXML(definitions);
+    const { rootElement } = await moddle.fromXML(xml);
+    expect(rootElement.rootElements.filter((node: any) => node.$type === 'bpmn:DataStore').map((store: any) => store.id))
+      .toEqual(['imported', 'orders']);
+    expect(rootElement.rootElements[0].flowElements[0].dataStoreRef.id).toBe('orders');
+
+    configureDataStore(element, 'ord', 'Old key reused', factory, commandStack);
+    expect(element.businessObject.dataStoreRef.id).toBe('ord');
+    expect(moddle.ids.assigned('ord')).toBe(element.businessObject.dataStoreRef);
+  });
+
+  it('reuses a declaration that is referenced in another pool and nested subprocess', () => {
+    const { moddle, definitions, element, factory, commandStack } = harness();
+    const otherProcess = moddle.create('bpmn:Process', { id: 'other_process' });
+    otherProcess.$parent = definitions;
+    definitions.rootElements.push(otherProcess);
+    const subprocess = moddle.create('bpmn:SubProcess', { id: 'subprocess' });
+    subprocess.$parent = otherProcess;
+    otherProcess.get('flowElements').push(subprocess);
+    const otherReference = moddle.create('bpmn:DataStoreReference', { id: 'other_reference' });
+    otherReference.$parent = subprocess;
+    subprocess.get('flowElements').push(otherReference);
+
     configureDataStore(element, 'original', 'Original', factory, commandStack);
     const original = element.businessObject.dataStoreRef;
+    configureDataStore({ businessObject: otherReference }, 'original', 'Original', factory, commandStack);
     configureDataStore(element, 'new_key', 'New store', factory, commandStack);
-    expect(declaredDataStores(element)).toHaveLength(2);
+    expect(otherReference.dataStoreRef).toBe(original);
+    expect(declaredDataStores(element)).toContain(original);
+
     configureDataStore(element, 'original', 'Renamed label', factory, commandStack);
     expect(element.businessObject.dataStoreRef).toBe(original);
-    expect(original.id).toBe('original');
-    expect(original.name).toBe('Renamed label');
+    expect(declaredDataStores(element)).toEqual([original]);
     commandStack.undo();
     expect(original.name).toBe('Original');
+    expect(otherReference.dataStoreRef).toBe(original);
   });
 
   it('registers a repo-owned editor without a shared options cache', () => {

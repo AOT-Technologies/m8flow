@@ -22,6 +22,12 @@ from .support import FIXTURES, new_tenant_id, provision_member, save_model, tena
 pytestmark = pytest.mark.usefixtures("host_db")
 
 
+def test_fresh_migration_excludes_legacy_data_store_tables(admin_engine):
+    tables = set(sa.inspect(admin_engine).get_table_names())
+    assert "m8flow_data_store" in tables
+    assert tables.isdisjoint({"json_data_store", "kkv_data_store", "kkv_data_store_entry"})
+
+
 def _prepare(tenant):
     with tenant_session(tenant) as session:
         editor = provision_member(session, tenant_id=tenant, role="editor")

@@ -38,17 +38,36 @@ core use, a caller that commits the error state can explicitly invoke
 `RetryProcessInstanceCommand`; the failed task reloads the current document
 before rerunning. A caller rollback undoes both workflow and store changes.
 
-The existing process/model permissions authorize workflow execution; this
-feature adds no store administration endpoint or separate permission bypass.
-PostgreSQL RLS and explicit tenant predicates protect the persistence table.
+## Inspecting and correcting documents
+
+Use an authorized workflow with an input-only association to read the document
+and expose it through an access-controlled workflow step. To correct it, use a
+script task with both input and output associations. Read the current document
+and apply the correction in that task so the write uses the revision it read.
+Direct database edits bypass the provider's revision checks.
+
+Existing workflow permissions govern these operations. PostgreSQL RLS and
+explicit tenant predicates protect the persistence table. A tenant-scoped page
+for finding, viewing, and correcting documents is tracked in
+[M8F-802](https://aottech.atlassian.net/browse/M8F-802).
 
 ## Installation and release dependency
 
 Apply the `persistent_data_stores` host migration before enabling the feature.
-The host uses the published `m8flow-core==1.1.0b6` package and registers its
+The host uses the published `m8flow-core==1.1.0b8` package and registers its
 Data Store provider during startup. Model validation rejects unresolved
 references on save and upload without reading or writing stored documents.
 
 Downgrading the host migration drops the Data Store table and its documents;
 back up those documents before downgrade. Older core builds cannot restore
 instances containing the new Data Store specification.
+
+## Legacy Spiff tables
+
+The host and pinned core do not create or use `json_data_store`,
+`kkv_data_store`, or `kkv_data_store_entry`. Older databases may still contain
+these tables and data. The `persistent_data_stores` migration leaves them
+intact. Legacy process-group identities and KKV entries require an explicit
+mapping to tenant IDs, store keys, and JSON documents. Before migrating or
+removing legacy tables, use a read-only inventory to establish which tables
+and rows exist in each affected database and agree on that mapping.

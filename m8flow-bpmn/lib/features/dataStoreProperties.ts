@@ -19,6 +19,17 @@ export function declaredDataStores(element: any): any[] {
   return (dataStoreDefinitions(element)?.rootElements ?? []).filter((item: any) => item.$type === 'bpmn:DataStore');
 }
 
+function usesDataStore(node: any, store: any, changingReference: any): boolean {
+  // Walk the BPMN document, including processes outside the current diagram.
+  return node.$descriptor?.properties?.some((property: any) => {
+    const value = node[property.name];
+    if (value == null || (node === changingReference && property.name === 'dataStoreRef')) return false;
+    const values = property.isMany ? value : [value];
+    if (property.isReference) return values.includes(store);
+    return values.some((child: any) => child?.$descriptor && usesDataStore(child, store, changingReference));
+  }) ?? false;
+}
+
 export function DataStoreDeclarationHandler(this: any, moddle: any) {
   this.execute = (context: any) => {
     const { definitions, store } = context;
@@ -35,8 +46,31 @@ export function DataStoreDeclarationHandler(this: any, moddle: any) {
 }
 (DataStoreDeclarationHandler as any).$inject = ['moddle'];
 
+function RemoveDataStoreDeclarationHandler(this: any, moddle: any) {
+  this.execute = (context: any) => {
+    const { definitions, store } = context;
+    context.previous = definitions.rootElements;
+    context.wasClaimed = moddle.ids.assigned(store.id) === store;
+    definitions.set('rootElements', context.previous.filter((item: any) => item !== store));
+    store.$parent = undefined;
+    if (context.wasClaimed) moddle.ids.unclaim(store.id);
+    return [context.element];
+  };
+  this.revert = (context: any) => {
+    const { definitions, store } = context;
+    if (context.wasClaimed) moddle.ids.claim(store.id, store);
+    store.$parent = definitions;
+    definitions.set('rootElements', context.previous);
+    return [context.element];
+  };
+}
+(RemoveDataStoreDeclarationHandler as any).$inject = ['moddle'];
+
 function DataStoreCommands(eventBus: any, commandStack: any) {
-  eventBus.on('diagram.init', () => commandStack.registerHandler('dataStore.addDeclaration', DataStoreDeclarationHandler));
+  eventBus.on('diagram.init', () => {
+    commandStack.registerHandler('dataStore.addDeclaration', DataStoreDeclarationHandler);
+    commandStack.registerHandler('dataStore.removeDeclaration', RemoveDataStoreDeclarationHandler);
+  });
 }
 (DataStoreCommands as any).$inject = ['eventBus', 'commandStack'];
 
@@ -44,7 +78,11 @@ function DataStoreCommands(eventBus: any, commandStack: any) {
 export function configureDataStore(element: any, key: string, name: string, factory: any, commandStack: any) {
   if (!DATA_STORE_KEY.test(key)) return;
   const definitions = dataStoreDefinitions(element);
-  let store = declaredDataStores(element).find((item: any) => item.id === key);
+  if (!definitions) return;
+  const reference = element.businessObject;
+  const previousStore = reference.dataStoreRef;
+  const stores = declaredDataStores(element);
+  let store = stores.find((item: any) => item.id === key);
   const commands: any[] = [];
   if (!store) {
     store = factory.create('bpmn:DataStore', { id: key, name });
@@ -61,8 +99,14 @@ export function configureDataStore(element: any, key: string, name: string, fact
   }
   commands.push({
     cmd: 'element.updateModdleProperties',
-    context: { element, moddleElement: element.businessObject, properties: { dataStoreRef: store, name } },
+    context: { element, moddleElement: reference, properties: { dataStoreRef: store, name } },
   });
+  if (previousStore !== store && stores.includes(previousStore) && !usesDataStore(definitions, previousStore, reference)) {
+    commands.push({
+      cmd: 'dataStore.removeDeclaration',
+      context: { element, definitions, store: previousStore },
+    });
+  }
   commandStack.execute('properties-panel.multi-command-executor', commands);
 }
 
