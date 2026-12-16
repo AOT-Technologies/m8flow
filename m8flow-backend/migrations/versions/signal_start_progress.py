@@ -9,7 +9,7 @@ from alembic import op
 from sqlalchemy.orm import Session
 
 revision = "host_signal_start_progress"
-down_revision = "merge_message_runtime_schema"
+down_revision = "core_conditional_start_schema"
 branch_labels = None
 depends_on = None
 
