@@ -1452,6 +1452,22 @@ def test_v2_search_candidate_scope_states_and_options(client, db_session):
     assert [row["id"] for row in response.get_json()["results"]] == [finished.id]
 
 
+@pytest.mark.parametrize("value", ["invalid-date", "2026-12-16T12:00:00", "0001-01-01T00:00:00+01:00"])
+def test_v2_search_returns_a_field_error_for_invalid_dates(client, db_session, value):
+    _, token = _login_user(
+        client, db_session, username="search-reviewer", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    response = client.post(
+        "/v2.0/m8flow/task-review/search",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"filters": {"created_from": value}},
+    )
+    assert response.status_code == 400
+    error = response.get_json()
+    assert error["error_code"] == "invalid_task_search"
+    assert error["errors"] == {"filters.created_from": "Expected an ISO-8601 timestamp with an offset"}
+
+
 def test_v2_search_reuses_inbox_permission_and_requires_explicit_admin_tenant(client, db_session):
     _, editor_token = _login_user(
         client, db_session, username="search-editor", groups=["t1:editor"], tenant_id="t1"

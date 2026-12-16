@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "task_search_variables"
-down_revision = "merge_message_runtime_schema"
+down_revision = "host_signal_start_backfill"
 branch_labels = None
 depends_on = None
 

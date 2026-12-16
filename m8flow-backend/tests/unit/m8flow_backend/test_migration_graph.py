@@ -12,12 +12,13 @@ from alembic.script import ScriptDirectory
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
 _PREVIOUS_HEAD = "b6c7d8e9f0a1"
-_HEAD = "host_signal_start_backfill"
-_CORE_RELEASE_REVISIONS = {"core_conditional_start_schema", "core_signal_start_progress", _HEAD}
+_SIGNAL_START_HEAD = "host_signal_start_backfill"
+_HEAD = "task_search_variables"
+_CORE_RELEASE_REVISIONS = {"core_conditional_start_schema", "core_signal_start_progress", _SIGNAL_START_HEAD}
 _FINAL_REVISIONS = {
     "merge_message_run_stats", "d8e9f0a1b2c3", "merge_message_error_timestamp",
     "a3f4e5d6c7b8", "b6c7d8e9f0a1", "merge_message_runtime_schema",
-    "persistent_data_stores", *_CORE_RELEASE_REVISIONS,
+    "persistent_data_stores", *_CORE_RELEASE_REVISIONS, _HEAD,
 }
 
 
@@ -205,21 +206,27 @@ def test_upstream_runtime_and_previous_message_heads_converge():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
     assert _required_revisions(script, "merge_message_error_timestamp") == {
         "a3f4e5d6c7b8", "b6c7d8e9f0a1", "merge_message_runtime_schema",
-        "persistent_data_stores", *_CORE_RELEASE_REVISIONS,
+        "persistent_data_stores", *_CORE_RELEASE_REVISIONS, _HEAD,
     }
     assert _required_revisions(script, "b6c7d8e9f0a1") == {
         "core_message_schema", "merge_message_host_heads", "merge_message_nats_permissions",
         "merge_message_run_stats", "merge_message_error_timestamp", "merge_message_runtime_schema",
-        "persistent_data_stores", *_CORE_RELEASE_REVISIONS,
+        "persistent_data_stores", *_CORE_RELEASE_REVISIONS, _HEAD,
     }
 
 
 def test_core_upgrade_preserves_the_installed_data_store_revision():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
-    assert _required_revisions(script, "persistent_data_stores") == _CORE_RELEASE_REVISIONS
+    assert _required_revisions(script, "persistent_data_stores") == {*_CORE_RELEASE_REVISIONS, _HEAD}
 
 
 def test_core_schema_is_installed_before_signal_start_backfill():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
-    assert script.get_revision(_HEAD).down_revision == "core_signal_start_progress"
-    assert _required_revisions(script, "core_signal_start_progress") == {_HEAD}
+    assert script.get_revision(_SIGNAL_START_HEAD).down_revision == "core_signal_start_progress"
+    assert _required_revisions(script, "core_signal_start_progress") == {_SIGNAL_START_HEAD, _HEAD}
+
+
+def test_task_search_is_the_only_upgrade_from_the_signal_start_head():
+    script = ScriptDirectory(str(_MIGRATIONS_DIR))
+    assert script.get_revision(_HEAD).down_revision == _SIGNAL_START_HEAD
+    assert _required_revisions(script, _SIGNAL_START_HEAD) == {_HEAD}
