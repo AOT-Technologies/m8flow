@@ -54,7 +54,7 @@ for finding, viewing, and correcting documents is tracked in
 ## Installation and release dependency
 
 Apply the `persistent_data_stores` host migration before enabling the feature.
-The host uses the published `m8flow-core==1.1.0b8` package and registers its
+The host uses the published `m8flow-core==1.1.0b7` package and registers its
 Data Store provider during startup. Model validation rejects unresolved
 references on save and upload without reading or writing stored documents.
 
