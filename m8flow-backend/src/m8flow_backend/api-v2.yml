@@ -1571,6 +1571,73 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /task-review/search:
+    post:
+      operationId: m8flow_backend.routes.task_review_controller.search_task_review
+      summary: Search authorized Task Review work items
+      description: Search runs within the current user's selected tenant and candidate scope. Super-admins must specify a tenant ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskReviewSearch'
+      responses:
+        '200':
+          description: Task Review search results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, pagination]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskReviewSearchRow'
+                  pagination:
+                    type: object
+                    required: [page, per_page, total]
+                    properties:
+                      page: {type: integer}
+                      per_page: {type: integer}
+                      total: {type: integer}
+                  filter_options:
+                    type: object
+                    properties:
+                      process_models:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TaskReviewFilterOption'
+                      tasks:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TaskReviewFilterOption'
+                      lane_groups:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TaskReviewFilterOption'
+                      variables:
+                        type: array
+                        items:
+                          type: object
+                          required: [process_model, scope, name, type]
+                          properties:
+                            process_model: {type: string}
+                            task_identifier: {type: string}
+                            scope: {type: string, enum: [process, task]}
+                            name: {type: string}
+                            type: {type: string, enum: [string, number, boolean, date]}
+                      variables_available: {type: boolean}
+        '400':
+          description: Invalid search criteria or missing tenant selection
+        '403':
+          description: The caller cannot access the Task Review inbox
+        '404':
+          description: The requested tenant does not exist
+        '503':
+          description: Variable search is disabled for this tenant
+
   /task-review/{work_item_id}:
     get:
       summary: Task Review — composite detail
@@ -6348,6 +6415,128 @@ components:
         type: string
       description: Current working revision returned by the catalog
   schemas:
+    TaskReviewSearch:
+      type: object
+      additionalProperties: false
+      properties:
+        tenantId: {type: string, minLength: 1, maxLength: 255}
+        page: {type: integer, minimum: 1, maximum: 21474836, default: 1}
+        per_page: {type: integer, minimum: 1, maximum: 100, default: 20}
+        include_filter_options: {type: boolean, default: false}
+        filters:
+          type: object
+          additionalProperties: false
+          properties:
+            state: {type: string, enum: [open, completed, all], default: open}
+            process_model_identifiers:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: {type: string, minLength: 1, maxLength: 255}
+            task_identifiers:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: {type: string, minLength: 1, maxLength: 255}
+            lane_group_ids:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: {type: integer, minimum: 1, maximum: 2147483647}
+            task_title_contains: {type: string, minLength: 1, maxLength: 255}
+            assignee:
+              oneOf:
+                - {type: string, enum: [me, unassigned]}
+                - {type: integer, minimum: 1, maximum: 2147483647}
+            completed_by_user_id: {type: integer, minimum: 1, maximum: 2147483647}
+            created_from: {type: string, maxLength: 40}
+            created_to: {type: string, maxLength: 40}
+            completed_from: {type: string, maxLength: 40}
+            completed_to: {type: string, maxLength: 40}
+        variables:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [scope, name, type, operator, value]
+            properties:
+              scope: {type: string, enum: [process, task]}
+              name: {type: string, minLength: 1, maxLength: 255}
+              type: {type: string, enum: [string, number, boolean, date]}
+              operator: {type: string, enum: [eq, neq, in, gt, gteq, lt, lteq, like, not_like]}
+              value:
+                oneOf:
+                  - {type: string, maxLength: 65536}
+                  - {type: number}
+                  - {type: boolean}
+                  - type: array
+                    minItems: 1
+                    maxItems: 100
+                    items:
+                      oneOf:
+                        - {type: string, maxLength: 65536}
+                        - {type: number}
+                        - {type: boolean}
+        columns:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [scope, name]
+            properties:
+              scope: {type: string, enum: [process, task]}
+              name: {type: string, minLength: 1, maxLength: 255}
+              type: {type: string, enum: [string, number, boolean, date]}
+        sort:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by]
+              properties:
+                by: {type: string, enum: [created_at, completed_at, task_title, process_model]}
+                dir: {type: string, enum: [asc, desc], default: desc}
+            - type: object
+              additionalProperties: false
+              required: [by, scope, name, type]
+              properties:
+                by: {type: string, enum: [variable]}
+                dir: {type: string, enum: [asc, desc], default: desc}
+                scope: {type: string, enum: [process, task]}
+                name: {type: string, minLength: 1, maxLength: 255}
+                type: {type: string, enum: [string, number, boolean, date]}
+    TaskReviewSearchRow:
+      type: object
+      properties:
+        id: {type: integer}
+        task_title: {type: string, nullable: true}
+        task_name: {type: string, nullable: true}
+        process_model_display_name: {type: string, nullable: true}
+        process_instance_id: {type: integer}
+        submitted_by: {type: string, nullable: true}
+        status: {type: string}
+        created_at: {type: string, nullable: true}
+        tenant_name: {type: string}
+        assignee_id: {type: integer, nullable: true}
+        completed_at: {type: string, nullable: true}
+        completed_by_user_id: {type: integer, nullable: true}
+        completed_by: {type: string, nullable: true}
+        variables:
+          type: object
+          properties:
+            process: {type: object, additionalProperties: true}
+            task: {type: object, additionalProperties: true}
+    TaskReviewFilterOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          oneOf:
+            - {type: string}
+            - {type: integer}
+        label: {type: string}
+        process_model: {type: string}
     HealthResponse:
       type: object
       properties:

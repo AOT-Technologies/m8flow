@@ -395,6 +395,8 @@ def allow_uri(
             db_session, user, _method_to_action(method), "tenant", path
         )
     action = _method_to_action(method)
+    if path == "/m8flow/task-review-access/search" and action == "create":
+        action, path = "read", "/m8flow/task-review-access"
     if path == MESSAGE_CORRELATION_PATH and action == "create":
         action = "execute"
     action, path = _process_model_version_permission(action, path)
