@@ -110,7 +110,7 @@ each process.
 
 ### Transaction cancellation and compensation
 
-With `m8flow-core` 1.1.0b7, a regular embedded subprocess can contain an inline
+With `m8flow-core` 1.1.0b8, a regular embedded subprocess can contain an inline
 undo handler defined as a `subProcess` with `triggeredByEvent="true"` and one
 compensation start event. The handler runs
 only when compensation selects its completed containing subprocess. It reads
