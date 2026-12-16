@@ -163,3 +163,46 @@ def test_cannot_claim_another_tenants_work_item():
 
     with tenant_session(tenant_b) as session:
         assert session.get(WorkItemModel, task_b).actual_owner_id is None
+
+
+def test_task_search_projection_and_configuration_enforce_postgres_rls(admin_engine):
+    from m8flow_backend import workflow
+
+    tenant_a, editor_a, instance_a, _ = _tenant_with_running_instance("search-a")
+    tenant_b, _, instance_b, _ = _tenant_with_running_instance("search-b")
+    metadata = sa.MetaData()
+    configuration = sa.Table("task_search_configuration", metadata, autoload_with=admin_engine)
+    projection = sa.Table("task_search_variable", metadata, autoload_with=admin_engine)
+
+    def insert_projection(tenant_id, instance_id):
+        return projection.insert().values(
+            m8f_tenant_id=tenant_id, process_instance_id=instance_id, process_model_identifier=MODEL,
+            scope="process", task_guid="historical-task", name="amount", configuration_version="test",
+            field_key="test", snapshot=True, number_value=42,
+        )
+
+    for tenant_id, instance_id in ((tenant_a, instance_a), (tenant_b, instance_b)):
+        with tenant_session(tenant_id) as session:
+            session.execute(configuration.insert().values(
+                m8f_tenant_id=tenant_id, process_model_identifier=MODEL, version="test", fields=[],
+            ))
+            session.execute(insert_projection(tenant_id, instance_id))
+            assert session.scalars(sa.select(configuration.c.m8f_tenant_id)).all() == [tenant_id]
+            assert session.scalars(sa.select(projection.c.process_instance_id)).all() == [instance_id]
+
+    with tenant_session(None) as session:
+        assert session.scalars(sa.select(configuration.c.m8f_tenant_id)).all() == []
+        assert session.scalars(sa.select(projection.c.process_instance_id)).all() == []
+
+    with pytest.raises(sa.exc.ProgrammingError) as denied:
+        with tenant_session(tenant_a) as session:
+            session.execute(insert_projection(tenant_b, instance_b).values(name="denied"))
+    assert denied.value.orig.sqlstate == "42501"
+
+    with tenant_session(tenant_a) as session:
+        workflow.terminate_instance(session, tenant_id=tenant_a, process_instance_id=instance_a, user_id=editor_a)
+        assert session.scalars(sa.select(projection.c.process_instance_id)).all() == [instance_a]
+        workflow.delete_instance(session, tenant_id=tenant_a, process_instance_id=instance_a)
+
+    with admin_engine.connect() as connection:
+        assert connection.scalars(sa.select(projection.c.process_instance_id)).all() == [instance_b]
