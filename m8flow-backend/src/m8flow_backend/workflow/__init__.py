@@ -3520,9 +3520,6 @@ def list_human_tasks_for_instance(
     return rows
 
 
-_TASK_ASSIGNMENT_EVENT_TYPES = ("task_claimed", "task_unclaimed", "task_reassigned", "task_taken_over")
-
-
 def list_instance_events(
     session: Session, *, tenant_id: str, process_instance_id: int
 ) -> list[dict[str, Any]]:

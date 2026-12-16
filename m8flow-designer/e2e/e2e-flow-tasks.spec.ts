@@ -17,6 +17,7 @@ import {
 } from './helpers/auth';
 import { backendFetch } from './helpers/backendApi';
 import {
+  claimInUi,
   completeTask,
   completeTaskInUi,
   hasTaskFor,
@@ -352,9 +353,11 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     const task = await waitForTask(page, id);
     let submits = 0;
     page.on('request', (r) => {
-      if (r.method() === 'POST' && r.url().includes(`/task-review/${task.id}/submit`)) submits += 1;
+      if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith(`/task-review/${task.id}/submit-claimed`)) submits += 1;
     });
     await openTask(page, task.id, taskTitle(task));
+    await claimInUi(page);
+    await expect(page.getByRole('button', { name: /^(Assign|Reassign)…$/ })).toHaveCount(0);
     const submit = page.getByRole('button', { name: 'Submit', exact: true });
 
     await submit.click();
@@ -444,6 +447,7 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     const task = await waitForTask(page, id);
     const value = `<b>bold</b> & "quotes" <img src=x onerror=alert(1)> Prüfung 测试 🚀`;
     await openTask(page, task.id, taskTitle(task));
+    await claimInUi(page);
     await page.getByLabel('Approval note').fill(value);
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page).toHaveURL(urlPathEndsWith('/task-review'));
@@ -480,6 +484,7 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     await useSession(page, reviewerCredentials());
     const task = await waitForTask(page, id);
     await openTask(page, task.id, taskTitle(task));
+    await claimInUi(page);
     // The request form's required fields first, so only the code rules decide.
     await page.getByLabel('Request title').fill('Desk');
     await page.getByLabel('Amount').fill('50');
@@ -524,16 +529,17 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     const task = await waitForTask(page, id);
     const statuses: number[] = [];
     page.on('response', (r) => {
-      if (r.request().method() === 'POST' && r.url().includes(`/task-review/${task.id}/submit`)) statuses.push(r.status());
+      if (r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/task-review/${task.id}/submit-claimed`)) statuses.push(r.status());
     });
     await openTask(page, task.id, taskTitle(task));
+    await claimInUi(page);
     await page.getByLabel('Approval note').fill('Double click');
     await page.getByRole('button', { name: 'Submit', exact: true }).dblclick();
     await expect(page).toHaveURL(urlPathEndsWith('/task-review'));
     await page.waitForLoadState('networkidle');
     const ok = statuses.filter((s) => s < 300).length;
     expect(ok, `submit responses: ${statuses.join(', ')}`).toBe(1);
-    expect(statuses.filter((s) => s >= 300 && s !== 409), 'a second submit is only refused as already completed').toEqual([]);
+    expect(statuses.filter((s) => s >= 300 && s !== 403 && s !== 409), 'a second submit is refused after completion').toEqual([]);
     expect(await hasTaskFor(page, id)).toBe(false);
     const status = await statusAsEditor(browser, id, 'complete');
 
@@ -551,6 +557,7 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     const task = await waitForTask(page, id);
     const tabB = await page.context().newPage();
     await openTask(page, task.id, taskTitle(task));
+    await claimInUi(page);
     await openTask(tabB, task.id, taskTitle(task));
 
     await page.getByLabel('Approval note').fill('From tab A');
@@ -610,9 +617,10 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     const before = await homeStats(page);
     await openTask(page, task.id, taskTitle(task));
     const note = page.getByLabel('Approval note');
+    await claimInUi(page);
     await note.fill('Retry after failure');
     const submit = page.getByRole('button', { name: 'Submit', exact: true });
-    const pattern = `**/v1.0/m8flow/task-review/${task.id}/submit`;
+    const pattern = `**/v1.0/m8flow/task-review/${task.id}/submit-claimed`;
     const errors: string[] = [];
 
     await page.route(pattern, (route) =>
@@ -660,6 +668,7 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
       const id = await start(browser, 'outcome');
       const task = await waitForTask(page, id);
       await openTask(page, task.id, taskTitle(task));
+      await claimInUi(page);
       await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
@@ -696,6 +705,7 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     expect(await withPage(browser, tenantAdminCredentials(), (ad) => instanceAction(ad, id, 'resume'))).toBeLessThan(300);
     await page.reload();
     await expect(page.getByText(suspended, { exact: true })).toHaveCount(0);
+    await claimInUi(page);
     await page.getByLabel('Approval note').fill('After resume');
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page).toHaveURL(urlPathEndsWith('/task-review'));

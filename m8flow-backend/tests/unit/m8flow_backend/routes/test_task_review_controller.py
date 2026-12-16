@@ -576,11 +576,13 @@ def _seed_finance_queue(client, db_session, monkeypatch):
     from m8flow_backend.workflow import task_assignment
     from m8flow_core import api
     from m8flow_core.models.work_item_user import WorkItemUserModel
+    from m8flow_core.services.authorization import grant_permission_to_user
 
     tenant_id = "tenant-finance"
     users, headers = {}, {}
     for name, role in (
         ("asha", "reviewer"), ("ravi", "reviewer"), ("auditor", "viewer"),
+        ("supervisor", "reviewer"), ("other_admin", "tenant-admin"),
         ("tenant_admin", "tenant-admin"), ("administrator", "super-admin"),
     ):
         if name == "auditor":
@@ -591,8 +593,12 @@ def _seed_finance_queue(client, db_session, monkeypatch):
             group = role if role == "super-admin" else f"{tenant_id}:{role}"
             user, token = _login_user(client, db_session, username=name, groups=[group], tenant_id=tenant_id)
         users[name], headers[name] = user, {"Authorization": f"Bearer {token}"}
-    for name in ("asha", "ravi", "tenant_admin"):
+    for name in ("asha", "ravi", "tenant_admin", "supervisor"):
         sync_lane_groups(db_session, user=users[name], tenant_id=tenant_id, lane_group_identifiers=["Finance"])
+    grant_permission_to_user(
+        db_session, user_id=users["supervisor"].id, permission="execute",
+        command="task.override", resource_type="tenant", resource_id=tenant_id,
+    )
     finance, audit = Group("Finance", path="/Finance"), Group("Audit", path="/Audit")
     directory_users = {name: User(name, name) for name in users}
     directory_users["disabled"] = User("disabled", "disabled", enabled=False)
@@ -600,7 +606,7 @@ def _seed_finance_queue(client, db_session, monkeypatch):
         list_groups=lambda _tenant: [finance, audit],
         list_group_members=lambda group: [
             directory_users[name] for name in (
-                ("asha", "ravi", "tenant_admin") if group == finance else ("auditor", "disabled")
+                ("asha", "ravi", "tenant_admin", "supervisor") if group == finance else ("auditor", "disabled")
             )
         ],
         get_member=lambda *, username, tenant_ref: directory_users[username],
@@ -628,9 +634,10 @@ def _can(client, headers, method, target):
     return checked.get_json()["results"][target][method]
 
 
-def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client, db_session, monkeypatch):
+@pytest.mark.parametrize("version", ("v1.0", "v2.0"))
+def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client, db_session, monkeypatch, version):
     tenant_id, users, headers, item = _seed_finance_queue(client, db_session, monkeypatch)
-    task_url = f"/v1.0/m8flow/task-review/{item.id}"
+    task_url = f"/{version}/m8flow/task-review/{item.id}"
     v2_detail = client.get(f"/v2.0/m8flow/task-review/{item.id}", headers=headers["asha"])
     assert v2_detail.status_code == 200
     assert v2_detail.get_json()["task"]["claimed_at"] is None
@@ -645,11 +652,21 @@ def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client
     assert mine.get_json()["results"][0]["assigned_to_me"] is True
     assert client.post(f"{task_url}/claim", headers=headers["ravi"], json={}).status_code == 403
     assert client.post(f"{task_url}/submit-claimed", headers=headers["ravi"], json={}).status_code == 403
-    eligible = client.get(f"{task_url}/assignees", headers=headers["asha"])
+    assert _can(client, headers["asha"], "POST", f"{task_url}/unclaim") is True
+    assert _can(client, headers["asha"], "POST", f"{task_url}/submit-claimed") is True
+    to_ravi = {"group": "/Finance", "username": "ravi", "subject": "ravi", "comment": "Coverage"}
+    for name in ("asha", "ravi", "supervisor"):
+        assert _can(client, headers[name], "GET", f"{task_url}/assignees") is False
+        assert client.get(f"{task_url}/assignees", headers=headers[name]).status_code == 403
+        assert _can(client, headers[name], "POST", f"{task_url}/reassign") is False
+        assert client.post(f"{task_url}/reassign", headers=headers[name], json=to_ravi).status_code == 403
+    assert _can(client, headers["supervisor"], "POST", f"{task_url}/take-over") is True
+    assert _can(client, headers["other_admin"], "POST", f"{task_url}/take-over") is False
+    assert _can(client, headers["other_admin"], "GET", f"{task_url}/assignees") is True
+    eligible = client.get(f"{task_url}/assignees", headers=headers["other_admin"])
     assert [group["name"] for group in eligible.get_json()["groups"]] == ["Finance"]
     assert client.post(
-        f"{task_url}/reassign", headers=headers["asha"],
-        json={"group": "/Finance", "username": "ravi", "subject": "ravi", "comment": "Coverage"},
+        f"{task_url}/reassign", headers=headers["other_admin"], json=to_ravi,
     ).status_code == 200
     cross_group = {"group": "/Audit", "username": "auditor", "subject": "auditor"}
     for name in ("asha", "ravi", "tenant_admin"):
@@ -723,15 +740,35 @@ def test_tenant_admin_assigns_unclaimed_task_without_claiming(client, db_session
     assert [row["event_type"] for row in activity] == ["task_reassigned"]
     assert activity[0]["assignment"]["from_name"] is None
     assert activity[0]["assignment"]["comment"] == "Please cover"
-    # The new owner can hand the claim on without override.
-    assert client.post(
-        f"{task_url}/reassign", headers=headers["ravi"],
-        json={"group": "/Finance", "username": "asha", "subject": "asha"},
-    ).status_code == 200
+    # The new owner can work and release their own claim.
+    assert _can(client, headers["ravi"], "POST", f"{task_url}/submit-claimed") is True
+    assert client.post(f"{task_url}/unclaim", headers=headers["ravi"], json={}).status_code == 200
     # Shared-realm non-admin regression.
     for name in ("asha", "ravi"):
         assert client.get("/v1.0/onboarding", headers=headers[name]).status_code == 200
         assert client.get("/v1.0/tasks", headers=headers[name]).status_code == 200
+
+
+def test_current_owner_respects_command_denies_in_permission_checks_and_routes(client, db_session, monkeypatch):
+    from m8flow_core.services.authorization import grant_permission_to_user
+
+    _, users, headers, item = _seed_finance_queue(client, db_session, monkeypatch)
+    task_url = f"/v2.0/m8flow/task-review/{item.id}"
+    reviewer = headers["asha"]
+    assert client.post(f"{task_url}/claim", headers=reviewer, json={}).status_code == 200
+    for command in ("task.unclaim", "task.complete"):
+        grant_permission_to_user(
+            db_session, user_id=users["asha"].id, permission="execute", command=command,
+            resource_type="task", resource_id=item.task_guid, grant_type="deny",
+        )
+    db_session.commit()
+
+    for action in ("unclaim", "submit-claimed"):
+        url = f"{task_url}/{action}"
+        assert _can(client, reviewer, "POST", url) is False
+        assert client.post(url, headers=reviewer, json={}).status_code == 403
+    db_session.refresh(item)
+    assert item.actual_owner_id == users["asha"].id
 
 
 # --------------------------------------------------------------------------

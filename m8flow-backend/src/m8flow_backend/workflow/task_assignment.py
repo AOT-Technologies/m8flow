@@ -63,6 +63,8 @@ def assignee_choices(
     try:
         directory, _, groups, original = _directory_groups(session, task, actor)
         selected = _directory_group(groups, group_key) if group_key else original
+        if selected is None and len(groups) == 1:
+            selected = groups[0]
         members = directory.list_group_members(selected) if selected is not None else []
     except ProviderUnavailable as exc:
         raise ApiError("directory_unavailable", "The tenant directory is unavailable", 503) from exc

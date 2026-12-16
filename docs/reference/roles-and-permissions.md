@@ -101,15 +101,16 @@ from the database as well as from the file.
 - [Manage tenants and members](../how-to/manage-tenants-and-members.md)
 ## Task Review assignment
 
-Claim and reassign are separate actions. Tenant admin and Super Admin manage
-assignments in the selected tenant through the `task.override` grant
-(`manage-task-assignments` in `m8flow.yml`). There's no separate supervisor role.
+Claim and reassign are separate actions. Tenant Admin and Super Admin can assign
+and reassign in the selected tenant. Tenant Admin receives the `task.override`
+grant through `manage-task-assignments` in `m8flow.yml`. An explicit
+`task.override` grant can also allow takeover and completion on behalf.
 
 | Action | Unclaimed task | Claimed by you | Claimed by someone else |
 |---|---|---|---|
 | Claim | Eligible reviewer | Not applicable | Not applicable |
 | Release | Not applicable | Owner | Not applicable |
-| Reassign within the task's group | Tenant admin, Super Admin | Owner, tenant admin, Super Admin | Tenant admin, Super Admin |
+| Reassign within the task's group | Tenant Admin, Super Admin | Tenant Admin, Super Admin | Tenant Admin, Super Admin |
 | Reassign to another group | Super Admin | Super Admin | Super Admin |
 | Take over | Not applicable | Not applicable | Tenant admin in the task's group, Super Admin |
 | Complete | Eligible reviewer | Owner | Tenant admin, Super Admin |

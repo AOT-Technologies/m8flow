@@ -147,10 +147,9 @@ caller has it. Task rows include the assignee display name, whether the caller
 owns the task, and its claim time in UTC.
 
 Use `POST /v1.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
-`unclaim`, `reassign`, `take-over`, and `submit-claimed`. Reassign doesn't need
-a prior claim: an owner can hand off their own claim, and an assignment manager
-can assign an unclaimed task or another user's claim. Use the concrete URI and
-method with `permissions-check` to decide which actions to show.
+`unclaim`, `reassign`, `take-over`, and `submit-claimed`. Tenant Admin and
+Super Admin can assign an unclaimed task or reassign an existing claim. Use the
+concrete URI and method with `permissions-check` to decide which actions to show.
 
 `GET /v1.0/m8flow/task-review/{work_item_id}/assignees` returns the groups
 and active users available to the caller. For a handoff, send the returned

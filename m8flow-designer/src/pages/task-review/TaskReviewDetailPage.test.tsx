@@ -145,7 +145,9 @@ describe('TaskReviewDetailPage', () => {
       ...ready,
       task: { ...ready.task, status: 'CLAIMED', assigned_to_me: true, claimed_at: '2026-12-01T09:00:00Z' },
     });
-    vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim']));
+    vi.mocked(checkTaskAssignmentActions)
+      .mockResolvedValueOnce(new Set(['claim']))
+      .mockResolvedValueOnce(new Set(['unclaim', 'submit-claimed']));
     mockSubmit.mockResolvedValueOnce({});
     renderDetail();
     expect(await screen.findByRole('button', { name: 'Claim' })).toBeEnabled();
@@ -154,6 +156,8 @@ describe('TaskReviewDetailPage', () => {
     expect(await screen.findByText('With me')).toBeInTheDocument();
     expect(screen.getByText(/^Since /)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Release' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Assign…|Reassign…/ })).not.toBeInTheDocument();
     expect(mockSubmit).toHaveBeenCalledWith(42, 'claim', {});
   });
 

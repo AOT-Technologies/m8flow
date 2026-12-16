@@ -232,10 +232,15 @@ function taskActionPath(taskId: number, action: TaskAssignmentAction | 'assignee
 }
 
 export async function checkTaskAssignmentActions(taskId: number): Promise<Set<TaskAssignmentAction>> {
-  const permissions = await checkPermissions(
-    Object.fromEntries(taskActions.map((action) => [taskActionPath(taskId, action), ['POST']])),
-  );
-  return new Set(taskActions.filter((action) => permissions[taskActionPath(taskId, action)]?.POST));
+  const assignees = taskActionPath(taskId, 'assignees');
+  const permissions = await checkPermissions({
+    ...Object.fromEntries(taskActions.map((action) => [taskActionPath(taskId, action), ['POST']])),
+    [assignees]: ['GET'],
+  });
+  return new Set(taskActions.filter((action) =>
+    permissions[taskActionPath(taskId, action)]?.POST &&
+    (action !== 'reassign' || permissions[assignees]?.GET),
+  ));
 }
 
 export type AssigneeChoice = { username: string; subject: string; name: string };

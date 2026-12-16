@@ -14,6 +14,7 @@ import {
 } from './helpers/auth';
 import { backendFetch } from './helpers/backendApi';
 import {
+  claimInUi,
   completeTask,
   completeTaskInUi,
   gotoHome,
@@ -102,6 +103,7 @@ test.describe('Process flow: multi-step and conditional workflows', { tag: ['@wo
     await useSession(page, reviewerCredentials());
     const first = await waitForTask(page, id, step1.name);
     await page.goto(`/task-review/${first.id}`);
+    await claimInUi(page);
     await page.getByLabel('Reviewer note').fill('Looks fine');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(page).toHaveURL(urlPathEndsWith('/task-review'));
@@ -157,6 +159,7 @@ test.describe('Process flow: multi-step and conditional workflows', { tag: ['@wo
     await useSession(page, reviewerCredentials());
     const first = await waitForTask(page, id, step1.name);
     await page.goto(`/task-review/${first.id}`);
+    await claimInUi(page);
     await page.getByLabel('Reviewer note').fill('Not needed');
     await page.getByRole('button', { name: 'Reject', exact: true }).click();
     await expect(page).toHaveURL(urlPathEndsWith('/task-review'));
@@ -218,6 +221,7 @@ test.describe('Process flow: multi-step and conditional workflows', { tag: ['@wo
 
     // The failing script runs inside the approval submit, so Submit shows an error.
     await page.goto(`/task-review/${task.id}`);
+    await claimInUi(page);
     await page.getByLabel('Approval note').fill('Go on');
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     const alert = page.getByRole('alert');
@@ -320,6 +324,7 @@ test.describe('Process flow: multi-step and conditional workflows', { tag: ['@wo
         const stats = await homeStats(sub);
         await sub.goto(`/task-review/${task.id}`);
         await expect(sub.getByRole('heading', { level: 1, name: taskTitle(task), exact: true })).toBeVisible();
+        await claimInUi(sub);
         await sub.getByLabel('Request details').fill(`Laptop for E2E ${flow.stamp}`);
         await sub.getByRole('button', { name: 'Submit', exact: true }).click();
         await expect(sub).toHaveURL(urlPathEndsWith('/task-review'));
