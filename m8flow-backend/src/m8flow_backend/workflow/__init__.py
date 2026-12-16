@@ -565,7 +565,7 @@ def reconcile_process_model_timer_starts(
 def _published_signal_start_definition_ids(
     session: Session, *, tenant_id: str, model_id: str, legacy_definition_id: int,
 ) -> set[int]:
-    from m8flow_backend.catalog import PROCESS_MODEL_STATUS_PUBLISHED, versions
+    from m8flow_backend.catalog import PROCESS_MODEL_STATUS_PUBLISHED, versioned, versions
 
     model = versions.write_state(session, tenant_id, model_id)
     if model is None:
@@ -575,17 +575,44 @@ def _published_signal_start_definition_ids(
 
     release = versions.release(session, model, model.latest_version)
     if release is None:
-        return set()
-    digests = [versions.definition_digest(release, name) for name in versions.bpmn_names(release.contents)]
-    definition_ids = set(session.scalars(select(BpmnProcessDefinitionModel.id).where(
+        raise ApiError("published_release_not_found", "The published process model has no release to reconcile.", 500)
+    bpmn_names = versions.bpmn_names(release.contents)
+    digests = [versions.definition_digest(release, name) for name in bpmn_names]
+    definitions = select(BpmnProcessDefinitionModel.id).where(
         BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
         BpmnProcessDefinitionModel.properties_json[PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY].as_string() == model_id,
+    )
+    definition_ids = set(session.scalars(definitions.where(
         BpmnProcessDefinitionModel.process_xml_digest.in_(digests),
     )))
-    if not definition_ids and release.published_at is None:
+    if digests and len(definition_ids) == len(digests):
+        return definition_ids
+    if release.published_at is None:
         # An imported legacy baseline can be published before its release is deployed.
-        return {legacy_definition_id}
-    return definition_ids
+        return definition_ids or {legacy_definition_id}
+
+    reference = versions.definition_reference(release)
+    LOGGER.warning(
+        "Matched %s of %s BPMN definition digests for published release %s of %s in tenant %s during Signal Start reconciliation",
+        len(definition_ids), len(digests), reference, sanitize_log_value(model_id), sanitize_log_value(tenant_id),
+    )
+    definition_ids.update(session.scalars(definitions.where(
+        BpmnProcessDefinitionModel.bpmn_version_control_type == "m8flow_release",
+        BpmnProcessDefinitionModel.bpmn_version_control_identifier == reference,
+    )))
+    if bpmn_names and len(definition_ids) == len(bpmn_names):
+        return definition_ids
+
+    # The timer definition may come from the working draft. Reuse it only if
+    # it represents the entire published release and its sources still match.
+    if len(bpmn_names) == 1:
+        legacy = session.scalar(definitions.with_only_columns(BpmnProcessDefinitionModel).where(
+            BpmnProcessDefinitionModel.id == legacy_definition_id,
+        ))
+        xml = versioned.bpmn_xml(release.contents, bpmn_names[0])
+        if legacy is not None and _same_definition_sources(legacy, xml, versioned.dmn_xml(release.contents, xml)):
+            return {legacy_definition_id}
+    raise ApiError("published_definition_not_found", "Could not resolve the published BPMN definitions for Signal Starts.", 500)
 
 
 def _sync_model_signal_starts(

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask
 from sqlalchemy import event, select
 
+from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel
 from m8flow_core.models.signals import SignalDeliveryModel, SignalPublicationModel
@@ -485,7 +486,7 @@ def exercise_multifile_start_release():
         assert workflow.run_due(session, tenant_id=tenant_id) == 0
 
 
-def exercise_multifile_start_timer_reconciliation():
+def exercise_multifile_start_timer_reconciliation(definition_metadata):
     tenant_id = new_tenant_id("signal-timer-reconciliation")
     model_id = "signals/timer-and-signal"
     timer_file = FIXTURES / "timer_start" / "row05-timer-plus-manual-start.bpmn"
@@ -503,14 +504,34 @@ def exercise_multifile_start_timer_reconciliation():
         versioned.publish(session, model, user_id=user_id, username=f"editor-{tenant_id}")
         release = versions.release(session, model, model.latest_version)
         signal_digest = versions.definition_digest(release, "signal.bpmn")
+        deployed = session.scalars(select(BpmnProcessDefinitionModel).where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            BpmnProcessDefinitionModel.process_xml_digest.in_([
+                versions.definition_digest(release, "timer.bpmn"), signal_digest,
+            ]),
+        )).all()
+        assert len(deployed) == 2
+        signal_definition = next(row for row in deployed if row.process_xml_digest == signal_digest)
+        signal_definition_id = signal_definition.id
+        if definition_metadata == "partial_digest_mismatch":
+            signal_definition.process_xml_digest = f"old-digest-{signal_definition_id}"
+        if definition_metadata in {"digest_mismatch", "unresolved"}:
+            for row in deployed:
+                row.process_xml_digest = f"old-digest-{row.id}"
+                if definition_metadata == "unresolved":
+                    row.bpmn_version_control_identifier = None
         original_timer = session.execute(timer_schedule).one()
         publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
         versioned.remove_file(model, "signal.bpmn")
 
     with Flask(__name__).app_context(), tenant_session(tenant_id) as session:
         result = reconcile_published_timer_start_models(session, tenant_id=tenant_id, user_id=user_id, apply=True)
-        assert result.reconciled == [model_id]
-        assert result.failures == {}
+        if definition_metadata == "unresolved":
+            assert result.reconciled == []
+            assert result.failures == {model_id: "Could not resolve the published BPMN definitions for Signal Starts."}
+        else:
+            assert result.reconciled == [model_id]
+            assert result.failures == {}
         assert session.execute(timer_schedule).one() == original_timer
         workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
 
@@ -521,5 +542,39 @@ def exercise_multifile_start_timer_reconciliation():
             ProcessInstanceModel.m8f_tenant_id == tenant_id,
             ProcessInstanceModel.process_model_identifier == model_id,
         )).one()
-        assert started.bpmn_process_definition.process_xml_digest == signal_digest
-        assert session.execute(timer_schedule).one() == original_timer
+        assert started.bpmn_process_definition_id == signal_definition_id
+        if definition_metadata != "unresolved":
+            assert session.execute(timer_schedule).one() == original_timer
+
+
+def exercise_single_file_signal_start_legacy_fallback():
+    tenant_id = new_tenant_id("signal-start-legacy-fallback")
+    model_id = "signals/start"
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        model = publish_model(session, tenant_id, user_id, model_id, signal_model("start"))
+        release = versions.release(session, model, model.latest_version)
+        legacy = session.scalars(select(BpmnProcessDefinitionModel).where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            BpmnProcessDefinitionModel.process_xml_digest == versions.definition_digest(release, "signal.bpmn"),
+        )).one()
+        legacy_id = legacy.id
+        legacy.process_xml_digest = f"old-digest-{legacy_id}"
+        legacy.bpmn_version_control_type = None
+        legacy.bpmn_version_control_identifier = None
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
+
+    with tenant_session(tenant_id) as session:
+        workflow.reconcile_process_model_timer_starts(
+            session, tenant_id=tenant_id, process_model_identifier=model_id, user_id=user_id,
+            status="published", active_definition_id=legacy_id,
+        )
+        workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+
+    with tenant_session(tenant_id) as session:
+        assert workflow.run_due(session, tenant_id=tenant_id) == 1
+        started = session.scalars(select(ProcessInstanceModel).where(
+            ProcessInstanceModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceModel.process_model_identifier == model_id,
+        )).one()
+        assert started.bpmn_process_definition_id == legacy_id

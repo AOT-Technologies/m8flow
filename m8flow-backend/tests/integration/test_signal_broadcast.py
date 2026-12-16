@@ -58,8 +58,10 @@ def test_signal_starts_follow_all_published_files_and_captured_release():
     exercise_multifile_start_release()
 
 
-def test_timer_reconciliation_preserves_secondary_signal_start():
-    exercise_multifile_start_timer_reconciliation()
+@pytest.mark.parametrize("definition_metadata", ["intact", "partial_digest_mismatch", "digest_mismatch", "unresolved"])
+def test_timer_reconciliation_preserves_secondary_signal_start(definition_metadata, caplog):
+    exercise_multifile_start_timer_reconciliation(definition_metadata)
+    assert ("BPMN definition digests for published release" in caplog.text) == (definition_metadata != "intact")
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3])

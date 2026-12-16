@@ -12,6 +12,7 @@ from integration.signal_broadcast_support import (
     exercise_multifile_start_release,
     exercise_multifile_start_timer_reconciliation,
     exercise_saturated_scheduler,
+    exercise_single_file_signal_start_legacy_fallback,
     exercise_start_across_published_models,
     exercise_start_delivery_retry,
     exercise_start_lifecycle,
@@ -60,8 +61,14 @@ def test_signal_starts_follow_all_published_files_and_captured_release():
     exercise_multifile_start_release()
 
 
-def test_timer_reconciliation_preserves_secondary_signal_start():
-    exercise_multifile_start_timer_reconciliation()
+@pytest.mark.parametrize("definition_metadata", ["intact", "partial_digest_mismatch", "digest_mismatch", "unresolved"])
+def test_timer_reconciliation_preserves_secondary_signal_start(definition_metadata, caplog):
+    exercise_multifile_start_timer_reconciliation(definition_metadata)
+    assert ("BPMN definition digests for published release" in caplog.text) == (definition_metadata != "intact")
+
+
+def test_timer_reconciliation_falls_back_to_matching_legacy_definition():
+    exercise_single_file_signal_start_legacy_fallback()
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3])
