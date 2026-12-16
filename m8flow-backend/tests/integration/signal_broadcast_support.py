@@ -5,10 +5,10 @@
 """Broadcast acceptance scenarios shared by SQLite and PostgreSQL/RLS tests."""
 
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Flask
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel
@@ -25,11 +25,11 @@ from .signal_event_subprocess_support import signal_model as signal_handler_mode
 from .support import FIXTURES, new_tenant_id, provision_member, tenant_session
 
 
-def signal_model(kind: str, *, signal: str = "Notice") -> str:
+def signal_model(kind: str, *, signal: str = "Notice", signal_id: str = "notice") -> str:
     def flow(source, target):
         return f'<sequenceFlow id="{source}_{target}" sourceRef="{source}" targetRef="{target}"/>'
 
-    event = '<signalEventDefinition signalRef="notice"/>'
+    event = f'<signalEventDefinition signalRef="{signal_id}"/>'
     if kind == "start":
         body = f'<startEvent id="start">{event}</startEvent>' + flow("start", "end")
     else:
@@ -55,7 +55,7 @@ def signal_model(kind: str, *, signal: str = "Notice") -> str:
         body += '<endEvent id="end"/>'
     return (
         '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:signals">'
-        f'<signal id="notice" name="{signal}"/><signal id="other_notice" name="Other"/>'
+        f'<signal id="{signal_id}" name="{signal}"/><signal id="other_notice" name="Other"/>'
         '<process id="process" isExecutable="true">'
         + body + '</process></definitions>'
     )
@@ -237,13 +237,13 @@ def exercise_broadcast(*, throw_kind="throw", catch_kind="catch", use_celery=Fal
     foreign_tenant = new_tenant_id("foreign-broadcast")
     with tenant_session(tenant_id) as session:
         user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
-        publish_model(session, tenant_id, user_id, "signals/wait", signal_model(catch_kind))
-        publish_model(session, tenant_id, user_id, "signals/start", signal_model("start"))
-        publish_model(session, tenant_id, user_id, "signals/throw", signal_model(throw_kind))
+        publish_model(session, tenant_id, user_id, "signals/wait", signal_model(catch_kind, signal_id="catch_notice"))
+        publish_model(session, tenant_id, user_id, "signals/start", signal_model("start", signal_id="start_notice"))
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model(throw_kind, signal_id="throw_notice"))
     with tenant_session(foreign_tenant) as session:
         foreign_user = provision_member(session, tenant_id=foreign_tenant, role="editor").id
-        publish_model(session, foreign_tenant, foreign_user, "signals/wait", signal_model("catch"))
-        publish_model(session, foreign_tenant, foreign_user, "signals/start", signal_model("start"))
+        publish_model(session, foreign_tenant, foreign_user, "signals/wait", signal_model("catch", signal_id="catch_notice"))
+        publish_model(session, foreign_tenant, foreign_user, "signals/start", signal_model("start", signal_id="start_notice"))
     with tenant_session(foreign_tenant) as session:
         foreign_id = workflow.start(
             session, tenant_id=foreign_tenant, user_id=foreign_user, process_model_identifier="signals/wait",
@@ -307,6 +307,112 @@ def exercise_broadcast(*, throw_kind="throw", catch_kind="catch", use_celery=Fal
             ProcessInstanceModel.m8f_tenant_id == foreign_tenant,
             ProcessInstanceModel.process_model_identifier == "signals/start",
         )) is None
+
+
+def exercise_start_across_published_models():
+    tenant_id = new_tenant_id("signal-start-models")
+    receiver_models = ("signals/first", "signals/second")
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        for model_id, signal_id in zip(receiver_models, ("first_notice", "second_notice"), strict=True):
+            publish_model(session, tenant_id, user_id, model_id, signal_model("start", signal_id=signal_id))
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw", signal_id="throw_notice"))
+    with tenant_session(tenant_id) as session:
+        emitter = workflow.start(
+            session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw",
+        )
+        emitter_id = emitter.id
+
+    instances = select(
+        ProcessInstanceModel.process_model_identifier, ProcessInstanceModel.id, ProcessInstanceModel.status,
+    ).where(
+        ProcessInstanceModel.m8f_tenant_id == tenant_id,
+        ProcessInstanceModel.process_model_identifier.in_(receiver_models),
+    ).order_by(ProcessInstanceModel.process_model_identifier)
+    with tenant_session(tenant_id) as session:
+        publication = session.scalars(select(SignalPublicationModel).where(
+            SignalPublicationModel.m8f_tenant_id == tenant_id,
+        )).one()
+        assert publication.source_process_instance_id == emitter_id
+        assert publication.signal_name == "Notice"
+        deliveries = select(SignalDeliveryModel.status, SignalDeliveryModel.process_instance_id).where(
+            SignalDeliveryModel.m8f_tenant_id == tenant_id,
+            SignalDeliveryModel.publication_id == publication.id,
+        )
+        assert session.execute(deliveries).all() == [("pending", None), ("pending", None)]
+        assert session.execute(instances).all() == []
+
+        assert workflow.run_due(session, tenant_id=tenant_id) == 2
+        started = session.execute(instances).all()
+        assert [(model_id, status) for model_id, _, status in started] == [
+            (model_id, "complete") for model_id in receiver_models
+        ]
+        assert set(session.execute(deliveries)) == {("delivered", instance_id) for _, instance_id, _ in started}
+
+    with tenant_session(tenant_id) as session:
+        assert workflow.run_due(session, tenant_id=tenant_id) == 0
+        assert session.execute(instances).all() == started
+
+
+def exercise_start_delivery_retry():
+    tenant_id = new_tenant_id("signal-start-retry")
+    receiver_model = "signals/start"
+    failure_message = "Transient signal delivery failure"
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        publish_model(session, tenant_id, user_id, receiver_model, signal_model("start", signal_id="start_notice"))
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw", signal_id="throw_notice"))
+    with tenant_session(tenant_id) as session:
+        workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+
+    deliveries = select(SignalDeliveryModel).where(SignalDeliveryModel.m8f_tenant_id == tenant_id)
+    instances = select(ProcessInstanceModel).where(
+        ProcessInstanceModel.m8f_tenant_id == tenant_id,
+        ProcessInstanceModel.process_model_identifier == receiver_model,
+    )
+    with tenant_session(tenant_id) as session:
+        delivery = session.scalars(deliveries).one()
+        assert delivery.status == "pending"
+        assert delivery.attempts == 0
+        delivery_id = delivery.id
+
+        @event.listens_for(session, "before_flush")
+        def fail_delivery_flush(flushing_session, _flush_context, _instances):
+            # The receiver insert has already flushed when the receipt gains its instance ID.
+            for row in flushing_session.dirty:
+                if isinstance(row, SignalDeliveryModel) and row.id == delivery_id and row.status == "delivered":
+                    raise RuntimeError(failure_message)
+
+        assert workflow.run_due(session, tenant_id=tenant_id, now=datetime.now(timezone.utc)) == 1
+
+    with tenant_session(tenant_id) as session:
+        delivery = session.scalars(deliveries).one()
+        assert delivery.id == delivery_id
+        assert delivery.status == "pending"
+        assert delivery.attempts == 1
+        assert delivery.last_error == failure_message
+        assert delivery.process_instance_id is None
+        assert delivery.delivered_at is None
+        assert session.scalars(instances).all() == []
+        retry_at = delivery.retry_at
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+
+    with tenant_session(tenant_id) as session:
+        assert workflow.run_due(session, tenant_id=tenant_id, now=retry_at - timedelta(microseconds=1)) == 0
+        assert session.scalars(instances).all() == []
+        assert workflow.run_due(session, tenant_id=tenant_id, now=retry_at) == 1
+
+    with tenant_session(tenant_id) as session:
+        delivery = session.scalars(deliveries).one()
+        receiver = session.scalars(instances).one()
+        assert delivery.id == delivery_id
+        assert delivery.status == "delivered"
+        assert delivery.attempts == 2
+        assert delivery.process_instance_id == receiver.id
+        assert receiver.status == "complete"
+        assert workflow.run_due(session, tenant_id=tenant_id, now=retry_at + timedelta(seconds=1)) == 0
+        assert session.scalars(instances).one().id == receiver.id
 
 
 def exercise_start_lifecycle(status):

@@ -12,6 +12,8 @@ from integration.signal_broadcast_support import (
     exercise_multifile_start_release,
     exercise_multifile_start_timer_reconciliation,
     exercise_saturated_scheduler,
+    exercise_start_across_published_models,
+    exercise_start_delivery_retry,
     exercise_start_lifecycle,
     exercise_tenant_poll_rotation,
 )
@@ -30,6 +32,14 @@ def test_broadcast_three_instances_and_signal_start_exactly_once(throw_kind, cat
 
 def test_celery_poller_drains_durable_broadcast_in_bounded_batches():
     exercise_broadcast(use_celery=True, limit=1)
+
+
+def test_signal_throw_starts_two_published_models_exactly_once():
+    exercise_start_across_published_models()
+
+
+def test_failed_signal_start_delivery_retries_exactly_once():
+    exercise_start_delivery_retry()
 
 
 @pytest.mark.parametrize("interrupting", [True, False], ids=["interrupting", "non-interrupting"])
