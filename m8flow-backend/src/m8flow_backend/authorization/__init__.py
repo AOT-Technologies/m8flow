@@ -635,7 +635,7 @@ def _allow_task_review_action(
         )
     if owner_id == user.id:
         return _allows_task_command(session, user, task, "task.complete")
-    return can_override_tasks(session, user, tenant_id)
+    return False  # Non-owners take over first.
 
 
 def user_has_permission(

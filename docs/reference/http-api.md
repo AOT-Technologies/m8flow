@@ -157,7 +157,8 @@ and active users available to the caller. For a handoff, send the returned
 The original reviewer group remains the task's queue if the new owner releases it.
 
 The existing `/submit` route still claims and completes in one request.
-The Designer uses `/submit-claimed` to submit an existing claim. Assignment
+The Designer uses `/submit-claimed` to submit an existing claim. Only the
+current owner can submit a claim; an admin takes the task over first. Assignment
 events appear in Task Review activity and process instance history.
 
 ## Start a process instance

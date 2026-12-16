@@ -172,19 +172,31 @@ def test_external_form_completion_guard_follows_a_recorded_task_handoff(app, db_
         with pytest.raises(ApiError, match="external form"):
             _guard(db_session, task)
 
-        db_session.add(ProcessInstanceEventModel(
-            m8f_tenant_id=TENANT,
-            process_instance_id=task.process_instance_id,
-            task_guid=task.task_guid,
-            event_type="task_reassigned",
-            user_id=1,
-            occurred_at=task.claimed_at,
-            assignment={"work_item_id": task.id, "from_user_id": 1, "to_user_id": 2},
-        ))
-        db_session.flush()
+        def record(event_type, seconds):
+            db_session.add(ProcessInstanceEventModel(
+                m8f_tenant_id=TENANT,
+                process_instance_id=task.process_instance_id,
+                task_guid=task.task_guid,
+                event_type=event_type,
+                user_id=1,
+                occurred_at=datetime.fromtimestamp(seconds, timezone.utc),
+                assignment={"work_item_id": task.id, "from_user_id": 1, "to_user_id": 2},
+            ))
+            db_session.flush()
+
+        record("task_claimed", 40)
+        # The handoff is found even when its time doesn't match claimed_at exactly.
+        record("task_reassigned", 49.9995)
         _guard(db_session, task)
 
         _link(db_session, task, status="notified", recipient_user_id=2)
+        with pytest.raises(ApiError, match="external form"):
+            _guard(db_session, task)
+
+        # A later ordinary claim brings back the original secure-link rule.
+        task.actual_owner_id = 3
+        record("task_unclaimed", 60)
+        record("task_claimed", 61)
         with pytest.raises(ApiError, match="external form"):
             _guard(db_session, task)
 

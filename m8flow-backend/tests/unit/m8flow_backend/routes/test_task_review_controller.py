@@ -654,6 +654,10 @@ def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client
     assert client.post(f"{task_url}/submit-claimed", headers=headers["ravi"], json={}).status_code == 403
     assert _can(client, headers["asha"], "POST", f"{task_url}/unclaim") is True
     assert _can(client, headers["asha"], "POST", f"{task_url}/submit-claimed") is True
+    # Admins can't complete someone else's claim; they take over first.
+    for name in ("tenant_admin", "administrator"):
+        assert _can(client, headers[name], "POST", f"{task_url}/submit-claimed") is False
+        assert client.post(f"{task_url}/submit-claimed", headers=headers[name], json={}).status_code == 403
     to_ravi = {"group": "/Finance", "username": "ravi", "subject": "ravi", "comment": "Coverage"}
     for name in ("asha", "ravi", "supervisor"):
         assert _can(client, headers[name], "GET", f"{task_url}/assignees") is False
@@ -678,6 +682,7 @@ def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client
     taken = client.post(f"{task_url}/take-over", headers=headers["tenant_admin"], json={})
     assert taken.status_code == 200, taken.get_json()
     assert taken.get_json()["assigned_to_me"] is True
+    assert _can(client, headers["tenant_admin"], "POST", f"{task_url}/submit-claimed") is True
     assert client.post(
         f"{task_url}/reassign", headers=headers["administrator"],
         json={**cross_group, "username": "disabled", "subject": "disabled"},

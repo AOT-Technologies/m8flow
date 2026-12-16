@@ -253,18 +253,24 @@ def _reject_in_app_completion_of_external_form_task(
     from m8flow_backend.models.external_form_request import OPEN_STATUSES, ExternalFormRequestModel
     from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
 
-    # A recorded handoff makes only the new owner's link eligible to complete
-    # the task. An ordinary claim preserves the existing secure-link rule.
-    current_handoff = task.actual_owner_id is not None and task.claimed_at is not None and session.scalar(
-        select(exists().where(
+    # When the latest ownership change was a handoff, only the new owner's link
+    # can complete the task. An ordinary claim keeps the existing secure-link rule.
+    latest_ownership_event = session.scalar(
+        select(ProcessInstanceEventModel.event_type)
+        .where(
             ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
             ProcessInstanceEventModel.process_instance_id == task.process_instance_id,
             ProcessInstanceEventModel.task_guid == task.task_guid,
-            ProcessInstanceEventModel.occurred_at == task.claimed_at,
-            ProcessInstanceEventModel.event_type.in_(("task_reassigned", "task_taken_over")),
-            ProcessInstanceEventModel.assignment.is_not(None),
-        ))
+            ProcessInstanceEventModel.event_type.in_(
+                ("task_claimed", "task_unclaimed", "task_reassigned", "task_taken_over")
+            ),
+        )
+        .order_by(ProcessInstanceEventModel.occurred_at.desc(), ProcessInstanceEventModel.id.desc())
+        .limit(1)
     )
+    current_handoff = task.actual_owner_id is not None and latest_ownership_event in {
+        "task_reassigned", "task_taken_over",
+    }
     open_requests = (
         session.query(ExternalFormRequestModel.id)
         .filter(
