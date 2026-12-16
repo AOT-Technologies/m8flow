@@ -283,6 +283,9 @@ def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
     ("conversationLink", "Conversations are not supported"),
     ("conversationAssociation", "Conversations are not supported"),
     ("choreographyRef", "Choreographies are not supported"),
+    ("choreographyTask", "Choreographies are not supported"),
+    ("subChoreography", "Choreographies are not supported"),
+    ("callChoreography", "Choreographies are not supported"),
 ])
 def test_catalog_rejects_conversation_and_choreography_collaboration_elements(construct, message):
     xml = (
