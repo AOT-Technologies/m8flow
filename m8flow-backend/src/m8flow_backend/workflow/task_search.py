@@ -53,7 +53,7 @@ def _date(value: str, field: str) -> datetime:
         if parsed.tzinfo is not None and "T" in value:
             return parsed.astimezone(timezone.utc)
     except (TypeError, ValueError, OverflowError):
-        pass
+        raise _invalid(field, "Expected an ISO-8601 timestamp with an offset") from None
     raise _invalid(field, "Expected an ISO-8601 timestamp with an offset")
 
 
