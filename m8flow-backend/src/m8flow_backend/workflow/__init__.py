@@ -2247,19 +2247,36 @@ def list_pending_tasks(
     return list(session.scalars(stmt))
 
 
-def list_pending_tasks_for_super_admin(session: Session) -> list[WorkItemModel]:
+def _pending_tasks_for_super_admin():
     if not is_super_admin_request():
         raise ApiError("permission_denied", "Super-admin access required", 403)
-    return list(
-        session.scalars(
-            select(WorkItemModel)
-            .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
-            .where(
-                WorkItemModel.completed.is_(False),
-                ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
-            )
+    return (
+        select(WorkItemModel)
+        .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
+        .where(
+            WorkItemModel.completed.is_(False),
+            ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
         )
     )
+
+
+def list_pending_tasks_for_super_admin(session: Session) -> list[WorkItemModel]:
+    return list(session.scalars(_pending_tasks_for_super_admin()))
+
+
+def page_pending_tasks_for_super_admin(
+    session: Session, *, tenant_id: str | None, limit: int, offset: int, sort: str
+) -> tuple[list[WorkItemModel], int]:
+    stmt = _pending_tasks_for_super_admin()
+    if tenant_id is not None:
+        stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
+    total = session.scalar(stmt.with_only_columns(func.count(), maintain_column_froms=True))
+    order = (
+        (WorkItemModel.created_at.asc().nulls_first(), WorkItemModel.id.asc())
+        if sort == "oldest"
+        else (WorkItemModel.created_at.desc().nulls_last(), WorkItemModel.id.desc())
+    )
+    return list(session.scalars(stmt.order_by(*order).offset(offset).limit(limit))), int(total or 0)
 
 
 def list_instances_for_super_admin(

@@ -20,11 +20,12 @@ from m8flow_backend.authorization import (
 from m8flow_backend.authorization.decorators import require_permission
 from m8flow_backend.errors import ApiError
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
-from m8flow_backend.auth import require_tenant_id, resolve_read_tenant_id
+from m8flow_backend.auth import require_selected_tenant_id, require_tenant_id, resolve_read_tenant_id
 from m8flow_backend.auth.tenant_context import (
     tenant_id_from_selected_cookie,
     tenant_override_for_super_admin,
 )
+from m8flow_backend.workflow.task_search import search_tasks
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.tenant import M8flowTenantModel
 from m8flow_core.models.user import UserModel
@@ -127,15 +128,9 @@ def list_task_review():
     sort = "oldest" if request.args.get("sort") == "oldest" else "newest"
     start = (page - 1) * per_page
     if super_admin:
-        rows = workflow.list_pending_tasks_for_super_admin(session)
-        if scope_tenant_id:
-            rows = [row for row in rows if row.m8f_tenant_id == scope_tenant_id]
-        rows.sort(
-            key=lambda row: (row.created_at or datetime.min.replace(tzinfo=timezone.utc), row.id),
-            reverse=sort == "newest",
+        page_rows, total = workflow.page_pending_tasks_for_super_admin(
+            session, tenant_id=scope_tenant_id, limit=per_page, offset=start, sort=sort
         )
-        total = len(rows)
-        page_rows = rows[start : start + per_page]
     else:
         # Paged in SQL; the count shares the list's assignment and suspended filters.
         page_rows = workflow.list_pending_tasks_for_user(
@@ -196,6 +191,57 @@ def list_task_review():
         {"results": results, "pagination": {"page": page, "per_page": per_page, "total": total}},
         200,
     )
+
+
+@handle_api_errors
+@require_permission(group_fallback=False)
+def search_task_review(body: dict):
+    user = require_current_user()
+    session = g.db_session
+    super_admin = actor_is_super_admin(user)
+    if super_admin:
+        tenant_id = body.get("tenantId")
+        if not tenant_id:
+            raise ApiError("tenant_required", "tenantId is required for task search", 400)
+        if session.get(M8flowTenantModel, tenant_id) is None:
+            raise ApiError("not_found", "Tenant not found", 404)
+        g.m8flow_tenant_id = tenant_id
+    else:
+        tenant_id = require_selected_tenant_id()
+
+    rows, total, values, options = search_tasks(
+        session, tenant_id=tenant_id, candidate_id=None if super_admin else user.id,
+        actor_id=user.id, body=body,
+    )
+    initiators = _initiator_name_by_instance(session, {row.process_instance_id for row in rows})
+    tenant_names = _tenant_name_by_id(session, {tenant_id} if rows else set())
+    results = []
+    for row in rows:
+        completed = row.completed and row.task_status == "COMPLETED"
+        completer = row.completed_by_user if completed else None
+        results.append({
+            "id": row.id,
+            "task_title": row.task_title,
+            "task_name": row.task_name,
+            "process_model_display_name": row.process_model_display_name,
+            "process_instance_id": row.process_instance_id,
+            "submitted_by": initiators.get(row.process_instance_id),
+            "status": row.task_status,
+            "created_at": _iso_datetime(row.created_at),
+            "tenant_name": tenant_names.get(tenant_id) or tenant_id,
+            "assignee_id": row.actual_owner_id,
+            "completed_at": _iso_datetime(row.updated_at) if completed else None,
+            "completed_by_user_id": row.completed_by_user_id if completed else None,
+            "completed_by": (completer.display_name or completer.username) if completer else None,
+            "variables": values.get(row.id, {}),
+        })
+    result = {
+        "results": results,
+        "pagination": {"page": body.get("page", 1), "per_page": body.get("per_page", 20), "total": total},
+    }
+    if options is not None:
+        result["filter_options"] = options
+    return success_response(result)
 
 
 @handle_api_errors

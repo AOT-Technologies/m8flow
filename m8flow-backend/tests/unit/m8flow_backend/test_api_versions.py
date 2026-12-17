@@ -153,7 +153,7 @@ def test_app_mounts_flask_and_connexion_routes_for_v2(client):
     assert spec.get_json().get("openapi") or spec.get_json().get("swagger")
 
 
-def test_connexion_v1_and_v2_have_independent_specs_with_currently_matching_contracts(client):
+def test_connexion_v1_and_v2_match_except_for_v2_task_search(client):
     v1_ping = client.get("/v1.0/m8flow/ping")
     v2_ping = client.get("/v2.0/m8flow/ping")
 
@@ -172,6 +172,18 @@ def test_connexion_v1_and_v2_have_independent_specs_with_currently_matching_cont
     assert v2_document["info"]["version"] == "2.0.0"
     v1_document["info"].pop("version")
     v2_document["info"].pop("version")
+
+    search_path = "/task-review/search"
+    assert search_path not in v1_document["paths"]
+    search = v2_document["paths"].pop(search_path)
+    assert set(search) == {"post"}
+    assert search["post"]["operationId"] == "m8flow_backend.routes.task_review_controller.search_task_review"
+    assert search["post"]["requestBody"]["content"]["application/json"]["schema"] == (
+        v2_document["components"]["schemas"]["TaskReviewSearch"]
+    )
+    for name in ("TaskReviewSearch", "TaskReviewSearchRow", "TaskReviewFilterOption"):
+        assert name not in v1_document["components"]["schemas"]
+        del v2_document["components"]["schemas"][name]
     assert v1_document == v2_document
 
 
