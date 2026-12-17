@@ -66,7 +66,7 @@ See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
 
 ### Collaboration correlation
 
-With `m8flow-core==1.1.0b7`, collaboration models accept `correlationKey`,
+With `m8flow-core==1.1.0b9`, collaboration models accept `correlationKey`,
 `correlationProperty`, `correlationSubscription`, and `correlationPropertyBinding`.
 Declare properties at definitions level, keys in the collaboration, and complete
 bindings on the receiving process. Each receiver requires one complete applicable

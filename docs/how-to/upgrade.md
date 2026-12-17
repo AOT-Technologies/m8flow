@@ -77,6 +77,18 @@ To upgrade, follow these steps:
 4. If the changelog says the Keycloak realm changed, re-import it as the
    changelog describes.
 
+## Upgrade to core `1.1.0b9`
+
+Stop the backend, Celery worker, and Celery beat before backing up the database.
+Apply the host migrations before starting the beta 9 services. The
+`core_start_state` migration adds the signal start progress and conditional
+start tables and installs their PostgreSQL tenant policies.
+
+To return to the previous core version after running beta 9, restore the
+pre-upgrade backup before restarting the earlier services. Older core versions
+can reject signal registry state written by beta 9. Restoring the backup also
+rolls back writes made after the backup.
+
 ## Message and compensation migration names
 
 The core migration revisions are now `message_correlation` and
