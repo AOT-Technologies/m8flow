@@ -44,6 +44,21 @@ UNSUPPORTED_CONSTRUCTS = (
     "complexGateway",
 )
 
+# Modeling-only BPMN views (spec 9.4, chapter 11) that no executable process runs:
+# element name -> (category, what to do instead).
+_CONVERSATION = ("Conversations", "Remove it; put correlation keys directly on the collaboration.")
+_CHOREOGRAPHY = ("Choreographies", "Remove it and model each participant's process instead.")
+_MODELING_ONLY_CONSTRUCTS = {
+    **dict.fromkeys((
+        "conversation", "subConversation", "callConversation", "globalConversation",
+        "conversationLink", "conversationAssociation",
+    ), _CONVERSATION),
+    **dict.fromkeys((
+        "choreography", "choreographyRef", "choreographyTask", "subChoreography",
+        "callChoreography", "globalChoreographyTask",
+    ), _CHOREOGRAPHY),
+}
+
 _GROUP_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _BPMN_DATA_REFERENCE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 # Error contract for a path that would leave the tenant root: same codes the routes used before
@@ -384,7 +399,7 @@ def read_primary_bpmn(*, tenant_id: str, process_model_identifier: str) -> tuple
         return None  # deleted since the checks above: same 404 as never there
     except UnicodeDecodeError as exc:
         raise ApiError("invalid_file_content", "File is not valid UTF-8", 400) from exc
-    _reject_unsupported_constructs(xml)
+    _reject_unsupported_constructs(xml, authoring=False)
     return path.name, xml
 
 
@@ -1371,13 +1386,27 @@ def get_model_identity(
     }
 
 
-def _reject_unsupported_constructs(xml: str) -> Element:
+def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Element:
     # Parse first so malformed input always has the same error contract, even
     # when its partial text also resembles an unsupported BPMN construct.
     try:
         root = SafeElementTree.fromstring(xml)
     except ParseError as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
+
+    # Authoring only: releases published before this rule keep starting.
+    if authoring:
+        for node in root.iter():
+            name = node.tag.removeprefix(BPMN) if isinstance(node.tag, str) and node.tag.startswith(BPMN) else None
+            if name in _MODELING_ONLY_CONSTRUCTS:
+                category, hint = _MODELING_ONLY_CONSTRUCTS[name]
+                element = f'{name} "{node.get("id")}"' if node.get("id") else name
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"{category} are not supported: {element} is a modeling-only element that m8flow "
+                    f"does not execute. {hint}",
+                    400,
+                )
 
     _validate_multi_instance_features(root)
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
