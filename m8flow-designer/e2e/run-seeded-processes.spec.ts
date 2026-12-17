@@ -15,6 +15,7 @@ import { backendFetch } from './helpers/backendApi';
 import { deleteInstanceIds, startMockInstance } from './helpers/mockCatalog';
 import { logResult } from './helpers/processesPage';
 import {
+  claimInUi,
   closeRolePages,
   instanceDetail,
   startStatus,
@@ -168,6 +169,7 @@ async function submitOnPage(page: Page, taskId: number, answer: Record<string, u
   }
 
   await page.goto(`/task-review/${taskId}`);
+  await claimInUi(page);
   await expect(button).toBeVisible();
   for (const [key, value] of Object.entries(answer)) {
     if (key === 'outcome' || value === undefined) continue;
@@ -185,7 +187,7 @@ async function submitOnPage(page: Page, taskId: number, answer: Record<string, u
   // A submit that never gets an answer (the page then shows e.g. "Failed to fetch") fails here
   // with what the page says, instead of waiting until the whole test times out.
   const answered = page
-    .waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/task-review/${taskId}/submit`), { timeout: 60_000 })
+    .waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/task-review/${taskId}/submit-claimed`), { timeout: 60_000 })
     .catch(async (error: unknown) => {
       const shown = await page.getByRole('alert').first().innerText({ timeout: 2_000 }).catch(() => '');
       const failed = await page.getByText('Failed to fetch').first().isVisible().catch(() => false);
@@ -408,13 +410,14 @@ test.describe('Seeded catalog: every route through every seeded process', () => 
 
       await sub.goto(`/task-review/${task!.id}`);
       await expect(sub.getByRole('heading', { name: 'Enter sales order' })).toBeVisible();
+      await claimInUi(sub);
       await sub.getByLabel(/^Customer/).fill('E2E from the page', { timeout: 20_000 });
       await sub.getByLabel(/^Items \(comma separated\)/).fill('laptop,mouse', { timeout: 20_000 });
       // Dispatch: today in the date picker (ships at once).
       await sub.getByLabel(/^Dispatch on/).fill(new Date().toISOString().slice(0, 10), { timeout: 20_000 });
       const [request, response] = await Promise.all([
-        sub.waitForRequest((r) => r.method() === 'POST' && /\/task-review\/\d+\/submit$/.test(r.url())),
-        sub.waitForResponse((r) => r.request().method() === 'POST' && /\/task-review\/\d+\/submit$/.test(r.url())),
+        sub.waitForRequest((r) => r.method() === 'POST' && /\/task-review\/\d+\/submit-claimed$/.test(r.url())),
+        sub.waitForResponse((r) => r.request().method() === 'POST' && /\/task-review\/\d+\/submit-claimed$/.test(r.url())),
         sub.getByRole('button', { name: 'Submit', exact: true }).click(),
       ]);
       const sent = (request.postDataJSON() ?? {}) as Record<string, unknown>;

@@ -22,12 +22,15 @@ import { cn } from '@/lib/utils';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import {
   fetchTaskReviewDetail,
-  submitTaskReview,
+  changeTaskAssignment,
+  checkTaskAssignmentActions,
   type SubmitTaskReviewPayload,
   type TaskReviewActivityEvent,
   type TaskReviewApprovalNode,
   type TaskReviewDetail,
+  type TaskAssignmentAction,
 } from '@/lib/tasksApi';
+import TaskAssignmentCard from './TaskAssignmentCard';
 
 // Presentation lives in the frontend (contract §Conventions): the backend
 // returns raw status/event enums and this page owns the wording.
@@ -60,6 +63,10 @@ const EVENT_LABELS: Record<string, ParseKeys> = {
   process_instance_suspended: 'taskReview.detail.events.processInstanceSuspended',
   process_instance_terminated: 'taskReview.detail.events.processInstanceTerminated',
   task_completed: 'taskReview.detail.events.taskCompleted',
+  task_claimed: 'taskReview.detail.events.taskClaimed',
+  task_unclaimed: 'taskReview.detail.events.taskUnclaimed',
+  task_reassigned: 'taskReview.detail.events.taskReassigned',
+  task_taken_over: 'taskReview.detail.events.taskTakenOver',
   task_failed: 'taskReview.detail.events.taskFailed',
   task_cancelled: 'taskReview.detail.events.taskCancelled',
   task_data_edited: 'taskReview.detail.events.taskDataEdited',
@@ -181,7 +188,7 @@ function ActivityCard({ events }: { events: TaskReviewActivityEvent[] }) {
           {events.map((event, i) => {
             const failed = /fail|error|cancel|terminate/i.test(event.event_type);
             return (
-              <TimelineItem key={i} status={failed ? 'pending' : 'completed'} isLast={i === events.length - 1}>
+              <TimelineItem key={event.id ?? `legacy-${i}`} status={failed ? 'pending' : 'completed'} isLast={i === events.length - 1}>
                 <p className="text-sm">
                   <span className="font-medium text-foreground">{event.actor_name ?? t('taskReview.system')}</span>{' '}
                   <span className="text-muted-foreground">{eventLabel(event.event_type)}</span>
@@ -189,6 +196,15 @@ function ActivityCard({ events }: { events: TaskReviewActivityEvent[] }) {
                     <span className="text-foreground"> · {event.task_title}</span>
                   ) : null}
                 </p>
+                {event.assignment ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('taskReview.assignment.transition', {
+                      from: event.assignment.from_name ?? t('taskReview.assignment.unassigned'),
+                      to: event.assignment.to_name ?? t('taskReview.assignment.unassigned'),
+                    })}
+                    {event.assignment.comment ? ` · ${event.assignment.comment}` : ''}
+                  </p>
+                ) : null}
                 <p className="text-xs text-muted-foreground">{formatRelativeTime(event.occurred_at)}</p>
               </TimelineItem>
             );
@@ -247,7 +263,7 @@ function InstanceCard({ instance }: { instance: TaskReviewDetail['instance'] }) 
  */
 export default function TaskReviewDetailPage() {
   const { t } = useTranslation();
-  const { canSubmitTaskReviews, canReadTaskReview } = useCapabilities();
+  const { canReadTaskReview } = useCapabilities();
   const { taskId: taskIdParam } = useParams<{ taskId: string }>();
   const navigate = useNavigate();
 
@@ -259,6 +275,8 @@ export default function TaskReviewDetailPage() {
   const [notFound, setNotFound] = useState(!validId);
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [actions, setActions] = useState<Set<TaskAssignmentAction>>(new Set());
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
 
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -276,14 +294,20 @@ export default function TaskReviewDetailPage() {
     }
 
     let cancelled = false;
+    setActions(new Set());
     setLoading(true);
     setNotFound(false);
     setError(null);
 
-    fetchTaskReviewDetail(parsedId)
-      .then((payload) => {
+    Promise.all([
+      fetchTaskReviewDetail(parsedId),
+      checkTaskAssignmentActions(parsedId).catch(() => new Set<TaskAssignmentAction>()),
+    ])
+      .then(([payload, availableActions]) => {
         if (cancelled) return;
         setDetail(payload);
+        if (payload.task.assigned_to || payload.task.assigned_to_me) availableActions.delete('claim');
+        setActions(availableActions);
         setFormValues(
           initialFormValues(payload.form.schema as JsonSchema, payload.form.values),
         );
@@ -308,7 +332,7 @@ export default function TaskReviewDetailPage() {
   }, [parsedId, validId, loadAttempt]);
 
   function handleSubmit(outcome?: string) {
-    if (!canSubmitTaskReviews || !validId || submitting || !detail || detail.task.completed) return;
+    if (!actions.has('submit-claimed') || !validId || submitting || assignmentBusy || !detail || detail.task.completed) return;
     if (detail.instance.status === 'suspended') return;
 
     const validationErrors = validateSchemaForm(detail.form.schema as JsonSchema, formValues);
@@ -326,7 +350,7 @@ export default function TaskReviewDetailPage() {
     setSubmitting(true);
     setSubmitError(null);
     setAutomaticStepFailure(null);
-    submitTaskReview(parsedId, payload)
+    changeTaskAssignment(parsedId, 'submit-claimed', payload)
       .then(() => {
         // Without the inbox (editor), go back to the instance the task came from.
         navigate(canReadTaskReview ? '/task-review' : (detail.instance.detail_path ?? '/'));
@@ -364,6 +388,9 @@ export default function TaskReviewDetailPage() {
           setAutomaticStepFailure(automaticFailure);
           setSubmitting(false);
           return;
+        }
+        if (err instanceof ApiError && (err.status === 403 || err.status === 409)) {
+          setLoadAttempt((attempt) => attempt + 1);
         }
         const message =
           err instanceof ApiError && err.serverMessage
@@ -414,7 +441,9 @@ export default function TaskReviewDetailPage() {
   const { task, form, instructions, outcomes, approval_chain, activity, instance } = detail;
   const manual = isFormlessManualTask(task.task_type, form.schema as JsonSchema);
   const instanceSuspended = instance.status === 'suspended';
-  const formLocked = !canSubmitTaskReviews || submitting || instanceSuspended || task.completed;
+  // submit-claimed drives the form; the rest belong to the assignment card.
+  const assignmentActions = new Set([...actions].filter((action) => action !== 'submit-claimed'));
+  const formLocked = !actions.has('submit-claimed') || submitting || assignmentBusy || instanceSuspended || task.completed;
 
   return (
     <main className="flex-1 px-11 py-10">
@@ -530,6 +559,19 @@ export default function TaskReviewDetailPage() {
         </div>
 
         <aside className="space-y-6">
+          {task.completed ? null : (
+            <TaskAssignmentCard
+              taskId={parsedId}
+              task={task}
+              actions={instanceSuspended ? new Set() : assignmentActions}
+              disabled={submitting || assignmentBusy}
+              onBusy={setAssignmentBusy}
+              onRefresh={(message) => {
+                setSubmitError(message ?? null);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            />
+          )}
           <ApprovalChainCard nodes={approval_chain} />
           <InstanceCard instance={instance} />
         </aside>

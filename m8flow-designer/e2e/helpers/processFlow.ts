@@ -524,6 +524,11 @@ export async function startInUi(page: Page, catalog: FlowCatalog, route: string)
   return id;
 }
 
+export async function claimInUi(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Claim', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Release', exact: true })).toBeVisible();
+}
+
 /**
  * Opens the task in Task Review, fills the fields by their label and clicks
  * `button` ("Submit", or "Approve" / "Reject" on a decision task; a task
@@ -537,6 +542,7 @@ export async function submitInUi(
   button: string | RegExp = 'Submit',
 ): Promise<void> {
   await page.goto(`/task-review/${taskId}`);
+  await claimInUi(page);
   const submit = typeof button === 'string' ? page.getByRole('button', { name: button, exact: true }) : page.getByRole('button', { name: button });
   await expect(submit).toBeVisible();
   // Not exact: a required field's label also carries the required mark.

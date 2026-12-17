@@ -14,6 +14,8 @@ from m8flow_backend import human_task, workflow
 from m8flow_backend.auth import require_current_user
 from m8flow_backend.authorization import (
     actor_is_super_admin,
+    can_override_tasks,
+    database_permission,
     instance_initiator_scope,
     user_has_permission,
 )
@@ -25,6 +27,8 @@ from m8flow_backend.auth.tenant_context import (
     tenant_id_from_selected_cookie,
     tenant_override_for_super_admin,
 )
+from m8flow_backend.workflow.task_assignment import assignee_choices, run_assignment
+from m8flow_core import api
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.tenant import M8flowTenantModel
 from m8flow_core.models.user import UserModel
@@ -94,8 +98,12 @@ def require_task_candidate(session: Any, user: UserModel, task: WorkItemModel) -
     task's tenant is the caller's own here: callers match it first. Missing
     assignment -> 404, so task ids are not confirmable.
     """
-    if not actor_is_super_admin(user) and not workflow.is_task_candidate(
-        session, tenant_id=task.m8f_tenant_id, work_item_id=task.id, user_id=user.id
+    if (
+        task.actual_owner_id != user.id
+        and not actor_is_super_admin(user)
+        and not workflow.is_task_candidate(
+            session, tenant_id=task.m8f_tenant_id, work_item_id=task.id, user_id=user.id
+        )
     ):
         raise ApiError("not_found", "Task not found", 404)
 
@@ -125,11 +133,23 @@ def list_task_review():
     scope_tenant_id = (override or None) if super_admin else own_tenant_id
 
     sort = "oldest" if request.args.get("sort") == "oldest" else "newest"
+    assignment = request.args.get("assignment", "all")
+    if assignment not in {"all", "unassigned", "mine", "team"}:
+        raise ApiError("invalid_assignment_filter", "Unknown task assignment filter", 400)
+    if assignment == "team" and (
+        scope_tenant_id is None or not can_override_tasks(session, user, scope_tenant_id)
+    ):
+        raise ApiError("permission_denied", "Select a tenant where you can manage task assignments", 403)
+    include_candidates = database_permission(user, "GET", "/m8flow/task-review-access", session=session)
     start = (page - 1) * per_page
     if super_admin:
         rows = workflow.list_pending_tasks_for_super_admin(session)
         if scope_tenant_id:
             rows = [row for row in rows if row.m8f_tenant_id == scope_tenant_id]
+        if assignment == "unassigned":
+            rows = [row for row in rows if row.actual_owner_id is None]
+        elif assignment == "mine":
+            rows = [row for row in rows if row.actual_owner_id == user.id]
         rows.sort(
             key=lambda row: (row.created_at or datetime.min.replace(tzinfo=timezone.utc), row.id),
             reverse=sort == "newest",
@@ -145,9 +165,12 @@ def list_task_review():
             limit=per_page,
             offset=start,
             sort=sort,
+            assignment=assignment,
+            include_candidates=include_candidates,
         )
         total = workflow.count_pending_tasks(
-            session, tenant_id=scope_tenant_id, user_id=user.id
+            session, tenant_id=scope_tenant_id, user_id=user.id,
+            assignment=assignment, include_candidates=include_candidates,
         )
 
     # ``work_item`` is the canonical claim-state row in m8flow-core
@@ -168,6 +191,7 @@ def list_task_review():
         session, {row.process_instance_id for row in page_rows}
     )
     name_by_tenant = _tenant_name_by_id(session, {row.m8f_tenant_id for row in page_rows})
+    owner_names = _owner_names(session, page_rows)
 
     results = [
         {
@@ -189,13 +213,15 @@ def list_task_review():
                 else row.created_at
             ),
             "tenant_name": name_by_tenant.get(row.m8f_tenant_id) or row.m8f_tenant_id,
+            **_assignment_fields(row, user.id, owner_names),
         }
         for row in page_rows
     ]
-    return success_response(
-        {"results": results, "pagination": {"page": page, "per_page": per_page, "total": total}},
-        200,
+    payload = {"results": results, "pagination": {"page": page, "per_page": per_page, "total": total}}
+    payload["can_manage_assignments"] = scope_tenant_id is not None and can_override_tasks(
+        session, user, scope_tenant_id
     )
+    return success_response(payload, 200)
 
 
 @handle_api_errors
@@ -221,7 +247,10 @@ def get_task_review(work_item_id: int):
     # even for an all-tenants super-admin read (same as _instance_or_404).
     tenant_id = task.m8f_tenant_id
     work_item = task
-    require_task_candidate(session, user, task)
+    # Assignment managers open any open task in the tenant to (re)assign it.
+    managing = not task.completed and can_override_tasks(session, user, tenant_id)
+    if not managing:
+        require_task_candidate(session, user, task)
 
     instance_row = session.execute(
         select(ProcessInstanceModel, UserModel.display_name, UserModel.username)
@@ -242,7 +271,7 @@ def get_task_review(work_item_id: int):
         session, tenant_id=tenant_id, process_instance_id=task.process_instance_id
     )
     activity = workflow.list_instance_events(
-        session, tenant_id=tenant_id, process_instance_id=task.process_instance_id
+        session, tenant_id=tenant_id, process_instance_id=task.process_instance_id,
     )
 
     # Link the instance page only when its read gate would let this caller in:
@@ -286,6 +315,7 @@ def get_task_review(work_item_id: int):
             "bpmn_process_identifier": task.bpmn_process_identifier,
             "submitted_by": submitted_by,
             "created_at": _iso_datetime(task.created_at),
+            **_assignment_fields(task, user.id, _owner_names(session, [task])),
         },
         "form": form,
         "instructions": human_task.instructions_for_task(
@@ -346,6 +376,71 @@ def submit_task_review(work_item_id: int):
         # required fields (the designer validates too, but isn't authoritative).
         require_fields=True,
     )
+    return _task_submission_response(result)
+
+
+def _owner_names(session, rows: list[WorkItemModel]) -> dict[int, str]:
+    owner_ids = {row.actual_owner_id for row in rows if row.actual_owner_id is not None}
+    if not owner_ids:
+        return {}
+    return {
+        user_id: display_name or username
+        for user_id, display_name, username in session.execute(
+            select(UserModel.id, UserModel.display_name, UserModel.username).where(UserModel.id.in_(owner_ids))
+        )
+    }
+
+
+def _assignment_fields(
+    task: WorkItemModel, viewer_id: int, owner_names: dict[int, str]
+) -> dict[str, Any]:
+    return {
+        "assigned_to": owner_names.get(task.actual_owner_id) if task.actual_owner_id is not None else None,
+        "assigned_to_me": task.actual_owner_id == viewer_id,
+        "claimed_at": _iso_datetime(task.claimed_at),
+    }
+
+
+def _review_task(work_item_id: int) -> tuple[UserModel, WorkItemModel]:
+    user = require_current_user()
+    tenant_id = require_tenant_id(user)
+    task = g.db_session.get(WorkItemModel, work_item_id)
+    if task is None or task.m8f_tenant_id != tenant_id:
+        raise ApiError("not_found", "Task not found", 404)
+    return user, task
+
+
+@handle_api_errors
+@require_permission(group_fallback=False)
+def list_task_assignees(work_item_id: int):
+    user, task = _review_task(work_item_id)
+    return success_response(assignee_choices(
+        g.db_session, task=task, actor=user,
+        group_key=request.args.get("group"), query=request.args.get("query", ""),
+    ), 200)
+
+
+@handle_api_errors
+@require_permission(group_fallback=False, forbidden_message="This action is unavailable for the task's current assignment")
+def change_task_assignment(work_item_id: int, assignment_action: str):
+    user, task = _review_task(work_item_id)
+    session = g.db_session
+    body = request.get_json(silent=True) or {}
+    if assignment_action == "submit-claimed":
+        verified_ids = (user.id,) if actor_is_super_admin(user) else ()
+        with api.verified_tenant_members_scope(task.m8f_tenant_id, verified_ids):
+            result = human_task.submit_claimed_form(
+                session, work_item=task, user_id=user.id,
+                task_payload={key: value for key, value in body.items() if value is not None},
+            )
+        return _task_submission_response(result)
+    updated = run_assignment(session, task=task, actor=user, action=assignment_action, body=body)
+    return success_response(
+        _assignment_fields(updated, user.id, _owner_names(session, [updated])), 200
+    )
+
+
+def _task_submission_response(result: workflow.TaskCompletionResult):
     process_complete = result.status == "complete"
     # A 200 already means the task was completed; spell it out so the response
     # doesn't read as a failure just because the *process* status is an ongoing

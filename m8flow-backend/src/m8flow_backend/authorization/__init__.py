@@ -9,7 +9,7 @@ import re
 from functools import lru_cache
 from typing import NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, joinedload
 
 from m8flow_core import api
@@ -17,9 +17,12 @@ from m8flow_backend.api_versions import strip_api_version_prefix
 from m8flow_core.models.permission_assignment import PermissionAssignmentModel
 from m8flow_core.models.principal import PrincipalModel
 from m8flow_core.models.user import UserModel
+from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+from m8flow_core.models.work_item import WorkItemModel
+from m8flow_core.models.work_item_user import WorkItemUserModel
 from m8flow_backend.errors import ApiError
 from m8flow_backend.integrations.auth.base.roles import SUPER_ADMIN_ROLE
-from m8flow_backend.auth.canonicalize import current_tenant_identifiers, request_memo
+from m8flow_backend.auth.canonicalize import current_tenant_id_or_none, current_tenant_identifiers, request_memo
 from m8flow_backend.observability.log_sanitize import sanitize_log_value
 
 # m8flow.yml permission URIs are version-neutral (`/tasks`, not
@@ -38,7 +41,12 @@ _LIFECYCLE_COMMAND_KEYS = frozenset(
 )
 _PROCESS_START_COMMAND = "process.start"
 MESSAGE_CORRELATION_PATH = "/m8flow/messages/correlate"
-_TASK_COMMAND_KEYS = frozenset({"task.claim", "task.complete"})
+_TASK_COMMAND_KEYS = frozenset({"task.claim", "task.complete", "task.unclaim", "task.reassign"})
+_TASK_TENANT_COMMAND_KEYS = frozenset({"task.override", "task.reassign_cross_group"})
+_TASK_REVIEW_PREFIX = "/m8flow/task-review-access"
+_TASK_REVIEW_ACTION = re.compile(
+    rf"{_TASK_REVIEW_PREFIX}/([0-9]+)/(claim|unclaim|reassign|take-over|assignees|submit-claimed)"
+)
 # Lifecycle routes are POSTs that authorize as ``execute`` on the instance. Map
 # their paths the same way here, or permissions-check reads POST as ``create`` and
 # the submitter's start grant (create /process-instances*) reports them allowed.
@@ -115,6 +123,20 @@ def _normalize_route_resource_id(resource_id: object, path_prefix: str | None) -
 
 class HostAuthorizationPolicy:
     def authorize(self, session: Session, request: api.AuthorizationRequest) -> api.AuthorizationDecision:
+        if request.command_key in _TASK_TENANT_COMMAND_KEYS:
+            user = session.get(UserModel, request.actor_user_id)
+            allowed = bool(
+                user is not None
+                and request.resource_type == "tenant"
+                and request.resource_id == request.tenant_id == current_tenant_id_or_none()
+                and (
+                    actor_is_super_admin(user) if request.command_key == "task.reassign_cross_group"
+                    else can_override_tasks(session, user, request.tenant_id)
+                )
+            )
+            return api.AuthorizationDecision(allowed=allowed)
+        if request.command_key == "task.reassign" and request.tenant_id != current_tenant_id_or_none():
+            return api.AuthorizationDecision(allowed=False, reason="task_reassignment_requires_active_tenant")
         if _actor_is_super_admin(session, request.actor_user_id):
             return api.AuthorizationDecision(allowed=True, reason=SUPER_ADMIN_ROLE)
         user = session.get(UserModel, request.actor_user_id)
@@ -178,17 +200,7 @@ class HostAuthorizationPolicy:
             if legacy_decision is not None:
                 return api.AuthorizationDecision(allowed=True, reason="host_yaml_legacy")
         if request.command_key in _TASK_COMMAND_KEYS:
-            # Core authorizes task commands against a concrete task resource,
-            # while host YAML grants task work at /tasks/*.
-            permission = str(getattr(request.permission, "value", request.permission))
-            decision = _host_yaml_decision(
-                session,
-                user,
-                permission=permission,
-                resource_type="tenant",
-                resource_id=request.resource_id,
-                path_prefix="/tasks/",
-            )
+            decision = _task_command_decision(session, user, request)
             if decision is not None:
                 return decision
         if request.command_key in _LIFECYCLE_COMMAND_KEYS:
@@ -427,6 +439,11 @@ def allow_uri(
         # Super-admins may list a tenant's API keys, but minting and revoking
         # them is tenant-admin only (manage-nats-tokens). Skip the global shortcut.
         return False
+    task_review_action = _TASK_REVIEW_ACTION.fullmatch(path)
+    if task_review_action:
+        return _allow_task_review_action(
+            session, user, action, int(task_review_action.group(1)), task_review_action.group(2)
+        )
     if actor_is_super_admin(user):
         return True
     if path.startswith(_NO_GROUP_FALLBACK_PREFIXES):
@@ -451,11 +468,174 @@ def allow_uri(
         db_session = getattr(g, "db_session", None)
     if db_session is None:
         return group_fallback and _group_identifier_fallback(user, path, action)
+    if action == "read" and (
+        path == _TASK_REVIEW_PREFIX or re.fullmatch(rf"{_TASK_REVIEW_PREFIX}/[0-9]+", path)
+    ):
+        tenant_id = current_tenant_id_or_none()
+        if tenant_id is not None:
+            if _resource_permission_decision(db_session, user, action, "tenant", path) is False:
+                return False
+            item_id = int(path.rsplit("/", 1)[-1]) if path != _TASK_REVIEW_PREFIX else None
+            if _owns_review_task(db_session, user.id, tenant_id, item_id):
+                return True
+            # Assignment managers open any open task in the tenant, claimed or
+            # not, so they can assign or reassign it.
+            if can_override_tasks(db_session, user, tenant_id) and (
+                item_id is None
+                or db_session.scalar(select(exists().where(
+                    WorkItemModel.id == item_id,
+                    WorkItemModel.m8f_tenant_id == tenant_id,
+                    WorkItemModel.completed.is_(False),
+                )))
+            ):
+                return True
     if _resource_permitted(db_session, user, action, "tenant", path):
         return True
     if not group_fallback:
         return False
     return _group_identifier_fallback(user, path, action)
+
+
+def can_override_tasks(session: Session, user: UserModel, tenant_id: str) -> bool:
+    """Whether ``user`` may assign unclaimed tasks or act on others' claims.
+
+    Super-admin, or the selected tenant's ``task.override`` grant (tenant-admin
+    via m8flow.yml). Always scoped to the selected tenant.
+    """
+    if tenant_id != current_tenant_id_or_none():
+        return False
+    if actor_is_super_admin(user):
+        return True
+    request = api.AuthorizationRequest(
+        tenant_id=tenant_id, actor_user_id=user.id, command_key="task.override",
+        permission="execute", resource_type="tenant", resource_id=tenant_id,
+    )
+    return not _task_command_is_denied(session, user, request) and _resource_permitted(
+        session, user, "execute", "tenant", tenant_id, command="task.override",
+    )
+
+
+def _can_reassign_tasks(session: Session, user: UserModel, tenant_id: str) -> bool:
+    if tenant_id != current_tenant_id_or_none():
+        return False
+    if actor_is_super_admin(user):
+        return True
+    return any(
+        group.identifier == f"{tenant_id}:tenant-admin"
+        for group in _active_tenant_groups(user)
+    ) and can_override_tasks(session, user, tenant_id)
+
+
+def _task_command_is_denied(session: Session, user: UserModel, request: api.AuthorizationRequest) -> bool:
+    permission = str(getattr(request.permission, "value", request.permission))
+    resource_type = str(getattr(request.resource_type, "value", request.resource_type))
+    return any(
+        grant.grant_type == "deny"
+        and grant.permission in {permission, "all"}
+        and grant.command in {None, request.command_key}
+        and (
+            grant.resource_type == "tenant" and grant.resource_id in {None, request.tenant_id}
+            or grant.resource_type == resource_type and grant.resource_id in {None, request.resource_id}
+        )
+        for grant in _user_grants(session, user)
+    )
+
+
+def _task_command_decision(
+    session: Session, user: UserModel, request: api.AuthorizationRequest
+) -> api.AuthorizationDecision | None:
+    permission = str(getattr(request.permission, "value", request.permission))
+    route = _normalize_route_resource_id(request.resource_id, "/tasks/")
+    route_decision = _resource_permission_decision(
+        session, user, permission, "tenant", route,
+    )
+    if route_decision is False or _task_command_is_denied(session, user, request):
+        return api.AuthorizationDecision(allowed=False, reason="task_permission_denied")
+    if request.command_key == "task.reassign":
+        return api.AuthorizationDecision(allowed=_can_reassign_tasks(session, user, request.tenant_id))
+    if (
+        request.tenant_id == current_tenant_id_or_none()
+        and (request.metadata or {}).get("actual_owner_id") == user.id
+    ):
+        return api.AuthorizationDecision(allowed=True, reason="current_task_owner")
+    if route_decision:
+        return api.AuthorizationDecision(allowed=True, reason="host_yaml")
+    return None
+
+
+def _allows_task_command(
+    session: Session, user: UserModel, task: WorkItemModel, command: str
+) -> bool:
+    return HostAuthorizationPolicy().authorize(
+        session,
+        api.AuthorizationRequest(
+            tenant_id=task.m8f_tenant_id, actor_user_id=user.id, command_key=command,
+            permission="execute", resource_type="task", resource_id=task.task_guid or str(task.id),
+            metadata={"actual_owner_id": task.actual_owner_id, "work_item_id": task.id},
+        ),
+    ).allowed
+
+
+def _owns_review_task(session: Session, user_id: int, tenant_id: str, item_id: int | None) -> bool:
+    stmt = select(WorkItemModel.id).where(
+        WorkItemModel.m8f_tenant_id == tenant_id,
+        WorkItemModel.actual_owner_id == user_id,
+    )
+    if item_id is None:
+        stmt = stmt.where(WorkItemModel.completed.is_(False))
+    else:
+        stmt = stmt.where(WorkItemModel.id == item_id)
+    return session.scalar(stmt.limit(1)) is not None
+
+
+def _allow_task_review_action(
+    session: Session | None, user: UserModel, method_action: str, item_id: int, action: str
+) -> bool:
+    from flask import g, has_app_context
+
+    if session is None and has_app_context():
+        session = getattr(g, "db_session", None)
+    tenant_id = current_tenant_id_or_none()
+    if session is None or tenant_id is None or method_action != ("read" if action == "assignees" else "create"):
+        return False
+    task = session.scalar(select(WorkItemModel).where(
+        WorkItemModel.id == item_id, WorkItemModel.m8f_tenant_id == tenant_id,
+    ))
+    if task is None or task.completed:
+        return False
+    if not actor_is_super_admin(user) and _resource_permission_decision(
+        session, user, method_action, "tenant", f"{_TASK_REVIEW_PREFIX}/{item_id}/{action}",
+    ) is False:
+        return False
+    owner_id = task.actual_owner_id
+    if action == "claim":
+        return owner_id is None and _resource_permitted(
+            session, user, "create", "tenant", f"{_TASK_REVIEW_PREFIX}/{item_id}/submit"
+        ) and _allows_task_command(session, user, task, "task.claim") and bool(session.scalar(select(exists().where(
+            WorkItemUserModel.m8f_tenant_id == tenant_id,
+            WorkItemUserModel.work_item_id == item_id,
+            WorkItemUserModel.user_id == user.id,
+        ))))
+    if action in {"reassign", "assignees"}:
+        return (task.lane_assignment_id is not None or actor_is_super_admin(user)) and _allows_task_command(
+            session, user, task, "task.reassign",
+        )
+    if owner_id is None:
+        return False
+    if action == "unclaim":
+        return owner_id == user.id and _allows_task_command(session, user, task, "task.unclaim")
+    if action == "take-over":
+        if owner_id == user.id or not can_override_tasks(session, user, tenant_id):
+            return False
+        return actor_is_super_admin(user) or (
+            task.lane_assignment_id is not None and bool(session.scalar(select(exists().where(
+                UserGroupAssignmentModel.group_id == task.lane_assignment_id,
+                UserGroupAssignmentModel.user_id == user.id,
+            ))))
+        )
+    if owner_id == user.id:
+        return _allows_task_command(session, user, task, "task.complete")
+    return False  # Non-owners take over first.
 
 
 def user_has_permission(
@@ -689,7 +869,22 @@ def _resource_permitted(
     command: str | None = None,
     allow_legacy_commandless: bool = False,
 ) -> bool:
-    permitted = False
+    return _resource_permission_decision(
+        session, user, action, resource_type, resource_id,
+        command=command, allow_legacy_commandless=allow_legacy_commandless,
+    ) is True
+
+
+def _resource_permission_decision(
+    session: Session,
+    user: UserModel,
+    action: str,
+    resource_type: str,
+    resource_id: str,
+    command: str | None = None,
+    allow_legacy_commandless: bool = False,
+) -> bool | None:
+    permitted = None
     for target in _user_grants(session, user):
         if command is not None and target.command != command and not (
             allow_legacy_commandless and target.command is None
