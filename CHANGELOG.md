@@ -24,7 +24,7 @@ after you upgrade.
 
 ### Fixed
 
-* Saving or creating a model from a template now supports inline compensation handlers in regular embedded subprocesses. The backend uses `m8flow-core` 1.1.0b7 to validate these models and run their undo handlers after the containing subprocess completes.
+* Saving or creating a model from a template now supports inline compensation handlers in regular embedded subprocesses. The backend uses `m8flow-core` 1.1.0b9 to validate these models and run their undo handlers after the containing subprocess completes. The host migration adds the core start-state tables for existing databases.
 
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 

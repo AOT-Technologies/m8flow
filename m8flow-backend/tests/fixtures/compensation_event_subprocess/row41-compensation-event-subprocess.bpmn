@@ -13,8 +13,14 @@ Expected: Model saves. The compensation event sub-process inside 'Process paymen
       <bpmn:endEvent id="Sub_end" />
       <bpmn:subProcess id="Evt_comp" name="Undo payment" triggeredByEvent="true">
         <bpmn:startEvent id="Evt_start"><bpmn:compensateEventDefinition waitForCompletion="true" /></bpmn:startEvent>
-        <bpmn:scriptTask id="Evt_void" name="Void receipt"><bpmn:script>undo_log.append(&quot;Void receipt&quot;)</bpmn:script></bpmn:scriptTask>
-        <bpmn:scriptTask id="Evt_refund" name="Refund card"><bpmn:script>undo_log.append(&quot;Refund card&quot;)</bpmn:script></bpmn:scriptTask>
+        <bpmn:scriptTask id="Evt_void" name="Void receipt">
+          <bpmn:script>voided_receipt = receipt_issued
+undo_log.append(&quot;Void receipt&quot;)</bpmn:script>
+        </bpmn:scriptTask>
+        <bpmn:scriptTask id="Evt_refund" name="Refund card">
+          <bpmn:script>refunded_card = card_charged
+undo_log.append(&quot;Refund card&quot;)</bpmn:script>
+        </bpmn:scriptTask>
         <bpmn:endEvent id="Evt_end" />
     <bpmn:sequenceFlow id="Flow_Evt_start_Evt_void" sourceRef="Evt_start" targetRef="Evt_void" />
     <bpmn:sequenceFlow id="Flow_Evt_void_Evt_refund" sourceRef="Evt_void" targetRef="Evt_refund" />
