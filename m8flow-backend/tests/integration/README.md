@@ -47,8 +47,8 @@ as production. The database and role are dropped when the worker finishes.
 Collaboration publishing requires a core version that accepts caller-owned
 `process_xml_digest` values. The host uses a distinct digest for each model
 generation, release, and BPMN filename so identical BPMN cannot merge separate
-deployments. The pinned registry release, core `1.1.0b3`, supports these
-deployment identities; core `1.1.0b2` rejected them for collaborations.
+deployments. Core releases starting with `1.1.0b3` support these deployment
+identities.
 
 From `m8flow-backend`, install the locked registry dependencies and run the
 regressions with no local wheel override:
@@ -95,11 +95,10 @@ original source and form. No ZIP fixture is stored in the repository.
 checks the core imports, attributes, call signatures, and string protocols the
 host depends on, without a database.
 
-Receive Task tests require a core release containing the managed Receive Task
-parser. Until that release is published, verify with a locally built wheel;
-the committed registry pin remains unchanged. See
+Receive Task tests use the managed Receive Task parser in the locked
+`m8flow-core==1.1.0b9` release. See
 [Receive Task message delivery](../../docs/receive-task-messages.md) for the
-release gate, focused checks and tenant-scoped recovery procedure.
+migration, focused checks and tenant-scoped recovery procedure.
 
 ## Conventions
 

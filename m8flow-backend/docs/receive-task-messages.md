@@ -28,23 +28,24 @@ command `message.correlate`. This change does not alter role grants.
 
 ## Core release and deployment
 
-This host change requires a core release containing `MessageReceiveTaskParser`
-and the receive-task compiler, transaction, locking and maintenance fixes.
-The currently committed `m8flow-core==1.1.0b3` pin does not contain them. The host
-rejects Receive Task models with a clear unsupported-core error on that version,
-preventing imports that would silently wait forever.
+The backend pins `m8flow-core==1.1.0b9` from PyPI. This release registers durable
+Receive Task subscriptions and supports recovering waits in archived called
+processes. The host rejects Receive Task models when core lacks this support.
 
-Validate against a locally built wheel using `uv pip install --python
-.venv/Scripts/python.exe --no-deps PATH_TO_WHEEL`; run tests with
-`.venv/Scripts/python.exe -m pytest` so uv does not restore the pinned version.
-Do not commit a local wheel dependency. Once a fixed core version is published,
-update `pyproject.toml` and `uv.lock` to that registry release and rerun these
-checks before deployment:
+From `m8flow-backend`, run `uv run --locked alembic -c migrations/alembic.ini upgrade head`
+before starting the upgraded backend or scheduler. The `core_start_state`
+revision adds the signal-start progress and conditional-start tables required by
+beta 9 and applies PostgreSQL tenant policies. A downgrade of this revision
+retains those tables and their data.
+
+From `m8flow-backend`, verify the locked dependencies and run the checks before
+deployment.
 
 ```text
-python -m pytest tests/unit/m8flow_backend/test_catalog_receive_tasks.py tests/unit/m8flow_backend/test_catalog_collaboration.py tests/unit/m8flow_backend/test_catalog_unsupported_constructs.py tests/unit/m8flow_backend/routes/test_templates_controller.py tests/unit/m8flow_backend/test_core_contract.py
-python -m pytest tests/integration/test_receive_tasks.py tests/integration/test_message_correlation.py tests/integration/test_collaboration.py tests/integration/test_schema_matches_core.py
-python -m ruff check src tests
+uv lock --check
+uv run --locked pytest tests/unit/m8flow_backend/test_catalog_receive_tasks.py tests/unit/m8flow_backend/test_catalog_collaboration.py tests/unit/m8flow_backend/test_catalog_unsupported_constructs.py tests/unit/m8flow_backend/routes/test_templates_controller.py tests/unit/m8flow_backend/test_core_contract.py
+uv run --locked pytest tests/integration/test_receive_tasks.py tests/integration/test_message_correlation.py tests/integration/test_collaboration.py tests/integration/test_schema_matches_core.py
+uv run --locked ruff check src tests
 ```
 
 The integration suite requires `M8FLOW_TEST_POSTGRES_URI` and creates disposable
@@ -79,8 +80,7 @@ original source cannot be resolved. Supply their archived BPMN and rerun the
 operation.
 The operation preserves task IDs, workflow data and completed tasks; it does not
 execute workflow steps. Repeating it is safe. Suspended snapshots are upgraded
-but remain ineligible until resumed; terminal instances are untouched. No schema
-migration or production maintenance run is part of this change.
+but remain ineligible until resumed. Terminal instances are untouched.
 
 Instantiating Receive Tasks, Receive Tasks after event-based gateways and
 external receive delivery in deployments with multiple executable pools remain
