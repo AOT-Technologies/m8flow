@@ -1,5 +1,10 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import { chooseOption } from '@/test/chooseOption';
 
 import { AddProcessModelFileDialog, fileOpensInModeler } from './AddProcessModelFileDialog';
@@ -33,6 +38,26 @@ describe('AddProcessModelFileDialog', () => {
       expect(onCreate).toHaveBeenCalledWith({ file_name: 'extra.bpmn' });
     });
     expect(onCreated).toHaveBeenCalledWith('extra.bpmn');
+  });
+
+  it('shows the server reason when the backend refuses the file', async () => {
+    const onCreate = vi.fn().mockRejectedValue(
+      new ApiError('/m8flow/process-models/g:m/files', 400, 'POST', 'Conversations are not supported', 'unsupported_bpmn'),
+    );
+    render(
+      <AddProcessModelFileDialog
+        open
+        onClose={vi.fn()}
+        existingNames={[]}
+        onCreate={onCreate}
+        onCreated={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('File name'), { target: { value: 'extra' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add file' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe('Conversations are not supported');
+    });
   });
 
   it('tells the user markdown opens in the modeler', () => {

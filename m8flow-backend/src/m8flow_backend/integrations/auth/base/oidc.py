@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Spec-defined OIDC engine (RFC 6749 / RFC 7517 / OIDC Core), hoisted out of
 ``keycloak/oidc.py`` + ``keycloak/jwks.py``  so a second provider doesn't have to re-type discovery/JWKS
 caching, RS256 verification, or the authorization-code/refresh token-endpoint

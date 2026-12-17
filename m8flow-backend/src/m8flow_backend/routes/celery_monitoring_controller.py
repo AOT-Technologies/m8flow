@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Celery monitoring and control endpoints for the System -> Celery page. Super-admin only.
 
 Reads (``GET /m8flow/celery/*``) are gated by the ``read-celery-monitoring`` grant and

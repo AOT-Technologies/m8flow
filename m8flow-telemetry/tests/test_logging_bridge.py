@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 import logging
 
 from m8flow_telemetry.logging_bridge import M8FLOW_TENANT_ID_ATTR, StdlibTenantFilter, TenantAttributeLogProcessor

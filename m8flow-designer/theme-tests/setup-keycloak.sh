@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Run ONLY inside the disposable container described in README.md.
 set -euo pipefail
 kc=/opt/keycloak/bin/kcadm.sh

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The m8flow claims contract v1 (``integrations.auth.core.contract``).
 
 The golden fixtures under ``tests/fixtures/auth/contract/`` are the

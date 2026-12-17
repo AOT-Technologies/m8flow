@@ -126,65 +126,65 @@
     "metadataUnreadable": "Não foi possível ler os metadados do segredo."
   },
   "namedValues": {
-    "title": "Configuration variables",
-    "subtitle": "Tenant-scoped values used to configure processes and connectors.",
-    "add": "Add a variable",
-    "loading": "Loading configuration variables…",
-    "empty": "No configuration variables have been created for this tenant.",
-    "name": "Name",
-    "value": "Value",
-    "sensitive": "Sensitive",
-    "standard": "Standard",
-    "configured": "Configured",
-    "notConfigured": "Not configured",
-    "sensitiveHelp": "Sensitive values are stored in the configured secret provider and can never be viewed after saving.",
-    "standardHelp": "Standard values are stored with tenant configuration metadata and can be viewed while editing.",
-    "valueKeep": "Leave blank to keep the saved value. The current sensitive value cannot be displayed.",
+    "title": "Variáveis de configuração",
+    "subtitle": "Valores do inquilino utilizados para configurar processos e conectores.",
+    "add": "Adicionar uma variável",
+    "loading": "A carregar variáveis de configuração…",
+    "empty": "Não foram criadas variáveis de configuração para este inquilino.",
+    "name": "Nome",
+    "value": "Valor",
+    "sensitive": "Confidencial",
+    "standard": "Padrão",
+    "configured": "Configurado",
+    "notConfigured": "Não configurado",
+    "sensitiveHelp": "Os valores confidenciais são guardados no fornecedor de segredos configurado e nunca podem ser visualizados depois de guardados.",
+    "standardHelp": "Os valores padrão são guardados com os metadados de configuração do inquilino e podem ser visualizados durante a edição.",
+    "valueKeep": "Deixe em branco para manter o valor guardado. O valor confidencial atual não pode ser apresentado.",
     "columns": {
-      "name": "Name",
-      "sensitivity": "Storage",
-      "value": "Value",
-      "updated": "Updated"
+      "name": "Nome",
+      "sensitivity": "Armazenamento",
+      "value": "Valor",
+      "updated": "Atualizado"
     },
-    "deleteTitle": "Delete configuration variable?",
-    "deleteDescription": "Delete \"{{name}}\"? Any processes or connector settings using it may stop working.",
-    "notAllowed": "Not allowed",
-    "notAllowedBody": "Your permissions do not allow this configuration variable action.",
+    "deleteTitle": "Eliminar variável de configuração?",
+    "deleteDescription": "Eliminar «{{name}}»? Os processos ou definições de conectores que a utilizam podem deixar de funcionar.",
+    "notAllowed": "Não permitido",
+    "notAllowedBody": "As suas permissões não permitem esta ação na variável de configuração.",
     "gate": {
-      "accessDeniedTitle": "Access denied",
-      "accessDeniedBody": "You do not have permission to access this configuration variable page.",
-      "unavailableTitle": "Not available",
-      "needsTenantTitle": "Choose a tenant",
-      "unavailableBody": "You do not have permission to read configuration variables.",
-      "needsTenantBody": "Configuration variables belong to one tenant. Select a concrete tenant in the tenant selector before continuing."
+      "accessDeniedTitle": "Acesso negado",
+      "accessDeniedBody": "Não tem permissão para aceder a esta página de variáveis de configuração.",
+      "unavailableTitle": "Indisponível",
+      "needsTenantTitle": "Escolha um inquilino",
+      "unavailableBody": "Não tem permissão para ler variáveis de configuração.",
+      "needsTenantBody": "As variáveis de configuração pertencem a um inquilino. Selecione um inquilino concreto no seletor de inquilinos antes de continuar."
     },
     "new": {
-      "title": "New configuration variable",
-      "subtitle": "Choose whether this value contains sensitive data before saving.",
-      "save": "Create variable"
+      "title": "Nova variável de configuração",
+      "subtitle": "Escolha se este valor contém dados confidenciais antes de guardar.",
+      "save": "Criar variável"
     },
     "edit": {
-      "title": "Edit configuration variable",
-      "subtitle": "Sensitive values are write-only. Supply a new value to replace one or change its sensitivity.",
-      "save": "Save changes",
-      "action": "Edit"
+      "title": "Editar variável de configuração",
+      "subtitle": "Os valores confidenciais são apenas de escrita. Introduza um novo valor para o substituir ou alterar a sua confidencialidade.",
+      "save": "Guardar alterações",
+      "action": "Editar"
     },
     "view": {
-      "title": "Configuration variable",
-      "subtitle": "View this tenant's configuration variable.",
-      "action": "View"
+      "title": "Variável de configuração",
+      "subtitle": "Ver a variável de configuração deste inquilino.",
+      "action": "Ver"
     },
     "validation": {
-      "name": "Name must use 1–255 letters, numbers, underscores, or hyphens.",
-      "valueRequired": "Enter a value. A new value is required when changing sensitivity."
+      "name": "O nome deve ter de 1 a 255 letras, números, carateres de sublinhado ou hífenes.",
+      "valueRequired": "Introduza um valor. É necessário um novo valor ao alterar a confidencialidade."
     },
     "errors": {
-      "list": "Could not load configuration variables.",
-      "load": "Could not load this configuration variable.",
-      "create": "Could not create this configuration variable.",
-      "update": "Could not update this configuration variable.",
-      "delete": "Could not delete this configuration variable.",
-      "unreadable": "The configuration variable response was unreadable."
+      "list": "Não foi possível carregar as variáveis de configuração.",
+      "load": "Não foi possível carregar esta variável de configuração.",
+      "create": "Não foi possível criar esta variável de configuração.",
+      "update": "Não foi possível atualizar esta variável de configuração.",
+      "delete": "Não foi possível eliminar esta variável de configuração.",
+      "unreadable": "Não foi possível ler a resposta da variável de configuração."
     }
   }
 }

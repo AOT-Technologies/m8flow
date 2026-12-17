@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """a request loads the caller's grants once, however many checks it runs.
 
 Batch endpoints (permissions-check, capabilities, home-stats) used to reload every

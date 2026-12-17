@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """M8Flow host configuration from the environment.
 
 Keycloak accessors live in ``m8flow_backend.integrations.auth.keycloak.settings``.
@@ -17,6 +21,7 @@ __all__ = [
     "app_frontend_base_url",
     "app_public_base_url",
     "external_form_link_ttl_seconds",
+    "is_unit_testing_environment",
     "nats_audit_retention_days",
     "nats_broker_metrics_interval_seconds",
     "nats_enabled",
@@ -56,6 +61,16 @@ __all__ = [
     "vault_token",
     "vault_verify",
 ]
+
+
+_UNIT_TESTING_ENVIRONMENTS = {"unit_testing", "testing"}
+
+
+def is_unit_testing_environment() -> bool:
+    """True under pytest/CI, per M8FLOW_BACKEND_ENV. Test-only routes and startup
+    steps that must never run against a real environment gate on this."""
+    env = (os.environ.get("M8FLOW_BACKEND_ENV") or "").strip().lower()
+    return env in _UNIT_TESTING_ENVIRONMENTS
 
 
 def _get(key: str, default: str | None = None) -> str | None:

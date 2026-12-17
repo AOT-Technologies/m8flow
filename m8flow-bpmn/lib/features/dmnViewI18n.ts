@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * DMN decision-table and expression views (inferno) render once and only
  * re-render on model changes, so a language switch never reaches an open

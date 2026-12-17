@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Error and escalation events through the host modules on real core and Postgres.
 
 Error and escalation cases A-D, plus the event-subprocess checks that only a final status can't prove: a handler

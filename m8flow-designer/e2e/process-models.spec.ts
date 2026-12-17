@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test, type Locator } from '@playwright/test';
 
 import { editorCredentials, tenantAdminCredentials, useSession } from './helpers/auth';
@@ -461,7 +465,13 @@ test.describe('Process model page for a tenant with data', () => {
     // Organization-wide data (owners, run stats) is tenant-admin only.
     await useSession(page, tenantAdminCredentials());
     await page.goto(`/processes/${route(M.live)}`);
-    await expect(page.getByRole('button', { name: 'All processes' })).toBeEnabled();
+    const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(breadcrumbs.getByRole('link', { name: 'Process Groups' })).toHaveAttribute('href', '/processes');
+    await expect(breadcrumbs.getByRole('link', { name: active.groupName, exact: true })).toHaveAttribute(
+      'href',
+      `/processes?group=${encodeURIComponent(active.groupId)}`,
+    );
+    await expect(breadcrumbs.getByText(M.live.name, { exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: M.live.name, exact: true })).toBeVisible();
     const status = page.getByTestId('process-model-status');
     await expect(status).toContainText('Published');
@@ -506,13 +516,13 @@ test.describe('Process model page for a tenant with data', () => {
     await expect(tests.getByRole('heading', { name: 'Script unit tests' })).toBeVisible();
     await expect(tests.getByRole('button', { name: 'Create script unit test' })).toBeEnabled();
 
-    await page.getByRole('button', { name: 'All processes' }).click();
+    await breadcrumbs.getByRole('link', { name: 'Process Groups' }).click();
     await expect(page).toHaveURL(/\/processes$/);
 
     logResult('PRC-33', {
       scenario: 'Labels and controls of a published process model page',
-      actions: ['Open the model page', 'Check header, numbers, facts, sections, file tooltips', 'Click "All processes"'],
-      expected: 'All labels, sections and enabled buttons shown; file buttons have tooltips; primary file has no Delete; "All processes" goes back',
+      actions: ['Open the model page', 'Check header, numbers, facts, sections, file tooltips', 'Click the "Process Groups" breadcrumb'],
+      expected: 'Breadcrumb shows Process Groups › group › model; all labels, sections and enabled buttons shown; file buttons have tooltips; primary file has no Delete; "Process Groups" goes back',
       actual: 'All labels, column headers and tooltips matched; primary file has no Delete or Set as primary; back to Processes',
       messages: ['Live. New instances can be started.', 'BPMN, form schema and UI schema'],
     });
@@ -754,8 +764,10 @@ test.describe('Process model page for a tenant with data', () => {
       await chooseType(dialog, type);
       await fileName.fill(value);
       await dialog.getByRole('button', { name: 'Add file', exact: true }).click();
-      // A reserved name may already be known to the page ("already exists") or refused by the server.
-      await expect(dialog.getByRole('alert')).toHaveText(/failed: 400|A file with this name already exists\./);
+      // A reserved name may already be known to the page ("already exists"); otherwise the dialog shows the server's reason.
+      await expect(dialog.getByRole('alert')).toHaveText(
+        /^(Invalid file name|That file name is reserved|A file with this name already exists\.)$/,
+      );
       checks.push(`${type} "${value}": refused (${await dialog.getByRole('alert').innerText()})`);
     }
     await chooseType(dialog, 'Upload');
@@ -767,7 +779,7 @@ test.describe('Process model page for a tenant with data', () => {
     });
     await expect(fileName).toHaveValue(`e2e-bad-${stamp}.exe`);
     await dialog.getByRole('button', { name: 'Add file', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toContainText('failed: 400');
+    await expect(dialog.getByRole('alert')).toHaveText(/^That file type is not allowed\.?$/);
     const message = await dialog.getByRole('alert').innerText();
     checks.push('.exe upload: refused');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

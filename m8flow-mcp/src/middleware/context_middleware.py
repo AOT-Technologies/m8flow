@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Context Extraction Middleware
 
 Extracts auth token and tenant context once per request and stores it in

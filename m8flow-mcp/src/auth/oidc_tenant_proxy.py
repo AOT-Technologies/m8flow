@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """OIDC proxy that adds a tenant-selection screen for multi-tenant users (remote mode).
 
 Subclasses fastmcp's ``OIDCProxy`` without modifying vendored fastmcp. It injects a

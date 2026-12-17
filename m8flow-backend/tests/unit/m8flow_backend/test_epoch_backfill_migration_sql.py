@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Epoch -> native timestamp backfill in c3d4e5f6a7b8: pin the SQL each dialect gets.
 
 The UPDATE is built with SQLAlchemy Core (not an f-string); run it in Alembic offline (--sql)

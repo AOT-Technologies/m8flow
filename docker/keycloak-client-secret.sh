@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Keep client lookup and secret synchronization in a small sourceable file so
 # startup behavior can be exercised with a mocked kcadm command.
 resolve_client_internal_id() {

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Process model publish lifecycle.
 
 Covers the status field itself, the allowed transitions, and the two places

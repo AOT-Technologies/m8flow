@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """_uri_permitted must not lazy-load permission_target one row at a time."""
 
 from __future__ import annotations

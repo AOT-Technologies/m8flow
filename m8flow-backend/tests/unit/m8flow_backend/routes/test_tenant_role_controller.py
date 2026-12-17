@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """HTTP isolation for tenant-admin members/groups/roles and invitation management.
 
 YAML `_uri_permitted` coverage lives in test_tenant_admin_yaml_grants. This

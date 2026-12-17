@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Opt-in live-Vault tests for tenant policy isolation and first-use races.
 
 Set ``M8FLOW_TEST_VAULT_ADDR`` and ``M8FLOW_TEST_VAULT_TOKEN`` to an operator

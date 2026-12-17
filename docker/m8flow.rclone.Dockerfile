@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 FROM golang:1.27.3-alpine3.24 AS builder
 
 ARG CGO_ENABLED=0

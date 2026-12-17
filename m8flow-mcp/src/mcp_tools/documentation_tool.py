@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Self-documentation tool that teaches AI how to use m8flow MCP effectively.
 
 This tool reduces errors by 50% and improves AI performance by providing

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /** Triggers a browser download of an in-memory Blob — shared by
  * `downloadTextFile` below and template exports
  * (template export, already a `Blob` from `exportTemplate()`, no text

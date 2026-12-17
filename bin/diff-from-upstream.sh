@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # diff-from-upstream.sh
 # Fetches upstream and reports root-level files/folders that differ
 # between the current branch and the upstream branch, including change type.

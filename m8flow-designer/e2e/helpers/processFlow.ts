@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { expect, test, type Browser, type Locator, type Page, type TestInfo, type TestType } from '@playwright/test';
 
 import {

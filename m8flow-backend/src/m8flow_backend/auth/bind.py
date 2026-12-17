@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Request-time tenant binding and PostgreSQL RLS session settings.
 
 Resolves the active tenant once per request into flask.g and the tenant
@@ -40,9 +44,9 @@ LOGGER = logging.getLogger(__name__)
 _AFTER_BEGIN_REGISTERED = threading.Event()
 
 # Single source of truth: base path prefixes when no WSGI path prefix is set.
-# When SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX is set (e.g. "/api"), we also add
+# When M8FLOW_BACKEND_WSGI_PATH_PREFIX is set (e.g. "/api"), we also add
 # prefix + each path so both prefixed and unprefixed deployments work.
-_WSGI_PATH_PREFIX = os.getenv("SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX", "").strip()
+_WSGI_PATH_PREFIX = os.getenv("M8FLOW_BACKEND_WSGI_PATH_PREFIX", "").strip()
 
 # Version-neutral suffixes whose routes do not require tenant-context binding.
 _VERSIONED_TENANT_CONTEXT_EXEMPT_SUFFIXES: tuple[str, ...] = (

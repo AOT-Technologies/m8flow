@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from __future__ import annotations
 
 import json
@@ -15,7 +19,6 @@ def _reset_settings(monkeypatch):
     # These tests do not use db_engine, so pin disposable env explicitly —
     # otherwise an empty/production shell env fails closed on the client secret.
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "unit_testing")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "unit_testing")
     keycloak_settings.reset_keycloak_settings()
     yield
     keycloak_settings.reset_keycloak_settings()
@@ -87,7 +90,6 @@ def test_provider_settings_property_tracks_process_singleton():
 
 def test_from_env_allows_empty_client_secret_in_unit_testing(monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "unit_testing")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "unit_testing")
     settings = keycloak_settings.KeycloakSettings.from_env(
         {
             "M8FLOW_BACKEND_ENV": "unit_testing",
@@ -99,7 +101,6 @@ def test_from_env_allows_empty_client_secret_in_unit_testing(monkeypatch):
 
 def test_from_env_requires_client_secret_in_local_development(monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "local_development")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "local_development")
     with pytest.raises(RuntimeError, match="must be set outside unit-testing"):
         keycloak_settings.KeycloakSettings.from_env(
             {
@@ -111,7 +112,6 @@ def test_from_env_requires_client_secret_in_local_development(monkeypatch):
 
 def test_from_env_requires_client_secret_outside_unit_testing(monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "production")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "production")
     with pytest.raises(RuntimeError, match="must be set outside unit-testing"):
         keycloak_settings.KeycloakSettings.from_env(
             {
@@ -123,7 +123,6 @@ def test_from_env_requires_client_secret_outside_unit_testing(monkeypatch):
 
 def test_from_env_accepts_explicit_client_secret(monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_ENV", "production")
-    monkeypatch.setenv("SPIFFWORKFLOW_BACKEND_ENV", "production")
     settings = keycloak_settings.KeycloakSettings.from_env(
         {
             "M8FLOW_BACKEND_ENV": "production",

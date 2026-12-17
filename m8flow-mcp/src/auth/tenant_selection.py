@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Multi-tenant selection for the m8flow MCP server.
 
 Shared building blocks used by both transports (remote OIDC and stdio) to let a

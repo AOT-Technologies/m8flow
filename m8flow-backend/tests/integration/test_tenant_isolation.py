@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tenant isolation of core data under PostgreSQL row-level security.
 
 The host connects as a role without BYPASSRLS, so every core query runs with

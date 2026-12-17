@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * A per-element-id "which tab is active" store with a pub-sub, for a
  * tabbed properties-panel group whose tab strip and tab-content entries

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Process-modeler page host for form-schema companion JSON. Same
  * FormSchemaEditor as User Task Launch Editor, without the modal overlay.

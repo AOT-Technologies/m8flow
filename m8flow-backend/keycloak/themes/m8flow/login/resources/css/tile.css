@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /*Internet Explorer 11 compatibility workaround - IE does not support CSS variables */
 
 @media all and (-ms-high-contrast: none),

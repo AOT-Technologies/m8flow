@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Registered connector templates: the HTTP family plus the m8flow connectors.
 
 A template is what makes a connector configurable -- the profiles page and

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Pure active-tenant selection core: given claims/memberships and a target
 tenant, decide which membership is active, whether it needs directory
 enrichment, and which tenant-qualified group identifiers apply.

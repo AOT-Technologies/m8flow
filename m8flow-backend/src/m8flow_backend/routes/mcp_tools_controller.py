@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """MCP tools admin endpoints: catalog, connection check, and tool execution.
 
 Thin Connexion operation functions over ``services.mcp_catalog_service``, each gated

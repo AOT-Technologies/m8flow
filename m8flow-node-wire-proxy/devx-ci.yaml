@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # DevX CI Configuration — m8flow-node-wire-proxy
 # Language: Python 3.12 | FastAPI connector proxy over the node-wire runtime
 # (next-gen's default connector proxy). Dockerfile: m8flow-node-wire-proxy/Dockerfile,

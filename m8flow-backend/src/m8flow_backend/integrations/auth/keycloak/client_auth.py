@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """PKCS#12 client-assertion JWT and master-realm admin token.
 
 The provider owns Keycloak client authentication.
