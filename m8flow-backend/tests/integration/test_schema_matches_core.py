@@ -124,4 +124,6 @@ def test_runtime_role_cannot_bypass_rls(migrated_database):
     assert {
         "process_instance", "work_item", "work_item_user", "task", "scheduler_job", "json_data",
         "signal_subscription", "compensation_record", "message_subscription", "message_delivery_receipt",
+        "conditional_start", "conditional_start_state", "process_model_fact", "process_model_fact_log",
+        "process_model_fact_source",
     } <= rls_tables
