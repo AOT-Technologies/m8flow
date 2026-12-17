@@ -53,14 +53,15 @@ for finding, viewing, and correcting documents is tracked in
 
 ## Installation and release dependency
 
-Apply the `persistent_data_stores` host migration before enabling the feature.
-The host uses the published `m8flow-core==1.1.0b7` package and registers its
+Apply the host migrations through `core_signal_start_progress` before starting
+the backend or workers. The host uses the published `m8flow-core==1.1.0b8` package and registers its
 Data Store provider during startup. Model validation rejects unresolved
 references on save and upload without reading or writing stored documents.
 
-Downgrading the host migration drops the Data Store table and its documents;
-back up those documents before downgrade. Older core builds cannot restore
-instances containing the new Data Store specification.
+The [beta 7 rollback](how-to/upgrade.md#upgrade-to-m8flow-core-110b8) preserves
+Data Store documents. Downgrading through `persistent_data_stores` drops the
+table and its documents. Back them up before moving past that revision. Core
+builds that predate Data Store support cannot restore instances using it.
 
 ## Legacy Spiff tables
 
