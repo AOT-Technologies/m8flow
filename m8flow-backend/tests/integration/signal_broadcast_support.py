@@ -577,6 +577,10 @@ def exercise_multifile_start_timer_reconciliation(definition_metadata):
         assert started.bpmn_process_definition_id == signal_definition_id
         if definition_metadata != "unresolved":
             assert session.execute(timer_schedule).one() == original_timer
+        # The next scheduler test can poll every active tenant in the shared database.
+        model = versioned.for_write(session, tenant_id, model_id)
+        versioned.set_status(session, model, "paused", user_id=user_id, username=f"editor-{tenant_id}")
+        assert session.execute(timer_schedule).one_or_none() is None
 
 
 def exercise_single_file_signal_start_legacy_fallback():
