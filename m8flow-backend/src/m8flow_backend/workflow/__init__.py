@@ -37,6 +37,7 @@ from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
 from m8flow_core.models.signals import SignalSubscriptionModel
 from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
+from m8flow_core.services.signal_registry import MANAGED_SIGNAL_STARTS
 from m8flow_backend.errors import ApiError, map_bpmn_error
 from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases, ProcessModelRelease
 from m8flow_backend.auth import is_super_admin_request
@@ -618,8 +619,17 @@ def _published_signal_start_definition_ids(
 def _sync_model_signal_starts(
     session: Session, *, tenant_id: str, model_id: str, active_definition_ids: set[int],
 ) -> None:
+    from m8flow_backend.catalog import versions
+
+    # Keep core's registry refresh from reactivating an inactive catalog release.
+    if versions.state(session, tenant_id, model_id) is not None:
+        for definition in _model_definitions(session, tenant_id=tenant_id, model_id=model_id):
+            properties = definition.properties_json or {}
+            if not properties.get(MANAGED_SIGNAL_STARTS):
+                definition.properties_json = {**properties, MANAGED_SIGNAL_STARTS: True}
+
     # Core imports choose one definition per model. A host release can contain
-    # several BPMN files, and its published lifecycle determines which can start.
+    # several BPMN files. Changing eligibility preserves previously queued deliveries.
     for subscription in session.scalars(select(SignalSubscriptionModel).where(
         SignalSubscriptionModel.m8f_tenant_id == tenant_id,
         SignalSubscriptionModel.process_model_identifier == model_id,

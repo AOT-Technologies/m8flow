@@ -77,6 +77,17 @@ To upgrade, follow these steps:
 4. If the changelog says the Keycloak realm changed, re-import it as the
    changelog describes.
 
+## Upgrade from core `1.1.0b6` to `1.1.0b9`
+
+Stop the backend, Celery worker, and Celery beat before taking the backup. Apply
+the host migrations before starting the beta 9 services. Existing queued Signal
+Starts retain their captured releases, including releases that were paused,
+unpublished, or deleted after the signal was queued.
+
+To roll back after beta 9 has processed signals, restore the pre-upgrade backup
+before restarting beta 6. Beta 6 rejects the signal registry version that
+beta 9 writes. Restoring the backup also rolls back writes made since the backup.
+
 ## Message and compensation migration names
 
 The core migration revisions are now `message_correlation` and

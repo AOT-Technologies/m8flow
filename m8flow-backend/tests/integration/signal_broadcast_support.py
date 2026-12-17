@@ -13,7 +13,7 @@ from sqlalchemy import event, select
 from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel
-from m8flow_core.models.signals import SignalDeliveryModel, SignalPublicationModel
+from m8flow_core.models.signals import SignalDeliveryModel, SignalPublicationModel, SignalRegistryStateModel
 
 from m8flow_backend import workflow
 from m8flow_backend.catalog import versioned, versions
@@ -446,6 +446,8 @@ def exercise_start_lifecycle(status):
             versioned.delete_model(session, model)
         else:
             versioned.set_status(session, model, status, user_id=user_id, username="editor")
+        # Exercise the beta 9 registry refresh with an inactive catalog release.
+        session.get(SignalRegistryStateModel, tenant_id).version = 1
     with tenant_session(tenant_id) as session:
         assert workflow.run_due(session, tenant_id=tenant_id) == 1
         receiver = session.scalars(instances).one()
@@ -458,6 +460,7 @@ def exercise_start_lifecycle(status):
     with tenant_session(tenant_id) as session:
         emitter = workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier=throw_model)
         later_emitter_id = emitter.id
+        assert session.get(SignalRegistryStateModel, tenant_id).version == 2
     with tenant_session(tenant_id) as session:
         later_publication = session.scalars(select(SignalPublicationModel).where(
             SignalPublicationModel.m8f_tenant_id == tenant_id,
