@@ -576,7 +576,8 @@ def deploy_release(
     current_ids = set()
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
-        versioned.validate_bpmn(xml)
+        # A start's bootstrap deploys an existing release; publish and resume are authoring.
+        versioned.validate_bpmn(xml, authoring=resume or not bootstrap)
         dmn = versioned.dmn_xml(entry.contents, xml)
         digest = versions.definition_digest(entry, name)
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
@@ -858,7 +859,7 @@ def _call_activity_resolver(
                 for name in versions.bpmn_names(entry.contents):
                     try:
                         xml = versioned.bpmn_xml(entry.contents, name)
-                        root = versioned.validate_bpmn(xml)
+                        root = versioned.validate_bpmn(xml, authoring=False)
                     except ApiError:
                         # A legacy model may already contain an invalid BPMN file.
                         continue
