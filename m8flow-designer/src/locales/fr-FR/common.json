@@ -7,6 +7,16 @@
     "correlationKey": "Clé de corrélation (facultative)",
     "keyHint": "Utilisez la même clé pour les instances liées ou laissez le champ vide pour en générer une nouvelle."
   },
+  "conditionalStart": {
+    "title": "Démarrer sur condition",
+    "hint": "Ce processus démarre lorsque sa condition est remplie. Saisissez les données avec lesquelles la vérifier.",
+    "condition": "Condition",
+    "name": "Variable",
+    "value": "Valeur",
+    "valueHint": "Les nombres et true/false sont envoyés comme valeurs. Mettez le texte entre guillemets droits, par exemple \"123\", pour l'envoyer comme texte.",
+    "addVariable": "Ajouter une variable",
+    "start": "Démarrer"
+  },
   "actions": "Actions",
   "back": "Retour",
   "backToTop": "Retour en haut",
