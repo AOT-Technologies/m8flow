@@ -418,32 +418,64 @@ def exercise_start_delivery_retry():
 
 def exercise_start_lifecycle(status):
     tenant_id = new_tenant_id("signal-start-lifecycle")
+    receiver_model = "signals/start"
+    throw_model = "signals/throw"
     with tenant_session(tenant_id) as session:
         user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
-        publish_model(session, tenant_id, user_id, "signals/start", signal_model("start"))
-        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
+        model = publish_model(session, tenant_id, user_id, receiver_model, signal_model("start"))
+        release = versions.release(session, model, model.latest_version)
+        release_reference = versions.definition_reference(release)
+        publish_model(session, tenant_id, user_id, throw_model, signal_model("throw"))
     with tenant_session(tenant_id) as session:
-        model = versioned.for_write(session, tenant_id, "signals/start")
+        workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier=throw_model)
+
+    instances = select(ProcessInstanceModel).where(
+        ProcessInstanceModel.m8f_tenant_id == tenant_id,
+        ProcessInstanceModel.process_model_identifier == receiver_model,
+    )
+    deliveries = select(SignalDeliveryModel).where(SignalDeliveryModel.m8f_tenant_id == tenant_id)
+    with tenant_session(tenant_id) as session:
+        delivery = session.scalars(deliveries).one()
+        assert delivery.status == "pending"
+        assert delivery.process_instance_id is None
+        assert session.scalars(instances).all() == []
+        delivery_id = delivery.id
+
+        model = versioned.for_write(session, tenant_id, receiver_model)
         if status == "deleted":
             versioned.delete_model(session, model)
         else:
             versioned.set_status(session, model, status, user_id=user_id, username="editor")
     with tenant_session(tenant_id) as session:
-        workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+        assert workflow.run_due(session, tenant_id=tenant_id) == 1
+        receiver = session.scalars(instances).one()
+        assert receiver.status == "complete"
+        assert receiver.bpmn_process_definition.bpmn_version_control_identifier == release_reference
+        receiver_id = receiver.id
+        delivery = session.scalars(deliveries).one()
+        assert (delivery.id, delivery.status, delivery.process_instance_id) == (delivery_id, "delivered", receiver_id)
+
     with tenant_session(tenant_id) as session:
+        emitter = workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier=throw_model)
+        later_emitter_id = emitter.id
+    with tenant_session(tenant_id) as session:
+        later_publication = session.scalars(select(SignalPublicationModel).where(
+            SignalPublicationModel.m8f_tenant_id == tenant_id,
+            SignalPublicationModel.source_process_instance_id == later_emitter_id,
+        )).one()
+        assert later_publication.signal_name == "Notice"
+        assert session.scalars(deliveries).one().id == delivery_id
         assert workflow.run_due(session, tenant_id=tenant_id) == 0
-        assert session.scalar(select(ProcessInstanceModel.id).where(
-            ProcessInstanceModel.m8f_tenant_id == tenant_id,
-            ProcessInstanceModel.process_model_identifier == "signals/start",
-        )) is None
+        assert session.scalars(instances).one().id == receiver_id
     if status != "deleted":
         with tenant_session(tenant_id) as session:
-            model = versioned.for_write(session, tenant_id, "signals/start")
+            model = versioned.for_write(session, tenant_id, receiver_model)
             versioned.set_status(session, model, "published", user_id=user_id, username="editor")
         with tenant_session(tenant_id) as session:
-            workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+            workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier=throw_model)
         with tenant_session(tenant_id) as session:
             assert workflow.run_due(session, tenant_id=tenant_id) == 1
+            assert len(session.scalars(instances).all()) == 2
 
 
 def exercise_multifile_start_release():

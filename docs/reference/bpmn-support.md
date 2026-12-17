@@ -63,9 +63,10 @@ queue. A custom positive batch limit of one permits one item from each queue,
 up to two total across tenants. Larger limits keep their total batch cap.
 
 Publishing or resuming a model enables its current release's Signal Starts.
-Pausing, unpublishing or deleting it disables new Signal Start subscriptions;
-already captured deliveries retain their release. Existing running instances
-keep their own subscriptions. Signals never cross tenants.
+Pausing, unpublishing or deleting the model stops later signals from matching its
+Signal Starts. The scheduler still attempts deliveries queued before that change
+and starts instances from the release captured when the signal was thrown.
+Existing running instances keep their own subscriptions. Signals never cross tenants.
 
 ### Signal event subprocesses
 
