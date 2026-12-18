@@ -24,7 +24,7 @@ after you upgrade.
 
 ### Fixed
 
-* With `m8flow-core` `1.1.0b9`, collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings. Internal messages select the matching receiver within the shared collaboration group. External delivery accepts `collaborationCorrelationKey`, and Designer preserves qualified correlation references on XML import and export. See [the beta 9 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-core-110b9).
+* With `m8flow-core` `1.1.0b9`, collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings. Internal messages select the matching receiver within the shared collaboration group. External delivery accepts `collaborationCorrelationKey`, and Designer preserves qualified correlation references on XML import and export. See [the beta 9 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b9).
 
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 

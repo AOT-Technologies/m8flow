@@ -17,7 +17,7 @@ file contains one of the following constructs, the save fails with the
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event, and every start must use a supported trigger. Supported definitions include error, escalation, signal, non-interrupting timer, and message starts satisfying the correlation and routing requirements below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
 start from an error, escalation or signal event, and non-interrupting timer event
@@ -75,8 +75,13 @@ key; separate retrieval declarations can address different messages.
 The shared collaboration key bounds the group. Internal delivery also matches
 the tenant, deployment, BPMN version and modeled destination before comparing
 the receiver's bound property values. Zero or multiple recipients leave the
-message pending. Message starts inherit the sender's group and receive its
-modeled payload through `messageVariable`.
+message pending. Internal delivery can create a participant at a process-level
+message start event, inheriting the sender's group and modeled payload through
+`messageVariable`. Internal and external delivery both support active waits at
+top-level intermediate message catches, message boundary events, and message
+starts in top-level event subprocesses. External callers must select a
+collaboration group or an existing process instance, as described in the
+[HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
 
 Relative slash-separated paths remain supported. Mark `messagePath` or
 `dataPath` with `language="python"`, or inherit `expressionLanguage="python"`

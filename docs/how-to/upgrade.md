@@ -77,18 +77,6 @@ To upgrade, follow these steps:
 4. If the changelog says the Keycloak realm changed, re-import it as the
    changelog describes.
 
-## Upgrade to core `1.1.0b9`
-
-Stop the backend, Celery worker, and Celery beat before backing up the database.
-Apply the host migrations before starting the beta 9 services. The
-`core_start_state` migration adds the signal start progress and conditional
-start tables and installs their PostgreSQL tenant policies.
-
-To return to the previous core version after running beta 9, restore the
-pre-upgrade backup before restarting the earlier services. Older core versions
-can reject signal registry state written by beta 9. Restoring the backup also
-rolls back writes made after the backup.
-
 ## Message and compensation migration names
 
 The core migration revisions are now `message_correlation` and
@@ -136,6 +124,30 @@ runs the tenant-scoped [timer-start reconciliation](reconcile-timer-starts-after
 after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
+
+## Upgrade to m8flow-core 1.1.0b9
+
+Stop the backend, Celery worker, and Celery beat before backing up the database.
+Run the host migrations through `core_signal_start_progress` with the beta 9
+backend installed before starting the backend and workers. This adds the
+conditional-start, fact, and signal-progress tables required by the engine.
+For a rollback to an earlier release other than the beta 7 Data Store branch
+described below, restore the pre-upgrade backup before starting the earlier
+services. Restoring the backup also rolls back writes made after the backup.
+
+To roll a database upgraded from the beta 7 Data Store branch back to that branch,
+stop the backend and workers and back up the database. From `m8flow-backend`,
+with the beta 9 checkout and its locked environment still available, run:
+
+```bash
+uv run --locked alembic -c migrations/alembic.ini downgrade \
+  core_conditional_start_schema@merge_message_runtime_schema
+```
+
+Verify that the only active revision is `persistent_data_stores`, then start
+the beta 7 backend and workers. The rollback preserves Data Store documents.
+It removes conditional-start, fact, and signal-progress data in tables created
+by this upgrade and retires queued work specific to those core features.
 
 ## Upgrade from 1.0.x to 2.0
 
