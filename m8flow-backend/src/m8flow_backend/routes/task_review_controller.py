@@ -421,7 +421,11 @@ def list_task_assignees(work_item_id: int):
 
 
 @handle_api_errors
-@require_permission(group_fallback=False, forbidden_message="This action is unavailable for the task's current assignment")
+@require_permission(
+    group_fallback=False,
+    forbidden_message="This action is unavailable for the task's current assignment",
+    allow_claim_conflict=True,
+)
 def change_task_assignment(work_item_id: int, assignment_action: str):
     user, task = _review_task(work_item_id)
     session = g.db_session

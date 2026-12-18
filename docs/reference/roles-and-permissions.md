@@ -111,8 +111,8 @@ complete a claimed task, so an admin takes it over first.
 |---|---|---|---|
 | Claim | Eligible reviewer | Not applicable | Not applicable |
 | Release | Not applicable | Owner | Not applicable |
-| Reassign within the task's group | Tenant Admin, Super Admin | Tenant Admin, Super Admin | Tenant Admin, Super Admin |
-| Reassign to another group | Super Admin | Super Admin | Super Admin |
+| Reassign within the task's group | Tenant Admin, Super Admin | Release first | Tenant Admin, Super Admin |
+| Reassign to another group | Super Admin | Release first | Super Admin |
 | Take over | Not applicable | Not applicable | Tenant admin in the task's group, Super Admin |
 | Complete | Eligible reviewer | Owner | Not applicable (take over first) |
 

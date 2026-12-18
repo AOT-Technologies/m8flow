@@ -650,7 +650,16 @@ def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client
     assert unassigned.get_json()["can_manage_assignments"] is False
     mine = client.get("/v1.0/m8flow/task-review?assignment=mine", headers=headers["asha"])
     assert mine.get_json()["results"][0]["assigned_to_me"] is True
-    assert client.post(f"{task_url}/claim", headers=headers["ravi"], json={}).status_code == 403
+    assert _can(client, headers["ravi"], "POST", f"{task_url}/claim") is False
+    for action in ("claim", "submit"):
+        conflict = client.post(f"{task_url}/{action}", headers=headers["ravi"], json={})
+        assert conflict.status_code == 409, conflict.get_json()
+        assert conflict.get_json()["error_code"] == "invalid_state"
+        assert conflict.get_json()["message"] == "Task is already claimed by another user"
+    assert client.post(f"{task_url}/claim", headers=headers["auditor"], json={}).status_code == 403
+    db_session.refresh(item)
+    assert item.actual_owner_id == users["asha"].id
+    assert not item.completed
     assert client.post(f"{task_url}/submit-claimed", headers=headers["ravi"], json={}).status_code == 403
     assert _can(client, headers["asha"], "POST", f"{task_url}/unclaim") is True
     assert _can(client, headers["asha"], "POST", f"{task_url}/submit-claimed") is True
@@ -683,6 +692,9 @@ def test_task_assignment_routes_enforce_group_boundary_and_preserve_queue(client
     assert taken.status_code == 200, taken.get_json()
     assert taken.get_json()["assigned_to_me"] is True
     assert _can(client, headers["tenant_admin"], "POST", f"{task_url}/submit-claimed") is True
+    assert _can(client, headers["tenant_admin"], "POST", f"{task_url}/reassign") is False
+    assert _can(client, headers["tenant_admin"], "GET", f"{task_url}/assignees") is False
+    assert client.post(f"{task_url}/reassign", headers=headers["tenant_admin"], json=to_ravi).status_code == 403
     assert client.post(
         f"{task_url}/reassign", headers=headers["administrator"],
         json={**cross_group, "username": "disabled", "subject": "disabled"},

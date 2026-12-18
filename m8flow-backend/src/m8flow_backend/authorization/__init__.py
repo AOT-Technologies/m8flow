@@ -379,6 +379,7 @@ def allow_uri(
     *,
     session: Session | None = None,
     group_fallback: bool = True,
+    allow_claim_conflict: bool = False,
 ) -> bool:
     if user is None:
         return False
@@ -442,7 +443,8 @@ def allow_uri(
     task_review_action = _TASK_REVIEW_ACTION.fullmatch(path)
     if task_review_action:
         return _allow_task_review_action(
-            session, user, action, int(task_review_action.group(1)), task_review_action.group(2)
+            session, user, action, int(task_review_action.group(1)), task_review_action.group(2),
+            allow_claim_conflict=allow_claim_conflict,
         )
     if actor_is_super_admin(user):
         return True
@@ -589,7 +591,8 @@ def _owns_review_task(session: Session, user_id: int, tenant_id: str, item_id: i
 
 
 def _allow_task_review_action(
-    session: Session | None, user: UserModel, method_action: str, item_id: int, action: str
+    session: Session | None, user: UserModel, method_action: str, item_id: int, action: str,
+    *, allow_claim_conflict: bool = False,
 ) -> bool:
     from flask import g, has_app_context
 
@@ -609,7 +612,9 @@ def _allow_task_review_action(
         return False
     owner_id = task.actual_owner_id
     if action == "claim":
-        return owner_id is None and _resource_permitted(
+        # The action endpoint lets eligible competing claimants reach the
+        # core's authoritative conflict check. Capability checks hide Claim.
+        return (owner_id is None or (allow_claim_conflict and owner_id != user.id)) and _resource_permitted(
             session, user, "create", "tenant", f"{_TASK_REVIEW_PREFIX}/{item_id}/submit"
         ) and _allows_task_command(session, user, task, "task.claim") and bool(session.scalar(select(exists().where(
             WorkItemUserModel.m8f_tenant_id == tenant_id,
@@ -617,8 +622,11 @@ def _allow_task_review_action(
             WorkItemUserModel.user_id == user.id,
         ))))
     if action in {"reassign", "assignees"}:
-        return (task.lane_assignment_id is not None or actor_is_super_admin(user)) and _allows_task_command(
-            session, user, task, "task.reassign",
+        return (
+            owner_id != user.id
+            and (task.lane_assignment_id is not None or actor_is_super_admin(user))
+            and can_override_tasks(session, user, tenant_id)
+            and _allows_task_command(session, user, task, "task.reassign")
         )
     if owner_id is None:
         return False

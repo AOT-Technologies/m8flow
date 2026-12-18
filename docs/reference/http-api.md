@@ -148,7 +148,8 @@ owns the task, and its claim time in UTC.
 
 Use `POST /v1.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
 `unclaim`, `reassign`, `take-over`, and `submit-claimed`. Tenant Admin and
-Super Admin can assign an unclaimed task or reassign an existing claim. Use the
+Super Admin can assign an unclaimed task or reassign another user's claim.
+Current owners must release their own claims. Use the
 concrete URI and method with `permissions-check` to decide which actions to show.
 
 `GET /v1.0/m8flow/task-review/{work_item_id}/assignees` returns the groups
@@ -157,6 +158,8 @@ and active users available to the caller. For a handoff, send the returned
 The original reviewer group remains the task's queue if the new owner releases it.
 
 The existing `/submit` route still claims and completes in one request.
+Both `/claim` and `/submit` return HTTP 409 if an eligible reviewer attempts
+to claim a task already claimed by someone else.
 The Designer uses `/submit-claimed` to submit an existing claim. Only the
 current owner can submit a claim; an admin takes the task over first. Assignment
 events appear in Task Review activity and process instance history.
