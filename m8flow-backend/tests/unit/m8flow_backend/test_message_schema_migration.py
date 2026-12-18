@@ -25,11 +25,10 @@ def _revision(name):
 
 @pytest.fixture
 def message_schema_engine(db_engine):
-    from m8flow_core.models import Base
-
-    # The later Signal Start revision would already be downgraded at this point.
+    # The test engine creates today's ORM tables. The historical revision
+    # predates this table and its foreign keys to the signal registry.
     with db_engine.begin() as connection:
-        Base.metadata.tables["signal_start_progress"].drop(connection)
+        connection.exec_driver_sql("DROP TABLE IF EXISTS signal_start_progress")
     return db_engine
 
 

@@ -12,6 +12,8 @@ file contains one of the following constructs, the save fails with the
 | Construct | BPMN element |
 |---|---|
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
+| Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
+| Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
@@ -59,9 +61,11 @@ on its next poll. The host has no external signal publication endpoint.
 
 An Intermediate Signal Throw or Signal End Event broadcasts within the tenant.
 Each matching Start Event in a published process creates a new instance.
-Multiple Starts with signal triggers accept any listed signal. Parallel Multiple
-Starts require each listed signal, in any order, before an instance is created.
-Repeating the same signal before the other signals arrive still counts once.
+Multiple Starts with signal triggers create an instance for each occurrence of
+any listed signal. Parallel Multiple Starts require each listed signal, in any
+order, before an instance is created. Repeating the same signal before the other
+signals arrive still counts once. After an instance starts, a new cycle requires
+all listed signals again.
 
 The Designer offers **Start process** for a model with a None Start, including
 models with both None and Signal Starts. Draft and paused models receive no

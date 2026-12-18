@@ -12,6 +12,7 @@ from m8flow_core.errors import ValidationError
 from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
 from m8flow_backend.errors import ApiError
+from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
 
 
 @pytest.mark.parametrize("qualified", [False, True])
@@ -274,3 +275,100 @@ def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
         _reject_unsupported_constructs(xml)
 
     assert validated == []
+
+
+@pytest.mark.parametrize(("construct", "message"), [
+    ("conversation", "Conversations are not supported"),
+    ("subConversation", "Conversations are not supported"),
+    ("callConversation", "Conversations are not supported"),
+    ("conversationLink", "Conversations are not supported"),
+    ("conversationAssociation", "Conversations are not supported"),
+    ("choreographyRef", "Choreographies are not supported"),
+    ("choreographyTask", "Choreographies are not supported"),
+    ("subChoreography", "Choreographies are not supported"),
+    ("callChoreography", "Choreographies are not supported"),
+])
+def test_catalog_rejects_conversation_and_choreography_collaboration_elements(construct, message):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<collaboration id="collab"><participant id="shop" processRef="process"/><{construct} id="node"/>'
+        '</collaboration><process id="process" isExecutable="true"><startEvent id="begin"/></process></definitions>'
+    )
+
+    with pytest.raises(ApiError, match=message) as error:
+        _reject_unsupported_constructs(xml)
+
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+    assert f'{construct} "node" is a modeling-only element' in error.value.message
+
+
+@pytest.mark.parametrize(("root_element", "message"), [
+    ('<globalConversation id="quote"/>', 'Conversations are not supported: globalConversation "quote"'),
+    ('<globalChoreographyTask/>', "Choreographies are not supported: globalChoreographyTask is"),
+    (
+        '<choreography id="shipping"><choreographyTask id="order"/><subChoreography id="ship"/>'
+        '<callChoreography id="pay"/></choreography>',
+        'Choreographies are not supported: choreography "shipping"',
+    ),
+])
+def test_catalog_rejects_root_level_conversation_and_choreography(root_element, message):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'{root_element}<process id="process" isExecutable="true"><startEvent id="begin"/></process></definitions>'
+    )
+
+    with pytest.raises(ApiError, match=message):
+        _reject_unsupported_constructs(xml)
+
+
+def test_catalog_ignores_extension_elements_named_like_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:x="urn:vendor">'
+        '<process id="process" isExecutable="true"><extensionElements><x:conversation/><x:choreography/>'
+        '</extensionElements><startEvent id="begin"/></process></definitions>'
+    )
+
+    _reject_unsupported_constructs(xml)
+
+
+
+def test_catalog_ignores_unqualified_conversation_markup_in_documentation():
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:process id="process" isExecutable="true"><bpmn:documentation>'
+        '<conversation>Call supplier</conversation><choreography/></bpmn:documentation>'
+        '<bpmn:startEvent id="begin"/></bpmn:process></bpmn:definitions>'
+    )
+
+    _reject_unsupported_constructs(xml)
+
+
+def test_catalog_lets_existing_releases_with_conversations_run():
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:globalConversation id="talk"/><bpmn:process id="process" isExecutable="true">'
+        '<bpmn:startEvent id="begin"/></bpmn:process></bpmn:definitions>'
+    )
+
+    _reject_unsupported_constructs(xml, authoring=False)
+    with pytest.raises(ApiError, match="Conversations are not supported"):
+        _reject_unsupported_constructs(xml)
+
+
+def test_catalog_still_validates_data_stores_in_existing_releases_with_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="test">'
+        '<globalConversation id="talk"/><dataStore id="shared"/>'
+        '<process id="process" isExecutable="true"><startEvent id="start"/>'
+        '<dataStoreReference id="reference" dataStoreRef="shared"/></process></definitions>'
+    )
+    with api.data_store_provider_scope(DatabaseDataStoreProvider()):
+        _reject_unsupported_constructs(xml, authoring=False)
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml.replace('dataStoreRef="shared"', 'dataStoreRef="missing"'), authoring=False)
+        assert error.value.error_code == "validation_error"

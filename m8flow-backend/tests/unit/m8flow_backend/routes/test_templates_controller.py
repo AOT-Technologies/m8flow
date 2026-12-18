@@ -1142,6 +1142,29 @@ def test_signal_start_samples_through_template_import_and_scheduler(
     throw("a")
     assert counts()["finance/receive-both-signals"] == 3
 
+    # A draft edit leaves the active release's progress intact, but deploying
+    # the replacement starts a new cycle even when the signal names match.
+    throw("a")
+    detail = client.get(parallel_path, headers=headers)
+    file_path = f"{parallel_path}/files/receive-both-signals.bpmn"
+    source = client.get(file_path, headers=headers)
+    assert source.status_code == 200, source.json
+    saved = client.put(
+        file_path, headers=revision(detail), content_type="application/octet-stream",
+        data=source.data.replace(b'name="Complete"', b'name="Complete new release"'),
+    )
+    assert saved.status_code == 200, saved.json
+    assert saved.json["has_unpublished_changes"] is True
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 4
+    throw("a")
+    replaced = client.post(f"{parallel_path}/publish", headers=revision(saved))
+    assert replaced.status_code == 200, replaced.json
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 4
+    throw("a")
+    assert counts()["finance/receive-both-signals"] == 5
+
 
 def test_backfill_deploys_existing_published_signal_receiver(db_session):
     from sqlalchemy import select

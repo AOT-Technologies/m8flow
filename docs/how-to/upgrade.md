@@ -125,6 +125,27 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b9
+
+Run the host migrations through `host_signal_start_backfill` with the beta 9
+backend installed before starting the backend and workers. This adds the
+conditional-start, fact, and signal-progress tables required by the engine.
+The final migration registers Signal Starts for existing published releases.
+
+To roll a database upgraded from the beta 7 Data Store branch back to that branch,
+stop the backend and workers and back up the database. From `m8flow-backend`,
+with the beta 9 checkout and its locked environment still available, run:
+
+```bash
+uv run --locked alembic -c migrations/alembic.ini downgrade \
+  core_conditional_start_schema@merge_message_runtime_schema
+```
+
+Verify that the only active revision is `persistent_data_stores`, then start
+the beta 7 backend and workers. The rollback preserves Data Store documents.
+It removes conditional-start, fact, and signal-progress data in tables created
+by this upgrade and retires queued work specific to those core features.
+
 ## Upgrade from 1.0.x to 2.0
 
 The 2.0 upgrade runs a destructive migration, `c4d5e6f7a8b9`, that moves the
