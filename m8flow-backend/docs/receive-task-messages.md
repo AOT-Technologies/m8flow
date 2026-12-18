@@ -33,10 +33,11 @@ Receive Task subscriptions and supports recovering waits in archived called
 processes. The host rejects Receive Task models when core lacks this support.
 
 From `m8flow-backend`, run `uv run --locked alembic -c migrations/alembic.ini upgrade head`
-before starting the upgraded backend or scheduler. The `core_start_state`
-revision adds the signal-start progress and conditional-start tables required by
-beta 9 and applies PostgreSQL tenant policies. A downgrade of this revision
-retains those tables and their data.
+before starting the upgraded backend or scheduler. The host migration chain
+through `core_signal_start_progress` installs the signal-start progress and
+conditional-start tables required by beta 9 and applies PostgreSQL tenant
+policies. Follow the [upgrade and rollback guide](../../docs/how-to/upgrade.md)
+for backups and rollback instructions.
 
 From `m8flow-backend`, verify the locked dependencies and run the checks before
 deployment.
@@ -51,7 +52,9 @@ uv run --locked ruff check src tests
 The integration suite requires `M8FLOW_TEST_POSTGRES_URI` and creates disposable
 databases and a runtime role without superuser or RLS bypass privileges. It tests
 both samples with a permitted non-admin editor, a denied submitter and a second
-tenant. Template tests build ZIPs in memory from the original BPMN and forms.
+tenant. It also exercises mixed correlated and uncorrelated waits in one
+process and recovery of missing subscriptions under tenant RLS. Template tests
+build ZIPs in memory from the original BPMN and forms.
 
 ## Recover existing stuck instances
 

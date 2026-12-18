@@ -87,7 +87,7 @@ original source and form. No ZIP fixture is stored in the repository.
 | `test_multi_instance_bpmn.py` | Sequential and parallel multi-instance loops: collection and cardinality inputs, output mapping errors, completion conditions, and a parallel review through claim and complete in which each iteration keeps its own data |
 | `test_schema_matches_core.py` | The migrated schema matches core's ORM; the runtime role is subject to RLS |
 | `test_message_correlation.py` | HTTP delivery, replay, ambiguous or missing matches, tenant isolation, and upgrades from both previous host heads |
-| `test_receive_tasks.py` | Original simple and correlated Receive Task samples over HTTP, explicit non-admin permissions, payload delivery, replay, and tenant RLS |
+| `test_receive_tasks.py` | Simple, correlated and mixed Receive Tasks over HTTP, explicit non-admin permissions, payload delivery, replay, missing-subscription recovery, and tenant RLS |
 | `test_collaboration.py` | Modeled collaboration messages and delivery across isolated tenants |
 | `test_seed_complaint.py` | All four complaint paths with real signal events, losing-branch cancellation, separate role users, and tenant RLS |
 

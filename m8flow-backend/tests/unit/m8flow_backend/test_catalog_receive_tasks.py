@@ -30,3 +30,14 @@ def test_receive_task_correlation_is_validated_without_message_event_definitions
     xml = (FIXTURES / SAMPLES[0]).read_text(encoding="utf-8")
     with pytest.raises(ApiError, match="correlation key.*missing"):
         catalog._reject_unsupported_constructs(xml.replace('correlationKeyRef="CorrelationKey_row47"', 'correlationKeyRef="missing"'))
+
+
+@pytest.mark.skipif(not catalog._core_delivers_receive_task_messages(), reason="requires receive-task core release")
+def test_receive_tasks_in_multi_executable_pool_collaborations_are_rejected():
+    xml = (FIXTURES.parent / "order-fulfilment-collaboration.bpmn").read_text(encoding="utf-8")
+    xml = xml.replace('<bpmn:userTask id="ApproveOrder" name="Approve order"/>',
+                      '<bpmn:receiveTask id="ApproveOrder" messageRef="NewOrder"/>')
+    with pytest.raises(ApiError, match="External Receive Task messages require a single-process definition") as error:
+        catalog._reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
