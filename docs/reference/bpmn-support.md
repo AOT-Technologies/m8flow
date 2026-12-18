@@ -16,7 +16,6 @@ file contains one of the following constructs, the save fails with the
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Compensation start events | `startEvent` with `compensateEventDefinition` |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
-| Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
@@ -35,9 +34,39 @@ The engine runs the following elements:
 | Events | Start event, end event, intermediate catch and throw events, boundary events |
 | Event definitions | Timer, signal, escalation, error, link |
 | Tasks | Task, user task, manual task, script task, service task, business rule task, sequential and parallel multi-instance activities |
-| Gateways | Exclusive, parallel, inclusive |
+| Gateways | Exclusive, parallel, inclusive, event-based gateways with signal catches |
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
+
+### Signal publication and broadcast
+
+Signal throws publish one occurrence to every eligible waiting signal catch,
+boundary, event-subprocess start and top-level Signal Start in the same tenant.
+Matching uses the resolved signal name, including case, rather than the XML ID.
+The throwing instance does not need a local catcher. Intermediate and end
+throws are supported, including catches after an event-based gateway.
+
+Local catchers react during the throwing transition. Other instances and
+top-level Signal Starts receive deliveries through Celery scheduler polls. Run the
+worker and beat scheduler (`m8flow_backend.scheduler.poll_due_task`). The
+default poll interval is 10 seconds (`M8FLOW_SCHEDULER_POLL_SECONDS`). NATS is
+not required: core persists publications, subscription snapshots and delivery
+receipts in the application database. A failed attempt remains retryable, and
+committed delivery does not consume the same occurrence twice. Later catchers
+do not receive old occurrences.
+
+The scheduler rotates which active tenant goes first in each poll, so a tenant
+with a sustained backlog cannot indefinitely delay another tenant. Within a
+tenant's batch, the scheduler reserves capacity for signal deliveries even when
+the timer or message queue is full. Unused capacity is available to the other
+queue. A custom positive batch limit of one permits one item from each queue,
+up to two total across tenants. Larger limits keep their total batch cap.
+
+Publishing or resuming a model enables its current release's Signal Starts.
+Pausing, unpublishing or deleting the model stops later signals from matching its
+Signal Starts. The scheduler still attempts deliveries queued before that change
+and starts instances from the release captured when the signal was thrown.
+Existing running instances keep their own subscriptions. Signals never cross tenants.
 
 ### Signal event subprocesses
 
@@ -52,10 +81,6 @@ the handler runs in its place; work outside that scope continues. With
 signal can start another handler while the enclosing scope remains active,
 including while previous handlers are still running. Handler human tasks can
 be claimed and completed normally.
-
-Signals thrown within the same process instance are delivered immediately.
-The host does not currently run a signal delivery loop for other instances or
-provide an external signal publication endpoint.
 
 ### Intermediate Message Catch Events
 

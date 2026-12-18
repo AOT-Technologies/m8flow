@@ -208,7 +208,7 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         command.upgrade(cfg, "head")
         with engine.begin() as connection:
             assert _CORE_RELEASE_TABLES <= set(sa.inspect(connection).get_table_names())
-            assert connection.scalars(stamp).all() == ["core_signal_start_progress"]
+            assert connection.scalars(stamp).all() == ["catalog_managed_signal_starts"]
             for tenant_id in tenant_ids:
                 connection.execute(registry.insert().values(m8f_tenant_id=tenant_id, version=2))
                 for job_type in ("conditional_start_occurrence", "conditional_start_hold", "fact_source_poll", "timer_start"):

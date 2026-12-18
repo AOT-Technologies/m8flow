@@ -53,12 +53,12 @@ for finding, viewing, and correcting documents is tracked in
 
 ## Installation and release dependency
 
-Apply the host migrations through `core_signal_start_progress` before starting
+Apply the host migrations through `catalog_managed_signal_starts` before starting
 the backend or workers. The host uses the published `m8flow-core==1.1.0b9` package and registers its
 Data Store provider during startup. Model validation rejects unresolved
 references on save and upload without reading or writing stored documents.
 
-The [beta 7 rollback](how-to/upgrade.md#upgrade-to-m8flow-core-110b8) preserves
+The [beta 7 rollback](how-to/upgrade.md#upgrade-to-m8flow-core-110b9) preserves
 Data Store documents. Downgrading through `persistent_data_stores` drops the
 table and its documents. Back them up before moving past that revision. Core
 builds that predate Data Store support cannot restore instances using it.
