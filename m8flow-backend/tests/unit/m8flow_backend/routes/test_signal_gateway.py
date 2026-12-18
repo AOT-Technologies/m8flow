@@ -9,8 +9,11 @@ import pytest
 from integration.signal_gateway_support import (
     complete,
     exercise_gateway,
+    exercise_message_gateway,
+    exercise_signal_tenant_isolation,
     pending,
     start_gateway,
+    start_message_gateway,
 )
 from integration.support import new_tenant_id, provision_member, tenant_session
 
@@ -53,6 +56,15 @@ def test_gateway_save_publish_and_winner_only_inbox(client, legacy, winner):
     complete(tenant_id, user_id, pending(tenant_id, user_id)[expected])
     with tenant_session(tenant_id) as session:
         assert session.get(ProcessInstanceModel, instance_id).status == "complete"
+
+
+@pytest.mark.parametrize("winner", ["signal", "message"])
+def test_signal_message_gateway_winner_only(client, winner):
+    exercise_message_gateway(start_message_gateway(), winner)
+
+
+def test_signal_gateway_delivery_is_tenant_isolated(client):
+    exercise_signal_tenant_isolation()
 
 
 @pytest.mark.parametrize("operation", ["legacy_save", "versioned_create", "versioned_publish"])

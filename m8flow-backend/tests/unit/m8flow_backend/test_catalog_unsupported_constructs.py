@@ -12,6 +12,7 @@ from m8flow_core.errors import ValidationError
 from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
 from m8flow_backend.errors import ApiError
+from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
 
 
 @pytest.mark.parametrize("qualified", [False, True])
@@ -283,6 +284,39 @@ def test_gateway_timer_limit_is_per_gateway(qualified, nested, timer_count):
         _reject_unsupported_constructs(xml)
 
 
+@pytest.mark.parametrize(("gateway", "timer", "source", "target", "declarations", "reject"), [
+    ("wait", "second", "wait", "second", "", True),
+    ("wait", "second", "a:wait", "b:second", 'xmlns:a="urn:test" xmlns:b="urn:test"', True),
+    ("wait", "second", "foreign:wait", "second", 'xmlns:foreign="urn:other"', False),
+    ("wait", "second", "wait", "foreign:second", 'xmlns:foreign="urn:other"', False),
+    ("wait", "second", "unknown:wait", "second", "", False),
+    ("wait", "second", "wait", "unknown:second", "", False),
+    ("wait", "second", "local:wait", "local:second", 'xmlns:local="urn:other"', False),
+    ("literal:wait", "literal:second", "literal:wait", "literal:second", "", True),
+])
+def test_gateway_timer_limit_respects_exact_ids_and_scoped_qnames(
+    gateway, timer, source, target, declarations, reject,
+):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        '<process id="process"><subProcess id="sub">'
+        f'<eventBasedGateway id="{gateway}"/>'
+        f'<sequenceFlow id="first_flow" sourceRef="{gateway}" targetRef="first"/>'
+        '<intermediateCatchEvent id="first"><timerEventDefinition/></intermediateCatchEvent>'
+        f'<sequenceFlow id="second_flow" sourceRef="{source}" targetRef="{target}" {declarations}/>'
+        f'<intermediateCatchEvent id="{timer}"><timerEventDefinition/></intermediateCatchEvent>'
+        '</subProcess></process></definitions>'
+    )
+    if reject:
+        with pytest.raises(ApiError, match="at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)
+
+
 @pytest.mark.parametrize(("construct", "message"), [
     ("conversation", "Conversations are not supported"),
     ("subConversation", "Conversations are not supported"),
@@ -360,3 +394,21 @@ def test_catalog_lets_existing_releases_with_conversations_run():
     _reject_unsupported_constructs(xml, authoring=False)
     with pytest.raises(ApiError, match="Conversations are not supported"):
         _reject_unsupported_constructs(xml)
+
+
+def test_catalog_still_validates_data_stores_in_existing_releases_with_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="test">'
+        '<globalConversation id="talk"/><dataStore id="shared"/>'
+        '<process id="process" isExecutable="true"><startEvent id="start"/>'
+        '<dataStoreReference id="reference" dataStoreRef="shared"/></process></definitions>'
+    )
+    with api.data_store_provider_scope(DatabaseDataStoreProvider()):
+        _reject_unsupported_constructs(xml, authoring=False)
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml.replace('dataStoreRef="shared"', 'dataStoreRef="missing"'), authoring=False)
+        assert error.value.error_code == "validation_error"

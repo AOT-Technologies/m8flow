@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
+from io import StringIO
 from pathlib import Path
 from urllib.parse import unquote
 from xml.etree.ElementTree import Element, ParseError
@@ -1386,6 +1387,31 @@ def get_model_identity(
     }
 
 
+def _sequence_flow_references(xml: str, target_namespace: str):
+    """Resolve local QName references using each flow's in-scope namespaces."""
+    scopes: list[dict[str, str]] = [{}]
+    declarations: dict[str, str] = {}
+    for event, node in SafeElementTree.iterparse(StringIO(xml), events=("start-ns", "start", "end")):
+        if event == "start-ns":
+            prefix, namespace = node
+            declarations[prefix] = namespace
+        elif event == "start":
+            scope = {**scopes[-1], **declarations}
+            declarations.clear()
+            scopes.append(scope)
+            if node.tag == BPMN + "sequenceFlow":
+                references = []
+                for name in ("sourceRef", "targetRef"):
+                    raw = node.get(name) or ""
+                    prefix, separator, local = raw.partition(":")
+                    resolved = local if separator and scope.get(prefix) == target_namespace else raw
+                    # Preserve literal IDs containing colons as well as local QNames.
+                    references.append({raw, resolved})
+                yield references
+        else:
+            scopes.pop()
+
+
 def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Element:
     # Parse first so malformed input always has the same error contract, even
     # when its partial text also resembles an unsupported BPMN construct.
@@ -1408,8 +1434,14 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                     400,
                 )
 
+    if next(root.iter(BPMN + "dataStore"), None) is not None or next(root.iter(BPMN + "dataStoreReference"), None) is not None:
+        try:
+            api.validate_data_store_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("validation_error", str(exc), 400) from exc
+
     _validate_multi_instance_features(root)
-    _validate_event_gateway_timers(root)
+    _validate_event_gateway_timers(xml, root)
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
@@ -1502,15 +1534,23 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
     return root
 
 
-def _validate_event_gateway_timers(root: Element) -> None:
+def _validate_event_gateway_timers(xml: str, root: Element) -> None:
     """Each gateway can schedule at most one timer catch branch."""
+    if next(root.iter(BPMN + "eventBasedGateway"), None) is None:
+        return
+    references = dict(zip(
+        root.iter(BPMN + "sequenceFlow"),
+        _sequence_flow_references(xml, root.get("targetNamespace") or ""),
+        strict=True,
+    ))
     for scope in root.iter():
         gateways = scope.findall(BPMN + "eventBasedGateway")
         for gateway in gateways:
             targets = {
-                (flow.get("targetRef") or "").rsplit(":", 1)[-1]
+                target
                 for flow in scope.findall(BPMN + "sequenceFlow")
-                if (flow.get("sourceRef") or "").rsplit(":", 1)[-1] == gateway.get("id")
+                if gateway.get("id") in references[flow][0]
+                for target in references[flow][1]
             }
             timers = [
                 event for event in scope.findall(BPMN + "intermediateCatchEvent")

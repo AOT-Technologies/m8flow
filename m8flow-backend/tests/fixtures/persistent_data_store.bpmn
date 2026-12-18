@@ -1,0 +1,20 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      targetNamespace="test">
+      <dataStore id="ds" name="An arbitrary display label"/>
+      <dataStore id="other" name="Other"/>
+      <process id="process" isExecutable="true">
+        <startEvent id="start"/>
+        <scriptTask id="task"><dataInputAssociation id="in">
+          <sourceRef>ref</sourceRef><targetRef>input</targetRef>
+        </dataInputAssociation>
+          <dataOutputAssociation id="out">
+          <sourceRef>output</sourceRef><targetRef>ref</targetRef>
+        </dataOutputAssociation>
+          <script>ds = {"count": ds.get("count", 0) + 1}</script>
+        </scriptTask>
+        <dataStoreReference id="ref" dataStoreRef="ds"/>
+        <dataStoreReference id="ref2" dataStoreRef="other"/>
+        <endEvent id="end"/>
+        <sequenceFlow id="a" sourceRef="start" targetRef="task"/>
+        <sequenceFlow id="b" sourceRef="task" targetRef="end"/>
+      </process></definitions>
