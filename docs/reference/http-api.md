@@ -187,6 +187,19 @@ retrieval paths determine which payload fields participate in correlation.
 Optional processDefinitionId and processInstanceId fields narrow the wait to
 a stored definition or instance within the active tenant.
 
+With a collaboration-correlation-capable core, pass
+`collaborationCorrelationKey` to select the exact collaboration group, or use an
+explicit `processInstanceId`. All supplied selectors must agree. Without either,
+collaboration waits are ineligible and return 404. External delivery targets
+existing participants waiting at a top-level intermediate message catch,
+a message boundary event, or a message start in a top-level event subprocess.
+Internal modeled message flows can additionally start a new collaboration
+participant through its process-level message start event. External calls
+cannot create new collaboration participants. The group
+selector uses the same case-sensitive 1–255 character contract as collaboration
+start and participates in delivery-ID conflict detection. Ordinary requests
+without this selector retain their existing retry behavior.
+
 A 200 response includes deliveryId, processInstanceId, taskGuid, deliveredAt,
 and outcome. An outcome of workflow_error means the message was committed
 and a later workflow step failed. Use the process instance's retry operation

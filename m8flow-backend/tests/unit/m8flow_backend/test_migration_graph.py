@@ -207,6 +207,9 @@ def test_upstream_runtime_and_previous_message_heads_converge():
         "a3f4e5d6c7b8", "b6c7d8e9f0a1", "merge_message_runtime_schema",
         "persistent_data_stores", *_CORE_RELEASE_REVISIONS,
     }
+    assert _required_revisions(script, "merge_message_runtime_schema") == {
+        "persistent_data_stores", *_CORE_RELEASE_REVISIONS,
+    }
     assert _required_revisions(script, "b6c7d8e9f0a1") == {
         "core_message_schema", "merge_message_host_heads", "merge_message_nats_permissions",
         "merge_message_run_stats", "merge_message_error_timestamp", "merge_message_runtime_schema",
