@@ -16,6 +16,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -141,6 +142,7 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
 
     tenant_ids = [new_tenant_id("celery-multi-a"), new_tenant_id("celery-multi-b")]
     instances: dict[str, tuple[int, int]] = {}
+    due_times = []
 
     for tenant_id in tenant_ids:
         with tenant_session(tenant_id) as session:
@@ -161,8 +163,8 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
             )
             instances[tenant_id] = (instance.id, editor.id)
 
-        # Make each persisted job due so one Beat task invocation can poll both
-        # tenants without relying on timer-duration sleeps or CI scheduling.
+        # Keep each job's actual due time. Advancing only the persisted job
+        # would leave the engine's wall-clock timer waiting on a fast runner.
         with tenant_session(tenant_id) as session:
             (job,) = session.scalars(
                 sa.select(SchedulerJobModel).where(
@@ -170,8 +172,9 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
                 )
             ).all()
             assert job.job_type == "intermediate_timer"
-            job.run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            due_times.append(job.run_at)
 
+    time.sleep(max(0.0, (max(due_times) - datetime.now(timezone.utc)).total_seconds()) + 0.05)
     assert poll_due_task.apply().get() == 2
 
     for index, tenant_id in enumerate(tenant_ids):
@@ -196,3 +199,46 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
                 )
             ).all()
             assert remaining_jobs == []
+
+
+def test_celery_signal_poll_starts_only_the_publishing_tenant_receiver():
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.scheduler import poll_signal_deliveries_task
+
+    samples = Path(__file__).resolve().parents[3] / "docs/examples/signal-starts"
+    receiver = "signals/receiver"
+    sender = "signals/sender"
+    tenants = (new_tenant_id("signal-a"), new_tenant_id("signal-b"))
+    editors = {}
+    for tenant_id in tenants:
+        with tenant_session(tenant_id) as session:
+            editor = provision_member(session, tenant_id=tenant_id, role="editor")
+            editors[tenant_id] = editor.id
+            for model_id, sample in ((receiver, "receive-signal-a"), (sender, "send-signal-a")):
+                source = samples / f"{sample}.bpmn"
+                model = versions.initialize(
+                    session, tenant_id, model_id, versions.snapshot({source.name: source.read_bytes()}, primary=source.name),
+                    display_name=sample,
+                )
+                versioned.publish(session, model, user_id=editor.id, username=editor.username)
+
+    def receiver_count(tenant_id):
+        with tenant_session(tenant_id) as session:
+            # RLS supplies the tenant predicate for this count.
+            return session.scalar(sa.select(sa.func.count()).select_from(ProcessInstanceModel).where(
+                ProcessInstanceModel.process_model_identifier == receiver,
+            ))
+
+    assert tuple(receiver_count(tenant) for tenant in tenants) == (0, 0)
+    for tenant_id, expected in zip(tenants, ((1, 0), (1, 1)), strict=True):
+        with tenant_session(tenant_id) as session:
+            instance = workflow.start(
+                session, tenant_id=tenant_id, user_id=editors[tenant_id], process_model_identifier=sender,
+            )
+            assert instance.status == "complete"
+        assert poll_signal_deliveries_task.apply().get() >= 1
+        assert poll_signal_deliveries_task.apply().get() == 0
+        assert tuple(receiver_count(tenant) for tenant in tenants) == expected

@@ -127,9 +127,10 @@ inspect or manually retry a tenant if startup logs report a failed model.
 
 ## Upgrade to m8flow-core 1.1.0b9
 
-Run the host migrations through `core_signal_start_progress` with the beta 9
+Run the host migrations through `host_signal_start_backfill` with the beta 9
 backend installed before starting the backend and workers. This adds the
 conditional-start, fact, and signal-progress tables required by the engine.
+The final migration registers Signal Starts for existing published releases.
 
 To roll a database upgraded from the beta 7 Data Store branch back to that branch,
 stop the backend and workers and back up the database. From `m8flow-backend`,

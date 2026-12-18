@@ -36,6 +36,7 @@ def version_fields(tenant_id: str, model_id: str, status: str) -> dict[str, Any]
         "draft_version": 1 if status == "draft" else None,
         "has_unpublished_changes": False,
         "working_revision": versions.legacy_revision(legacy[1]) if legacy else None,
+        "manual_start_available": versions.release_manual_start_available(legacy[1], model_id, status) if legacy else False,
     }
 
 
@@ -252,7 +253,7 @@ def set_status(session: Session, model: ProcessModelState, status: str, *, user_
         else:
             publish(session, model, user_id=user_id, username=username)
         return
-    workflow.disable_model_timers(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
+    workflow.disable_model_start_events(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
     model.status = status
     versions.touch(model)
 
@@ -287,7 +288,7 @@ def history(session: Session, tenant_id: str, model_id: str) -> dict[str, Any]:
 
 
 def delete_model(session: Session, model: ProcessModelState) -> None:
-    workflow.disable_model_timers(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
+    workflow.disable_model_start_events(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
     model.deleted = True
     model.working = versions.snapshot({})
     versions.touch(model)
