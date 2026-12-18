@@ -805,6 +805,7 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     cron_event_value = jobs[0].payload_json["timer_task"]["event_value"]
     assert cron_event_value["cron"] == "0 0/5 * * * ?"
     assert cron_event_value["cycles"] == -1
+    assert cron_event_value["timezone"] == "UTC"
     assert jobs[0].run_at.minute % 5 == 0
     assert jobs[0].run_at.second == 0
     schedules = workflow.list_process_model_timer_start_schedules(
@@ -819,15 +820,8 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     # test exercises the production scheduler service and occurrence path
     # without waiting for the next five-minute wall-clock boundary. The direct
     # service call keeps this test independent of an external Redis worker.
-    # Core marks the selected timer start due with a 1970 sentinel; freeze its
-    # cron clock at that boundary so this simulated occurrence runs promptly.
-    from m8flow_core.services import cron_timers
-
-    monkeypatch.setattr(
-        cron_timers,
-        "utc_now",
-        lambda: datetime(1970, 1, 1, 0, 5, tzinfo=timezone.utc),
-    )
+    # Keep core's clock real so this also guards against the prior cron
+    # occurrence catch-up loop when a start was forced due.
     jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db_session.commit()
     _poll_twice(db_session, tenant_id=tenant_id)
@@ -859,6 +853,155 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     )
     assert len(next_schedules) == 1
     assert next_schedules[0]["next_run_at"] == recurring_jobs[0].run_at.isoformat()
+
+    first_next_run_at = recurring_jobs[0].run_at
+    recurring_jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+    _poll_twice(db_session, tenant_id=tenant_id)
+    db_session.expire_all()
+
+    instance_ids = db_session.scalars(
+        sa.select(ProcessInstanceModel.id)
+        .where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
+        .order_by(ProcessInstanceModel.id)
+    ).all()
+    assert len(instance_ids) == 2
+    assert instance_ids[0] != instance_ids[1]
+    for instance_id in instance_ids:
+        task_ids = _instance_task_ids(db_session, tenant_id, instance_id)
+        assert "Task_record" in task_ids
+        assert "Task_Review_run" in task_ids
+
+    recurring_jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert len(recurring_jobs) == 1
+    assert recurring_jobs[0].id == recurring_job_id
+    assert recurring_jobs[0].run_at > first_next_run_at
+    assert recurring_jobs[0].run_at > datetime.now(timezone.utc)
+    assert recurring_jobs[0].run_at.minute % 5 == 0
+    assert recurring_jobs[0].run_at.second == 0
+
+    db_session.commit()
+    paused = client.put(model_url, headers=headers, json={"status": "paused"})
+    assert paused.status_code == 200, paused.get_json()
+    assert _timer_jobs(db_session, tenant_id, model_id) == []
+
+
+@pytest.mark.parametrize(
+    ("invalid_cycle", "expected_message"),
+    [
+        ("'0 0/5 * * * 99'", "day-of-month"),
+        ("'not a cron expression'", "iso 8601"),
+    ],
+)
+def test_invalid_cron_timer_start_publish_returns_validation_error(
+    client, db_session, monkeypatch, tmp_path, invalid_cycle, expected_message
+):
+    tenant_id = "timer-invalid-cron-tenant"
+    model_id = "timers/invalid-cron"
+    fixture_path = (
+        Path(__file__).parents[2]
+        / "fixtures"
+        / "timer_start"
+        / "row06-timer-start-cron.bpmn"
+    )
+    valid_bpmn = fixture_path.read_text(encoding="utf-8")
+    user = _seed_model(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        tenant_id=tenant_id,
+        model_id=model_id,
+        bpmn=valid_bpmn,
+    )
+    sync_groups(
+        db_session,
+        user=user,
+        group_identifiers=[f"{tenant_id}:editor"],
+        tenant_id=tenant_id,
+    )
+    from m8flow_core.services.authorization import ensure_v1_role as ensure_core_v1_role
+
+    ensure_core_v1_role(db_session, tenant_id=tenant_id, role_name="admin", user_ids=(user.id,))
+    db_session.commit()
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
+    headers = {"Authorization": f"Bearer {encode_auth_token(user=user)}"}
+    model_url = f"/v1.0/m8flow/process-models/{model_id.replace('/', ':')}"
+
+    invalid_bpmn = valid_bpmn.replace("'0 0/5 * * * ?'", invalid_cycle)
+    saved = client.put(
+        f"{model_url}/files/timer.bpmn",
+        headers=headers,
+        data=invalid_bpmn.encode("utf-8"),
+        content_type="application/octet-stream",
+    )
+    assert saved.status_code == 200, saved.get_json()
+
+    definition_state_before_publish = db_session.execute(
+        sa.select(
+            BpmnProcessDefinitionModel.id,
+            BpmnProcessDefinitionModel.process_xml_digest,
+            BpmnProcessDefinitionModel.properties_json,
+        ).where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            BpmnProcessDefinitionModel.properties_json[
+                PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY
+            ].as_string()
+            == model_id,
+        )
+    ).all()
+    published = client.put(model_url, headers=headers, json={"status": "published"})
+    assert published.status_code == 400
+    body = published.get_json()
+    assert body["error_code"] == "validation_error"
+    assert "cron" in body["message"].lower()
+    assert expected_message in body["message"].lower()
+    assert catalog.process_model_status(
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+    ) == catalog.PROCESS_MODEL_STATUS_DRAFT
+    assert _timer_jobs(db_session, tenant_id, model_id) == []
+    db_session.expire_all()
+    definition_state_after_publish = db_session.execute(
+        sa.select(
+            BpmnProcessDefinitionModel.id,
+            BpmnProcessDefinitionModel.process_xml_digest,
+            BpmnProcessDefinitionModel.properties_json,
+        ).where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            BpmnProcessDefinitionModel.properties_json[
+                PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY
+            ].as_string()
+            == model_id,
+        )
+    ).all()
+    assert definition_state_after_publish == definition_state_before_publish
+
+
+@pytest.mark.parametrize(
+    "error_message",
+    [
+        "unrelated BPMN import failure",
+        "invalid literal for int() with base 10: 'NOT A CRON EXPRESSION'",
+    ],
+)
+def test_unrelated_import_value_error_is_not_reported_as_timer_validation(
+    db_session, monkeypatch, error_message
+):
+    def raise_unrelated_value_error(*_args, **_kwargs):
+        raise ValueError(error_message)
+
+    monkeypatch.setattr(workflow.api, "execute_command", raise_unrelated_value_error)
+
+    with pytest.raises(ValueError) as exc_info:
+        workflow.import_definition(
+            db_session,
+            tenant_id="timer-import-error-tenant",
+            user_id=1,
+            bpmn_identifier="timers/import-error",
+            source_bpmn_xml=TIMER_START_BPMN,
+            membership_already_scoped=True,
+        )
+    assert str(exc_info.value) == error_message
 
 
 def test_failed_timer_started_instance_does_not_stop_later_occurrences(
