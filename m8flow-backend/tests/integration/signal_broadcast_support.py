@@ -13,7 +13,9 @@ from sqlalchemy import event, select
 from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel
-from m8flow_core.models.signals import SignalDeliveryModel, SignalPublicationModel, SignalRegistryStateModel
+from m8flow_core.models.signals import (
+    SignalDeliveryModel, SignalPublicationModel, SignalRegistryStateModel, SignalSubscriptionModel,
+)
 
 from m8flow_backend import workflow
 from m8flow_backend.catalog import versioned, versions
@@ -479,6 +481,104 @@ def exercise_start_lifecycle(status):
         with tenant_session(tenant_id) as session:
             assert workflow.run_due(session, tenant_id=tenant_id) == 1
             assert len(session.scalars(instances).all()) == 2
+
+
+def exercise_catalog_signal_upgrade(migrate):
+    """Simulate catalog releases and subscriptions imported before host lifecycle control."""
+    tenant_ids = [new_tenant_id("signal-upgrade"), new_tenant_id("signal-upgrade")]
+    published_model = "signals/published"
+    inactive = {"signals/paused": "paused", "signals/draft": "draft", "signals/deleted": "deleted"}
+    receivers = {published_model, *inactive}
+    users = {}
+    captured = {}
+    for tenant_id in tenant_ids:
+        with tenant_session(tenant_id) as session:
+            users[tenant_id] = user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+            model = versioned.create(
+                session, tenant_id, published_model, name="Two signal starts", primary="first.bpmn",
+                files={"first.bpmn": signal_model("start").encode(), "second.bpmn": signal_model("start").encode()},
+            )
+            versioned.publish(session, model, user_id=user_id, username="editor")
+            for model_id in inactive:
+                publish_model(session, tenant_id, user_id, model_id, signal_model("start"))
+            publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw"))
+
+        with tenant_session(tenant_id) as session:
+            workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+        with tenant_session(tenant_id) as session:
+            captured[tenant_id] = set(session.scalars(select(SignalDeliveryModel.id).where(
+                SignalDeliveryModel.m8f_tenant_id == tenant_id, SignalDeliveryModel.status == "pending",
+            )))
+            assert len(captured[tenant_id]) == 5
+            for model_id, status in inactive.items():
+                model = versioned.for_write(session, tenant_id, model_id)
+                if status == "deleted":
+                    versioned.delete_model(session, model)
+                else:
+                    versioned.set_status(session, model, status, user_id=user_id, username="editor")
+            model = versioned.for_write(session, tenant_id, published_model)
+            versioned.write_file(model, "first.bpmn", signal_model("start", signal_id="new_notice").encode())
+            versioned.publish(session, model, user_id=user_id, username="editor")
+            # The earlier host only controlled timer eligibility. Core kept the
+            # last imported start active, even if the catalog was inactive.
+            for subscription in session.scalars(select(SignalSubscriptionModel).where(
+                SignalSubscriptionModel.m8f_tenant_id == tenant_id, SignalSubscriptionModel.kind == "start",
+            )):
+                subscription.active = subscription.process_model_identifier in inactive
+            for definition in session.scalars(select(BpmnProcessDefinitionModel).where(
+                BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            )):
+                definition.properties_json = {
+                    key: value for key, value in definition.properties_json.items() if key != "__m8f_managed_signal_starts"
+                }
+                if tenant_id == tenant_ids[1] and definition.process_model_identifier == published_model:
+                    # The release reference still identifies the current files if their digests differ.
+                    definition.process_xml_digest = f"legacy-digest-{definition.id}"
+            # Exercise both registry states: upgraded from beta 6 and already on beta 9.
+            session.get(SignalRegistryStateModel, tenant_id).version = 1 if tenant_id == tenant_ids[0] else 2
+
+    migrate()
+
+    for tenant_id in tenant_ids:
+        with tenant_session(tenant_id) as session:
+            active = session.scalars(select(SignalSubscriptionModel).where(
+                SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+                SignalSubscriptionModel.kind == "start", SignalSubscriptionModel.active.is_(True),
+            )).all()
+            assert [row.process_model_identifier for row in active] == [published_model, published_model]
+            assert all(
+                session.get(BpmnProcessDefinitionModel, row.definition_id).bpmn_version_control_identifier.endswith(":2")
+                for row in active
+            )
+            assert set(session.scalars(select(SignalDeliveryModel.id).where(
+                SignalDeliveryModel.m8f_tenant_id == tenant_id, SignalDeliveryModel.status == "pending",
+            ))) == captured[tenant_id]
+            assert workflow.run_due(session, tenant_id=tenant_id) == 5
+
+        with tenant_session(tenant_id) as session:
+            workflow.start(session, tenant_id=tenant_id, user_id=users[tenant_id], process_model_identifier="signals/throw")
+        with tenant_session(tenant_id) as session:
+            assert workflow.run_due(session, tenant_id=tenant_id) == 2
+            instances = session.scalars(select(ProcessInstanceModel).where(
+                ProcessInstanceModel.m8f_tenant_id == tenant_id,
+                ProcessInstanceModel.process_model_identifier.in_(receivers),
+            )).all()
+            assert len(instances) == 7
+            assert all(row.status == "complete" for row in instances)
+            for model_id in inactive:
+                assert sum(row.process_model_identifier == model_id for row in instances) == 1
+            assert sum(row.process_model_identifier == published_model for row in instances) == 4
+            assert sorted(
+                row.bpmn_process_definition.bpmn_version_control_identifier.rsplit(":", 1)[-1]
+                for row in instances if row.process_model_identifier == published_model
+            ) == ["1", "1", "2", "2"]
+            deliveries = session.scalars(select(SignalDeliveryModel).where(
+                SignalDeliveryModel.m8f_tenant_id == tenant_id,
+            )).all()
+            assert len(deliveries) == 7
+            assert captured[tenant_id] <= {row.id for row in deliveries}
+            assert {row.status for row in deliveries} == {"delivered"}
+            assert workflow.run_due(session, tenant_id=tenant_id) == 0
 
 
 def exercise_multifile_start_release():

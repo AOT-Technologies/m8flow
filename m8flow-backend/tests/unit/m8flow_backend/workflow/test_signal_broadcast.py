@@ -4,10 +4,16 @@
 
 """Host delivery loop acceptance tests on the pinned, unmodified core wheel."""
 
+from pathlib import Path
+
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 
 from integration.signal_broadcast_support import (
     exercise_broadcast,
+    exercise_catalog_signal_upgrade,
     exercise_event_subprocess_broadcast,
     exercise_multifile_start_release,
     exercise_multifile_start_timer_reconciliation,
@@ -41,6 +47,16 @@ def test_signal_throw_starts_two_published_models_exactly_once():
 
 def test_failed_signal_start_delivery_retries_exactly_once():
     exercise_start_delivery_retry()
+
+
+def test_catalog_signal_start_upgrade_preserves_captured_deliveries(db_engine):
+    def migrate():
+        scripts = ScriptDirectory(str(Path(__file__).resolve().parents[4] / "migrations"))
+        revision = scripts.get_revision("catalog_managed_signal_starts").module
+        with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+            revision.upgrade()
+
+    exercise_catalog_signal_upgrade(migrate)
 
 
 @pytest.mark.parametrize("interrupting", [True, False], ids=["interrupting", "non-interrupting"])

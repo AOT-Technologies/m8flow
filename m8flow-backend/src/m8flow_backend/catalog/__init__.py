@@ -1408,6 +1408,12 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                     400,
                 )
 
+    if next(root.iter(BPMN + "dataStore"), None) is not None or next(root.iter(BPMN + "dataStoreReference"), None) is not None:
+        try:
+            api.validate_data_store_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("validation_error", str(exc), 400) from exc
+
     _validate_multi_instance_features(root)
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.

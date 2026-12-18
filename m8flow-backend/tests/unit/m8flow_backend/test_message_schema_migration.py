@@ -98,25 +98,35 @@ def test_message_downgrade_keeps_tables_without_provenance_or_with_external_refe
         assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == expected
 
 
-def test_start_state_upgrade_adds_missing_tables_and_preserves_existing_facts(db_engine):
+def test_core_start_schema_preserves_adopted_facts(db_engine):
     from m8flow_core.models import Base
 
-    revision = _revision("core_start_state")
+    message = _revision("core_message_schema")
+    conditional = _revision("core_conditional_start_schema")
+    progress = _revision("core_signal_start_progress")
     facts = Base.metadata.tables["process_model_fact"]
-    with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
-        for name in revision.TABLES:
+    with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)) as operations:
+        connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        connection.execute(message.VERSION.insert().values(version_num=message.BASELINE))
+        operations.create_table(
+            message.OWNERSHIP.name,
+            sa.Column("table_name", sa.String(63), primary_key=True),
+            sa.Column("creation_marker", sa.String(63), nullable=False),
+        )
+        for name in reversed(conditional.TABLES):
             if name != facts.name:
                 Base.metadata.tables[name].drop(connection)
+        Base.metadata.tables["signal_start_progress"].drop(connection)
         connection.execute(facts.insert().values(
             m8f_tenant_id="existing", process_model_identifier="group/model", fact_key="key",
             name="ready", value_json=True, updated_at=datetime.now(UTC), updated_by="test",
         ))
 
-        revision.upgrade()
-        revision.downgrade()
-        revision.upgrade()
-
-        assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
+        conditional.upgrade()
+        progress.upgrade()
+        assert set(conditional.TABLES) | {"signal_start_progress"} <= set(sa.inspect(connection).get_table_names())
+        progress.downgrade()
+        conditional.downgrade()
         assert connection.scalar(sa.select(facts.c.name)) == "ready"
 
 
