@@ -65,9 +65,9 @@ def test_message_downgrade_preserves_adopted_tables_and_receipts(message_schema_
         assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
 
 
-@pytest.mark.parametrize("missing_provenance", ["ownership-table", "creation-check", "referenced-parent"])
+@pytest.mark.parametrize("protected_by", ["ownership-table", "creation-check", "referenced-parent", "start-progress"])
 def test_message_downgrade_keeps_tables_without_provenance_or_with_external_references(
-    message_schema_engine, missing_provenance,
+    message_schema_engine, protected_by,
 ):
     from m8flow_core.models import Base
 
@@ -78,21 +78,53 @@ def test_message_downgrade_keeps_tables_without_provenance_or_with_external_refe
         connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
         connection.execute(revision.VERSION.insert().values(version_num=revision.BASELINE))
         revision.upgrade()
-        if missing_provenance == "ownership-table":
+        if protected_by == "ownership-table":
             operations.drop_table(revision.OWNERSHIP.name)
             expected = set(revision.TABLES)
-        elif missing_provenance == "creation-check":
+        elif protected_by == "creation-check":
             # A stale row alone cannot claim ownership of a replacement table.
             operations.drop_table("message_delivery_receipt")
             Base.metadata.tables["message_delivery_receipt"].create(connection)
             expected = {"message_delivery_receipt"}
-        else:
+        elif protected_by == "referenced-parent":
             connection.exec_driver_sql(
                 "CREATE TABLE runtime_reference (publication_id INTEGER REFERENCES signal_publication(id))"
             )
             expected = {"signal_publication"}
+        else:
+            Base.metadata.tables["signal_start_progress"].create(connection)
+            expected = {"signal_publication", "signal_subscription"}
         revision.downgrade()
         assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == expected
+
+
+def test_conditional_start_upgrade_adds_missing_tables_and_preserves_existing_facts(db_engine):
+    from m8flow_core.models import Base
+
+    message_revision = _revision("core_message_schema")
+    revision = _revision("core_conditional_start_schema")
+    facts = Base.metadata.tables["process_model_fact"]
+    with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        connection.execute(message_revision.VERSION.insert().values(version_num=message_revision.BASELINE))
+        message_revision.upgrade()
+        for name in reversed(revision.TABLES):
+            if name != facts.name:
+                Base.metadata.tables[name].drop(connection)
+        connection.execute(facts.insert().values(
+            m8f_tenant_id="existing", process_model_identifier="group/model", fact_key="key",
+            name="ready", value_json=True, updated_at=datetime.now(UTC), updated_by="test",
+        ))
+
+        revision.upgrade()
+        assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
+        revision.downgrade()
+        assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == {facts.name}
+        assert connection.scalar(sa.select(facts.c.name)) == "ready"
+        revision.upgrade()
+
+        assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
+        assert connection.scalar(sa.select(facts.c.name)) == "ready"
 
 
 @pytest.mark.parametrize(
