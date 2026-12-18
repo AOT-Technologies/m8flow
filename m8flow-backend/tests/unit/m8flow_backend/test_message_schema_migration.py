@@ -24,27 +24,25 @@ def _revision(name):
 
 
 @pytest.fixture
-def message_schema_baseline(db_engine):
-    from m8flow_core.models import Base
-
-    revision = _revision("core_message_schema")
+def message_schema_engine(db_engine):
+    # The test engine creates today's ORM tables. The historical revision
+    # predates this table and its foreign keys to the signal registry.
     with db_engine.begin() as connection:
-        # The live ORM includes a later table that references both signal parents.
-        Base.metadata.tables["signal_start_progress"].drop(connection)
-        for name in reversed(revision.TABLES):
-            Base.metadata.tables[name].drop(connection)
+        connection.exec_driver_sql("DROP TABLE IF EXISTS signal_start_progress")
     return db_engine
 
 
 @pytest.mark.parametrize("core_marker", ["k2l3m4n5o6p7", "message_correlation", _LEGACY_CORE_MARKER])
 @pytest.mark.parametrize("preexisting", [(), ("signal_publication", "message_delivery_receipt"), "all"])
-def test_message_downgrade_preserves_adopted_tables_and_receipts(message_schema_baseline, preexisting, core_marker):
+def test_message_downgrade_preserves_adopted_tables_and_receipts(message_schema_engine, preexisting, core_marker):
     from m8flow_core.models import Base
 
     revision = _revision("core_message_schema")
     if preexisting == "all":
         preexisting = revision.TABLES
-    with message_schema_baseline.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+    with message_schema_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        for name in reversed(revision.TABLES):
+            Base.metadata.tables[name].drop(connection)
         for name in preexisting:
             Base.metadata.tables[name].create(connection)
         connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
@@ -69,12 +67,14 @@ def test_message_downgrade_preserves_adopted_tables_and_receipts(message_schema_
 
 @pytest.mark.parametrize("protected_by", ["ownership-table", "creation-check", "referenced-parent", "start-progress"])
 def test_message_downgrade_keeps_tables_without_provenance_or_with_external_references(
-    message_schema_baseline, protected_by,
+    message_schema_engine, protected_by,
 ):
     from m8flow_core.models import Base
 
     revision = _revision("core_message_schema")
-    with message_schema_baseline.begin() as connection, Operations.context(MigrationContext.configure(connection)) as operations:
+    with message_schema_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)) as operations:
+        for name in reversed(revision.TABLES):
+            Base.metadata.tables[name].drop(connection)
         connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
         connection.execute(revision.VERSION.insert().values(version_num=revision.BASELINE))
         revision.upgrade()
@@ -98,13 +98,17 @@ def test_message_downgrade_keeps_tables_without_provenance_or_with_external_refe
         assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == expected
 
 
-def test_start_state_upgrade_adds_missing_tables_and_preserves_existing_facts(db_engine):
+def test_conditional_start_upgrade_adds_missing_tables_and_preserves_existing_facts(db_engine):
     from m8flow_core.models import Base
 
-    revision = _revision("core_start_state")
+    message_revision = _revision("core_message_schema")
+    revision = _revision("core_conditional_start_schema")
     facts = Base.metadata.tables["process_model_fact"]
     with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
-        for name in revision.TABLES:
+        connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        connection.execute(message_revision.VERSION.insert().values(version_num=message_revision.BASELINE))
+        message_revision.upgrade()
+        for name in reversed(revision.TABLES):
             if name != facts.name:
                 Base.metadata.tables[name].drop(connection)
         connection.execute(facts.insert().values(
@@ -113,7 +117,10 @@ def test_start_state_upgrade_adds_missing_tables_and_preserves_existing_facts(db
         ))
 
         revision.upgrade()
+        assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
         revision.downgrade()
+        assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == {facts.name}
+        assert connection.scalar(sa.select(facts.c.name)) == "ready"
         revision.upgrade()
 
         assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())

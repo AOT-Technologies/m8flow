@@ -14,7 +14,7 @@ file contains one of the following constructs, the save fails with the
 | Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
 | Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
-| Unsupported compensation start events | Compensation starts are supported for inline handlers belonging to regular embedded subprocesses. Core validates placement and handler structure. |
+| Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
 | Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` requires supported start events. Supported forms include error, escalation, signal, non-interrupting timer, and inline compensation handlers as described below. |
@@ -114,10 +114,10 @@ each process.
 
 With `m8flow-core` 1.1.0b9, a regular embedded subprocess can contain an inline
 undo handler defined as a `subProcess` with `triggeredByEvent="true"` and one
-compensation start event. The handler runs
-only when compensation selects its completed containing subprocess. It reads
-that occurrence's completion snapshot, and its outputs remain in saved handler
-data. Active or cancelled parents cannot be compensated. Inline handlers stay
+compensation start event. The handler runs only when compensation selects its
+completed containing subprocess. It reads that occurrence's completion snapshot,
+and values written by the handler remain local to its saved data. Active or
+cancelled parents cannot be compensated. Inline handlers stay
 outside normal sequence flow and replace default child compensation.
 
 The catalog delegates this validation to the public core API for both ordinary

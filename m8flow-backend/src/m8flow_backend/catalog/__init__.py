@@ -1435,6 +1435,12 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                     400,
                 )
 
+    if next(root.iter(BPMN + "dataStore"), None) is not None or next(root.iter(BPMN + "dataStoreReference"), None) is not None:
+        try:
+            api.validate_data_store_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("validation_error", str(exc), 400) from exc
+
     event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
     signal_catches = {
         node.get("id") for node in root.iter(BPMN + "intermediateCatchEvent")

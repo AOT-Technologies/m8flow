@@ -12,6 +12,7 @@ from m8flow_core.errors import ValidationError
 from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
 from m8flow_backend.errors import ApiError
+from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
 
 
 @pytest.mark.parametrize("qualified", [False, True])
@@ -358,3 +359,21 @@ def test_catalog_lets_existing_releases_with_conversations_run():
     _reject_unsupported_constructs(xml, authoring=False)
     with pytest.raises(ApiError, match="Conversations are not supported"):
         _reject_unsupported_constructs(xml)
+
+
+def test_catalog_still_validates_data_stores_in_existing_releases_with_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="test">'
+        '<globalConversation id="talk"/><dataStore id="shared"/>'
+        '<process id="process" isExecutable="true"><startEvent id="start"/>'
+        '<dataStoreReference id="reference" dataStoreRef="shared"/></process></definitions>'
+    )
+    with api.data_store_provider_scope(DatabaseDataStoreProvider()):
+        _reject_unsupported_constructs(xml, authoring=False)
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml.replace('dataStoreRef="shared"', 'dataStoreRef="missing"'), authoring=False)
+        assert error.value.error_code == "validation_error"
