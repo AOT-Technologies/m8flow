@@ -125,6 +125,17 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b12
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Run the
+host migrations through `core_task_retry_attempt` with the beta 12 backend
+installed before restarting the services. The migrations add the task claim
+timestamp, assignment event details, and tenant-scoped task retry journal.
+
+For a rollback to beta 9, restore the pre-upgrade database backup. Downgrading
+the schema to `host_signal_start_backfill` drops the assignment columns and
+any retry journal created by the host upgrade, losing the corresponding data.
+
 ## Upgrade to m8flow-core 1.1.0b9
 
 Stop the backend, Celery worker, and Celery beat before backing up the database.

@@ -1465,6 +1465,7 @@ def test_upgrade_head_on_empty_postgres_applies_rls_and_seed(monkeypatch):
             "compensation_scope",
             "compensation_run",
             "compensation_record",
+            "task_retry_attempt",
         ):
             policies = connection.execute(
                 sa.text("SELECT policyname FROM pg_policies WHERE tablename = :t"),
@@ -1472,6 +1473,10 @@ def test_upgrade_head_on_empty_postgres_applies_rls_and_seed(monkeypatch):
             ).scalars().all()
             assert f"{table}_tenant_isolation" in policies, table
             assert f"{table}_super_admin_select" in policies, table
+
+        inspector = sa.inspect(connection)
+        assert "claimed_at" in {column["name"] for column in inspector.get_columns("work_item")}
+        assert "assignment" in {column["name"] for column in inspector.get_columns("process_instance_event")}
 
         # Host-only uniqueness constraint the core ORM omits.
         user_uniques = {

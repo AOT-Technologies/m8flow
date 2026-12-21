@@ -99,3 +99,22 @@ from the database as well as from the file.
 
 - [About multi-tenancy and access control](../explanation/multi-tenancy-and-access.md)
 - [Manage tenants and members](../how-to/manage-tenants-and-members.md)
+## Task Review assignment
+
+Claim and reassign are separate actions. Tenant Admin and Super Admin can assign
+and reassign in the selected tenant. Tenant Admin receives the `task.override`
+grant through `manage-task-assignments` in `m8flow.yml`. An explicit
+`task.override` grant can also allow takeover. Only the current owner can
+complete a claimed task, so an admin takes it over first.
+
+| Action | Unclaimed task | Claimed by you | Claimed by someone else |
+|---|---|---|---|
+| Claim | Eligible reviewer | Not applicable | Not applicable |
+| Release | Not applicable | Owner | Not applicable |
+| Reassign within the task's group | Tenant Admin, Super Admin | Release first | Tenant Admin, Super Admin |
+| Reassign to another group | Super Admin | Release first | Super Admin |
+| Take over | Not applicable | Not applicable | Tenant admin in the task's group, Super Admin |
+| Complete | Eligible reviewer | Owner | Not applicable (take over first) |
+
+A direct assignment lets the recipient work that task. If the recipient
+releases it, the task returns to its original reviewer group.

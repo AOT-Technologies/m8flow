@@ -25,6 +25,7 @@ import {
   removeMockModelCompletely,
 } from './helpers/mockCatalog';
 import {
+  claimInUi,
   asOrgAdmin,
   completeTask,
   homeStats,
@@ -276,6 +277,7 @@ test.describe('Process flow: reliability', { tag: ['@reliability'] }, () => {
     const task = await waitForTask(page, id);
     await page.goto(`/task-review/${task.id}`);
     await expect(page.getByRole('heading', { level: 1, name: taskTitle(task), exact: true })).toBeVisible();
+    await claimInUi(page);
     const note = page.getByLabel('Approval note');
     await note.fill('Typed but not submitted');
     await page.reload();

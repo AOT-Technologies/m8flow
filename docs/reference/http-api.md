@@ -135,6 +135,35 @@ Replace the following:
 For every other endpoint and its request and response schemas, see the
 interactive API reference.
 
+## Task Review assignment
+
+The routes below are the same on `/v1.0` and `/v2.0`.
+
+List tasks with `GET /v1.0/m8flow/task-review`. The `assignment` filter accepts
+`all`, `unassigned`, `mine`, and `team`. The `team` filter lists every open
+task in the selected tenant and needs task assignment management (tenant admin
+or Super Admin). The response's `can_manage_assignments` says whether the
+caller has it. Task rows include the assignee display name, whether the caller
+owns the task, and its claim time in UTC.
+
+Use `POST /v1.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
+`unclaim`, `reassign`, `take-over`, and `submit-claimed`. Tenant Admin and
+Super Admin can assign an unclaimed task or reassign another user's claim.
+Current owners must release their own claims. Use the
+concrete URI and method with `permissions-check` to decide which actions to show.
+
+`GET /v1.0/m8flow/task-review/{work_item_id}/assignees` returns the groups
+and active users available to the caller. For a handoff, send the returned
+`group`, `username`, and `subject`, plus an optional `comment`.
+The original reviewer group remains the task's queue if the new owner releases it.
+
+The existing `/submit` route still claims and completes in one request.
+Both `/claim` and `/submit` return HTTP 409 if an eligible reviewer attempts
+to claim a task already claimed by someone else.
+The Designer uses `/submit-claimed` to submit an existing claim. Only the
+current owner can submit a claim; an admin takes the task over first. Assignment
+events appear in Task Review activity and process instance history.
+
 ## Start a process instance
 
 Send a JSON object with `process_model_identifier`, such as

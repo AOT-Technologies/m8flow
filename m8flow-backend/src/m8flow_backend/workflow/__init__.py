@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -252,8 +252,27 @@ def _reject_in_app_completion_of_external_form_task(
     # Block only while a secure link can still finish the task. With none open, blocking
     # would strand it with no way to complete.
     from m8flow_backend.models.external_form_request import OPEN_STATUSES, ExternalFormRequestModel
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
 
-    link_open = (
+    # When the latest ownership change was a handoff, only the new owner's link
+    # can complete the task. An ordinary claim keeps the existing secure-link rule.
+    latest_ownership_event = session.scalar(
+        select(ProcessInstanceEventModel.event_type)
+        .where(
+            ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceEventModel.process_instance_id == task.process_instance_id,
+            ProcessInstanceEventModel.task_guid == task.task_guid,
+            ProcessInstanceEventModel.event_type.in_(
+                ("task_claimed", "task_unclaimed", "task_reassigned", "task_taken_over")
+            ),
+        )
+        .order_by(ProcessInstanceEventModel.occurred_at.desc(), ProcessInstanceEventModel.id.desc())
+        .limit(1)
+    )
+    current_handoff = task.actual_owner_id is not None and latest_ownership_event in {
+        "task_reassigned", "task_taken_over",
+    }
+    open_requests = (
         session.query(ExternalFormRequestModel.id)
         .filter(
             ExternalFormRequestModel.m8f_tenant_id == tenant_id,
@@ -265,9 +284,10 @@ def _reject_in_app_completion_of_external_form_task(
                 ExternalFormRequestModel.expires_at_in_seconds > int(time.time()),
             ),
         )
-        .first()
-        is not None
     )
+    if current_handoff:
+        open_requests = open_requests.filter(ExternalFormRequestModel.recipient_user_id == task.actual_owner_id)
+    link_open = open_requests.first() is not None
     if not link_open:
         LOGGER.info(
             "external-form guard: work item %s has no open secure link; allowing in-app completion",
@@ -1263,12 +1283,11 @@ def _error_instance_after_failed_start_script(
     process_model_identifier: str,
     exc: Exception,
 ) -> int | None:
-    """Move the instance a failed start left behind to Error; return its id.
+    """Record a failed start's diagnostic and return the Error instance id.
 
-    Core commits the new instance before running it and moves it to Error only
-    for a service-task failure. A failing script escaped with the instance still
-    ``not_started``. Record it in its own session so this recovery neither
-    commits nor rolls back unrelated caller work.
+    Core can persist the Error transition and failed-task event before raising.
+    If only the initial instance was committed, complete the recovery here.
+    Use an independent session to avoid committing unrelated caller work.
     """
     task_context = _workflow_task_exception_context(exc)
     if task_context is None:
@@ -1281,7 +1300,7 @@ def _error_instance_after_failed_start_script(
         LOGGER.warning(
             "Start of %s in tenant %s failed in a task, but the failed instance's id "
             "could not be read from core (script_engine._process_instance_id); "
-            "it stays not_started instead of Error",
+            "the host cannot attach the error message to its instance",
             sanitize_log_value(process_model_identifier),
             sanitize_log_value(tenant_id),
         )
@@ -1292,20 +1311,22 @@ def _error_instance_after_failed_start_script(
         or getattr(failed_task_spec, "name", None)
         or "Automatic task"
     )
+    core_recorded_error = False
     try:
         from m8flow_backend.db import session_scope
 
         with session_scope() as error_session:
-            if error_session.scalar(
-                select(ProcessInstanceModel.id).where(
+            status = error_session.scalar(
+                select(ProcessInstanceModel.status).where(
                     ProcessInstanceModel.id == process_instance_id,
                     ProcessInstanceModel.m8f_tenant_id == tenant_id,
                     ProcessInstanceModel.process_initiator_id == user_id,
                     ProcessInstanceModel.process_model_identifier == process_model_identifier,
-                    ProcessInstanceModel.status == ProcessInstanceStatus.not_started.value,
                 )
-            ) is None:
+            )
+            if status not in (ProcessInstanceStatus.not_started.value, ProcessInstanceStatus.error.value):
                 return None
+            core_recorded_error = status == ProcessInstanceStatus.error.value
             # Same scope as `start`'s own command: a super-admin acting in a
             # tenant they don't belong to only passes core's membership check
             # inside it, and this session opens after that scope has ended. The
@@ -1315,22 +1336,23 @@ def _error_instance_after_failed_start_script(
             # partial Error, and no membership left behind.
             with _acting_tenant_membership(error_session, tenant_id=tenant_id, user_id=user_id):
                 try:
-                    api.execute_command(
-                        error_session,
-                        api.ErrorProcessInstanceCommand(
-                            tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id
-                        ),
-                    )
-                    api.execute_command(
-                        error_session,
-                        api.RecordProcessInstanceEventCommand(
-                            tenant_id=tenant_id,
-                            process_instance_id=process_instance_id,
-                            event_type="task_failed",
-                            task_guid=failed_task_guid,
-                            user_id=user_id,
-                        ),
-                    )
+                    if not core_recorded_error:
+                        api.execute_command(
+                            error_session,
+                            api.ErrorProcessInstanceCommand(
+                                tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id
+                            ),
+                        )
+                        api.execute_command(
+                            error_session,
+                            api.RecordProcessInstanceEventCommand(
+                                tenant_id=tenant_id,
+                                process_instance_id=process_instance_id,
+                                event_type="task_failed",
+                                task_guid=failed_task_guid,
+                                user_id=user_id,
+                            ),
+                        )
                     _record_process_instance_error(
                         error_session,
                         tenant_id=tenant_id,
@@ -1345,10 +1367,10 @@ def _error_instance_after_failed_start_script(
     except Exception:
         # Recording must never replace the script error the caller sees.
         LOGGER.exception(
-            "Failed to move process instance %s to Error after a failed start",
+            "Failed to record the script start failure for process instance %s",
             process_instance_id,
         )
-        return None
+        return process_instance_id if core_recorded_error else None
     return process_instance_id
 
 
@@ -1570,10 +1592,10 @@ def complete(
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
     except Exception as exc:
-        # Spiff wraps script failures in WorkflowTaskException. Unlike service
-        # tasks, core does not transition the process to Error for this case, so
-        # record the failed task and terminal process state in the same
-        # transaction as the user-task completion. The host cannot import
+        # Spiff wraps script failures in WorkflowTaskException. Core may have
+        # already transitioned the process to Error and recorded the failed task.
+        # Preserve that state and add the host's diagnostic before committing
+        # the user-task completion. The host cannot import
         # SpiffWorkflow internals, so require its exact defining module and
         # complete task context. Unexpected task-context exceptions are logged
         # and propagated without committing the user-task completion.
@@ -1617,25 +1639,32 @@ def complete(
                 task_guid=work_item.task_guid,
                 user_id=user_id,
             )
-        api.execute_command(
-            session,
-            api.ErrorProcessInstanceCommand(
-                tenant_id=tenant_id,
-                process_instance_id=process_instance_id,
-                user_id=user_id,
-            ),
+        status = session.scalar(
+            select(ProcessInstanceModel.status).where(
+                ProcessInstanceModel.id == process_instance_id,
+                ProcessInstanceModel.m8f_tenant_id == tenant_id,
+            )
         )
-        if failed_task_guid is not None:
+        if status != ProcessInstanceStatus.error.value:
             api.execute_command(
                 session,
-                api.RecordProcessInstanceEventCommand(
+                api.ErrorProcessInstanceCommand(
                     tenant_id=tenant_id,
                     process_instance_id=process_instance_id,
-                    event_type="task_failed",
-                    task_guid=failed_task_guid,
                     user_id=user_id,
                 ),
             )
+            if failed_task_guid is not None:
+                api.execute_command(
+                    session,
+                    api.RecordProcessInstanceEventCommand(
+                        tenant_id=tenant_id,
+                        process_instance_id=process_instance_id,
+                        event_type="task_failed",
+                        task_guid=failed_task_guid,
+                        user_id=user_id,
+                    ),
+                )
         _record_process_instance_error(
             session,
             tenant_id=tenant_id,
@@ -3665,11 +3694,14 @@ def list_instance_events(
         )
         .order_by(ProcessInstanceEventModel.occurred_at, ProcessInstanceEventModel.id)
     )
+    event_rows = session.execute(stmt).all()
+    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows))
     rows: list[dict[str, Any]] = []
-    for event, actor_display, actor_username, task_title in session.execute(stmt):
+    for event, actor_display, actor_username, task_title in event_rows:
         rows.append(
             {
                 "event_type": event.event_type,
+                **_assignment_event_details(event, assignment_names),
                 "category": _event_category(event),
                 "actor_name": actor_display or actor_username,
                 "occurred_at": _iso_datetime(event.occurred_at),
@@ -3678,6 +3710,42 @@ def list_instance_events(
             }
         )
     return rows
+
+
+def _assignment_event_names(session, assignments):
+    ids = {
+        assignment[key]
+        for assignment in assignments if assignment
+        for key in ("from_user_id", "to_user_id")
+        if assignment.get(key) is not None
+    }
+    return _user_display_names(session, ids)
+
+
+def _user_display_names(session, ids):
+    from m8flow_core.models.user import UserModel
+
+    if not ids:
+        return {}
+    return {
+        user_id: name or username
+        for user_id, name, username in session.execute(
+            select(UserModel.id, UserModel.display_name, UserModel.username).where(UserModel.id.in_(ids))
+        )
+    }
+
+
+def _assignment_event_details(event, names):
+    if event.assignment is None:
+        return {}
+    return {
+        "id": event.id,
+        "assignment": {
+            **event.assignment,
+            "from_name": names.get(event.assignment.get("from_user_id")),
+            "to_name": names.get(event.assignment.get("to_user_id")),
+        },
+    }
 
 
 # Spiff's own bookkeeping tasks (workflow/subprocess root Start and End, the
@@ -3772,11 +3840,11 @@ def list_instance_events_for_designer(
         session, tenant_id=tenant_id, process_instance_id=process_instance_id
     )
 
+    event_rows = session.execute(event_stmt).all()
+    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows))
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str | None, str]] = set()
-    for event, actor_display, actor_username, bpmn_process, task_name, task_identifier, task_type_ in (
-        session.execute(event_stmt)
-    ):
+    for event, actor_display, actor_username, bpmn_process, task_name, task_identifier, task_type_ in event_rows:
         seen.add((event.task_guid, event.event_type))
         rows.append(
             {
@@ -3787,6 +3855,7 @@ def list_instance_events_for_designer(
                 "task_identifier": task_identifier,
                 "task_type": task_type_,
                 "event_type": event.event_type,
+                **_assignment_event_details(event, assignment_names),
                 "category": _event_category(event),
                 "user": actor_display or actor_username or "system",
                 "occurred_at": _iso_datetime(event.occurred_at),
@@ -3900,6 +3969,8 @@ def list_pending_tasks_for_user(
     limit: int = 10,
     offset: int = 0,
     sort: str | None = None,
+    assignment: str = "all",
+    include_candidates: bool = True,
 ) -> list[WorkItemModel]:
     """Home "My tasks" and Task Review inbox support (``offset`` pages it). Same assignment-exists-subquery filter as
     count_pending_tasks / GetPendingTasksQuery -- NOT a wrapper around
@@ -3932,8 +4003,22 @@ def list_pending_tasks_for_user(
         "newest": (WorkItemModel.created_at.desc(), WorkItemModel.id.desc()),
         "oldest": (WorkItemModel.created_at, WorkItemModel.id),
     }.get(sort or "", (WorkItemModel.id,))
-    stmt = stmt.where(exists(exists_clause)).order_by(*order_by).limit(capped).offset(max(0, offset))
+    stmt = stmt.where(
+        _task_inbox_filter(user_id, exists_clause, assignment, include_candidates)
+    ).order_by(*order_by).limit(capped).offset(max(0, offset))
     return list(session.scalars(stmt))
+
+
+def _task_inbox_filter(user_id, candidates, assignment, include_candidates):
+    owner_id = WorkItemModel.actual_owner_id
+    if assignment == "team":
+        # Every open task in the (caller-verified) tenant scope.
+        return sa_true()
+    if assignment == "mine" or not include_candidates:
+        return (owner_id == user_id) & (assignment != "unassigned")
+    if assignment == "unassigned":
+        return owner_id.is_(None) & exists(candidates)
+    return (owner_id == user_id) | exists(candidates)
 
 
 def list_completable_tasks_for_designer(
@@ -4096,11 +4181,14 @@ def _waiting_for(
         else {}
     )
 
+    owner_names = _user_display_names(
+        session, {task.actual_owner_id for task in tasks if task.actual_owner_id is not None}
+    )
     out: dict[int, dict[str, Any]] = {}
     for task in tasks:
         rows = candidates.get(task.id, [])
         names = [name for _, name, _ in rows]
-        owner = next((name for uid, name, _ in rows if uid == task.actual_owner_id), None)
+        owner = owner_names.get(task.actual_owner_id)
         if task.actual_owner_id and owner:
             out[task.id] = {"type": "user", "label": owner, "usernames": [owner]}
         elif task.lane_assignment_id in group_name_by_id:
@@ -4167,7 +4255,10 @@ def list_completed_tasks_for_designer(
     return {"completed_by_me": completed_by_me, "all_completed": all_completed}
 
 
-def count_pending_tasks(session: Session, *, tenant_id: str | None, user_id: int) -> int:
+def count_pending_tasks(
+    session: Session, *, tenant_id: str | None, user_id: int,
+    assignment: str = "all", include_candidates: bool = True,
+) -> int:
     """Home-stats support ("tasks waiting on me"). NOT a len() wrapper
     around list_pending_tasks_for_super_admin -- that function returns
     every pending task for every user system-wide (no user_id param at
@@ -4196,7 +4287,7 @@ def count_pending_tasks(session: Session, *, tenant_id: str | None, user_id: int
     if tenant_id is not None:
         stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
         exists_clause = exists_clause.where(WorkItemUserModel.m8f_tenant_id == tenant_id)
-    stmt = stmt.where(exists(exists_clause))
+    stmt = stmt.where(_task_inbox_filter(user_id, exists_clause, assignment, include_candidates))
     return int(session.scalar(stmt) or 0)
 
 
