@@ -128,9 +128,10 @@ inspect or manually retry a tenant if startup logs report a failed model.
 ## Upgrade to m8flow-core 1.1.0b9
 
 Stop the backend, Celery worker, and Celery beat before backing up the database.
-Run the host migrations through `core_signal_start_progress` with the beta 9
+Run the host migrations through `host_signal_start_backfill` with the beta 9
 backend installed before starting the backend and workers. This adds the
 conditional-start, fact, and signal-progress tables required by the engine.
+The final migration registers Signal Starts for existing published releases.
 For a rollback to an earlier release other than the beta 7 Data Store branch
 described below, restore the pre-upgrade backup before starting the earlier
 services. Restoring the backup also rolls back writes made after the backup.

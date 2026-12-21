@@ -3131,6 +3131,101 @@ def test_create_file_rejects_invalid_bpmn_upload(
     assert saved.status_code == 404
 
 
+COMPENSATION_BPMN = (
+    VALID_BPMN.parent / "compensation_event_subprocess" / "row41-compensation-event-subprocess.bpmn"
+).read_text(encoding="utf-8")
+_HANDLER_START = '<bpmn:subProcess id="Evt_comp"'
+_HANDLER_END = '<bpmn:sequenceFlow id="Flow_Evt_refund_Evt_end" sourceRef="Evt_refund" targetRef="Evt_end" /></bpmn:subProcess>'
+_HANDLER_SPAN = slice(
+    COMPENSATION_BPMN.index(_HANDLER_START), COMPENSATION_BPMN.index(_HANDLER_END) + len(_HANDLER_END)
+)
+_HANDLER = COMPENSATION_BPMN[_HANDLER_SPAN]
+_HANDLER_COPY = _HANDLER.replace('id="', 'id="Copy_').replace('Ref="', 'Ref="Copy_')
+_IN_PAYMENT = '<bpmn:sequenceFlow id="Flow_Sub_start_Sub_charge"'
+_IN_HANDLER = '<bpmn:endEvent id="Evt_end" />'
+_TOP_LEVEL = '<bpmn:userTask id="Task_confirm"'
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        pytest.param(
+            lambda xml: xml[:_HANDLER_SPAN.start] + xml[_HANDLER_SPAN.stop:].replace(_TOP_LEVEL, _HANDLER + _TOP_LEVEL, 1),
+            "Compensation event subprocess must belong to a regular embedded subprocess",
+            id="top-level-handler",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(_IN_HANDLER, _IN_HANDLER + _HANDLER_COPY, 1),
+            "Recursive compensation inside a compensation event subprocess is unsupported",
+            id="handler-inside-handler",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(
+                _IN_HANDLER,
+                '<bpmn:endEvent id="Evt_end"><bpmn:compensateEventDefinition /></bpmn:endEvent>',
+                1,
+            ),
+            "Recursive compensation inside a compensation event subprocess is unsupported",
+            id="recursive-compensation-throw",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(_IN_PAYMENT, _HANDLER_COPY + _IN_PAYMENT, 1),
+            "An activity must have exactly one compensation handler",
+            id="duplicate-handlers",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(
+                _TOP_LEVEL,
+                '<bpmn:boundaryEvent id="Boundary_comp" attachedToRef="Sub_payment">'
+                "<bpmn:compensateEventDefinition /></bpmn:boundaryEvent>"
+                '<bpmn:scriptTask id="Task_refund" isForCompensation="true"><bpmn:script>pass</bpmn:script>'
+                "</bpmn:scriptTask>"
+                '<bpmn:association id="Assoc_comp" associationDirection="One" sourceRef="Boundary_comp" '
+                'targetRef="Task_refund" />' + _TOP_LEVEL,
+                1,
+            ),
+            "An activity must have exactly one compensation handler",
+            id="boundary-and-event-subprocess-handlers",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(
+                _IN_PAYMENT, '<bpmn:sequenceFlow id="Flow_cross" sourceRef="Evt_void" targetRef="Sub_end" />'
+                + _IN_PAYMENT, 1,
+            ),
+            "Compensation event subprocess cannot have external sequence flows",
+            id="flow-crossing-handler-boundary",
+        ),
+    ],
+)
+def test_save_rejects_invalid_compensation_event_subprocess(
+    client, db_session, tmp_path, monkeypatch, mutate, message
+):
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _user, token = _login_user(
+        client, db_session, username="compensation-save", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    path = "/v1.0/m8flow/process-models/finance:invoice-approval"
+    detail = client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.json
+    original = _get_model_file(client, headers, "finance:invoice-approval", "invoice-approval.bpmn").data
+    source = mutate(COMPENSATION_BPMN)
+    assert source != COMPENSATION_BPMN
+
+    response = client.put(
+        f"{path}/files/invoice-approval.bpmn",
+        headers={**headers, "If-Match": '"' + detail.json["working_revision"] + '"'},
+        content_type="application/octet-stream",
+        data=source.encode(),
+    )
+
+    assert response.status_code == 400, response.json
+    assert response.json["error_code"] == "unsupported_bpmn"
+    assert response.json["message"] == message
+    assert _get_model_file(client, headers, "finance:invoice-approval", "invoice-approval.bpmn").data == original
+    assert client.get(path, headers=headers).json["working_revision"] == detail.json["working_revision"]
+
+
 @pytest.mark.parametrize(("construct", "message"), [
     ("conversationLink", 'Conversations are not supported: conversationLink "node"'),
     ("choreographyTask", 'Choreographies are not supported: choreographyTask "node"'),

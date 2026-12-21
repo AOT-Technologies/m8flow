@@ -1405,8 +1405,7 @@ def _sequence_flow_references(xml: str, target_namespace: str):
                     raw = node.get(name) or ""
                     prefix, separator, local = raw.partition(":")
                     resolved = local if separator and scope.get(prefix) == target_namespace else raw
-                    # Retain exact IDs too; never silently truncate a colon in
-                    # an imported ID or interpret a foreign namespace as local.
+                    # Preserve literal IDs containing colons as well as local QNames.
                     references.append({raw, resolved})
                 yield references
         else:
@@ -1441,33 +1440,29 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
         except ValidationError as exc:
             raise ApiError("validation_error", str(exc), 400) from exc
 
-    event_gateways = {node.get("id") for node in root.iter(BPMN + "eventBasedGateway")}
-    signal_catches = {
-        node.get("id") for node in root.iter(BPMN + "intermediateCatchEvent")
-        if node.find(BPMN + "signalEventDefinition") is not None
-    }
-    if event_gateways and signal_catches and any(
-        source & event_gateways and target & signal_catches
-        for source, target in _sequence_flow_references(xml, root.get("targetNamespace") or "")
-    ):
-        raise ApiError(
-            "unsupported_bpmn",
-            "Signal catches after event-based gateways are not supported. "
-            "Use a signal-wait subprocess with interrupting boundary outcomes.",
-            400,
-        )
-
     _validate_multi_instance_features(root)
+    _validate_event_gateway_timers(xml, root)
+
+    # Surface the core diagnostic before the generic event-subprocess and message checks.
+    feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
+    if any(
+        element.tag in feature_tags
+        or (element.tag.startswith(BPMN) and element.get("isForCompensation") in {"true", "1"})
+        for element in root.iter()
+        if isinstance(element.tag, str)
+    ):
+        validate = getattr(api, "validate_compensation_bpmn", None)
+        if validate is None:
+            raise ApiError("unsupported_bpmn", "The installed core does not support compensation or Cancel Events", 400)
+        try:
+            validate(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+
     # Regular subprocesses are allowed. Event subprocesses need a trigger that
     # core can execute, including interrupting and non-interrupting signals.
     if not _event_subprocesses_supported(root):
         raise ApiError("unsupported_bpmn", _event_subprocess_support_message(), 400)
-
-    if any(
-        event.find(BPMN + "compensateEventDefinition") is not None
-        for event in root.iter(BPMN + "startEvent")
-    ):
-        raise ApiError("unsupported_bpmn", "Compensation start events are not supported", 400)
 
     correlation_constructs = {
         "correlationKey", "correlationProperty", "correlationSubscription",
@@ -1475,6 +1470,15 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
     }
     unsupported = set(UNSUPPORTED_CONSTRUCTS) | {"messageEventDefinition"} | correlation_constructs
     supported_messages = set()
+    receive_tasks = list(root.iter(BPMN + "receiveTask"))
+    if receive_tasks and not _core_delivers_receive_task_messages():
+        raise ApiError(
+            "unsupported_bpmn", "The installed core does not support external Receive Task messages", 400,
+        )
+    if receive_tasks and collaboration_participants(xml):
+        raise ApiError(
+            "unsupported_bpmn", "External Receive Task messages require a single-process definition", 400,
+        )
     has_correlation = any(next(root.iter(BPMN + name), None) is not None for name in correlation_constructs)
     correlation_capable = hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key")
     if has_correlation and correlation_capable:
@@ -1484,7 +1488,7 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
             raise ApiError("unsupported_bpmn", str(exc), 400) from exc
         for name in correlation_constructs:
             supported_messages.update(root.iter(BPMN + name))
-    if next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
+    if receive_tasks or next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
         routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
         participants = collaboration_participants(xml)
         if participants:
@@ -1546,22 +1550,37 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
         except ValidationError as exc:
             raise ApiError("unsupported_bpmn", str(exc), 400) from exc
 
-    feature_tags = {BPMN + "compensateEventDefinition", BPMN + "cancelEventDefinition"}
-    for element in root.iter():
-        if not isinstance(element.tag, str):
-            continue
-        if element.tag in feature_tags or (
-            element.tag.startswith(BPMN) and element.get("isForCompensation") in {"true", "1"}
-        ):
-            validate = getattr(api, "validate_compensation_bpmn", None)
-            if validate is None:
-                raise ApiError("unsupported_bpmn", "The installed core does not support compensation or Cancel Events", 400)
-            try:
-                validate(xml)
-            except ValidationError as exc:
-                raise ApiError("unsupported_bpmn", str(exc), 400) from exc
-            break
     return root
+
+
+def _validate_event_gateway_timers(xml: str, root: Element) -> None:
+    """Each gateway can schedule at most one timer catch branch."""
+    if next(root.iter(BPMN + "eventBasedGateway"), None) is None:
+        return
+    references = dict(zip(
+        root.iter(BPMN + "sequenceFlow"),
+        _sequence_flow_references(xml, root.get("targetNamespace") or ""),
+        strict=True,
+    ))
+    for scope in root.iter():
+        gateways = scope.findall(BPMN + "eventBasedGateway")
+        for gateway in gateways:
+            targets = {
+                target
+                for flow in scope.findall(BPMN + "sequenceFlow")
+                if gateway.get("id") in references[flow][0]
+                for target in references[flow][1]
+            }
+            timers = [
+                event for event in scope.findall(BPMN + "intermediateCatchEvent")
+                if event.get("id") in targets and event.find(BPMN + "timerEventDefinition") is not None
+            ]
+            if len(timers) > 1:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Event-based gateway {gateway.get('id')!r} supports at most one timer catch branch",
+                    400,
+                )
 
 
 def _xml_boolean_is_true(value: str | None) -> bool:
@@ -1591,6 +1610,15 @@ def _core_delivers_boundary_and_event_subprocess_messages() -> bool:
     except ImportError:
         return False
     return hasattr(message_registry, "event_subprocess_subscription_id")
+
+
+def _core_delivers_receive_task_messages() -> bool:
+    """Reject receives on older cores that parse them without registering waits."""
+    try:
+        from m8flow_core.services import message_runtime
+    except ImportError:
+        return False
+    return hasattr(message_runtime, "MessageReceiveTaskParser")
 
 
 def _validate_multi_instance_features(root) -> None:
@@ -1725,6 +1753,9 @@ def _event_subprocess_start_supported(start) -> bool:
             definitions[0].get("signalRef") is None and bool((start.get("name") or "").strip())
         )
     if len(kinds) == 1 and kinds[0] in {"errorEventDefinition", "escalationEventDefinition"}:
+        return True
+    if len(kinds) == 1 and kinds[0] == "compensateEventDefinition":
+        # The catalog delegates compensation placement and handler validation to core.
         return True
     if len(kinds) == 1 and kinds[0] == "messageEventDefinition":
         # Core validates message correlation or collaboration routing.

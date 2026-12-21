@@ -101,8 +101,8 @@ def test_message_downgrade_keeps_tables_without_provenance_or_with_external_refe
 def test_conditional_start_upgrade_adds_missing_tables_and_preserves_existing_facts(db_engine):
     from m8flow_core.models import Base
 
-    revision = _revision("core_conditional_start_schema")
     message_revision = _revision("core_message_schema")
+    revision = _revision("core_conditional_start_schema")
     facts = Base.metadata.tables["process_model_fact"]
     with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
         connection.exec_driver_sql("CREATE TABLE m8flow_core_alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
@@ -117,10 +117,11 @@ def test_conditional_start_upgrade_adds_missing_tables_and_preserves_existing_fa
         ))
 
         revision.upgrade()
+        assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
         revision.downgrade()
         assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == {facts.name}
+        assert connection.scalar(sa.select(facts.c.name)) == "ready"
         revision.upgrade()
-
         assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
         assert connection.scalar(sa.select(facts.c.name)) == "ready"
 
