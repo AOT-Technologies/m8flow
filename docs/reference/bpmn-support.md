@@ -11,12 +11,12 @@ file contains one of the following constructs, the save fails with the
 
 | Construct | BPMN element |
 |---|---|
-| Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
+| Unsupported Message Event forms | Message events outside the supported collaboration routes and externally correlated catches described below |
 | Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one supported definition: error, escalation, signal, or timer with `isInterrupting="false"`, or an inline compensation handler as described below. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the correlation and routing requirements below, or an inline compensation handler as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
 start from an error, escalation or signal event, and non-interrupting timer event
@@ -107,6 +107,39 @@ Use a named BPMN message and a complete correlation key with retrieval paths
 for the incoming JSON and bindings for the waiting workflow. The same key can
 contain several properties. Each accepted delivery advances one matching wait.
 See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
+
+### Collaboration correlation
+
+With `m8flow-core==1.1.0b9`, collaboration models accept `correlationKey`,
+`correlationProperty`, `correlationSubscription`, and `correlationPropertyBinding`.
+Declare properties at definitions level, keys in the collaboration, and complete
+bindings on the receiving process. Each receiver requires one complete applicable
+key; separate retrieval declarations can address different messages.
+
+The shared collaboration key bounds the group. Internal delivery also matches
+the tenant, deployment, BPMN version and modeled destination before comparing
+the receiver's bound property values. Zero or multiple recipients leave the
+message pending. Internal delivery can create a participant at a process-level
+message start event, inheriting the sender's group and modeled payload through
+`messageVariable`. Internal and external delivery both support active waits at
+top-level intermediate message catches, message boundary events, and message
+starts in top-level event subprocesses. External callers must select a
+collaboration group or an existing process instance, as described in the
+[HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
+
+Relative slash-separated paths remain supported. Mark `messagePath` or
+`dataPath` with `language="python"`, or inherit `expressionLanguage="python"`
+from definitions, to use expressions such as `order['id']`. Retrieval expressions
+see incoming JSON fields; bindings see the receiving task/scope data. Missing or
+non-scalar results cannot match. Values match exactly, including type and case.
+Each retrieval still contains one `messagePath`; arbitrary XPath is unsupported.
+
+Internal throws evaluate their modeled payload once, defaulting to `{}`. Core
+persists the payload and evaluated correlation digest across scheduler retries.
+Designer preserves these constructs through XML import and export; no additional
+visual authoring controls are introduced.
+
+Correlation data uses the existing workflow and message subscription schema.
 
 ### Call activities
 

@@ -1475,14 +1475,23 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
         raise ApiError(
             "unsupported_bpmn", "The installed core does not support external Receive Task messages", 400,
         )
+    if receive_tasks and collaboration_participants(xml):
+        raise ApiError(
+            "unsupported_bpmn", "External Receive Task messages require a single-process definition", 400,
+        )
+    has_correlation = any(next(root.iter(BPMN + name), None) is not None for name in correlation_constructs)
+    correlation_capable = hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key")
+    if has_correlation and correlation_capable:
+        try:
+            api.validate_message_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+        for name in correlation_constructs:
+            supported_messages.update(root.iter(BPMN + name))
     if receive_tasks or next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
         routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
         participants = collaboration_participants(xml)
         if participants:
-            if receive_tasks:
-                raise ApiError(
-                    "unsupported_bpmn", "External Receive Task messages require a single-process definition", 400,
-                )
             process_ids = {participant["id"] for participant in participants}
             # Core supports a single message definition on a top-level event
             # of an executable participant, or on the start of a top-level
@@ -1522,8 +1531,7 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                 if routes_new_catches or parent.tag == BPMN + "intermediateCatchEvent"
                 for definition in parent.findall(BPMN + "messageEventDefinition")
             )
-            # These elements are supported only by the external-correlation
-            # validator. Collaboration delivery has no correlation-key contract.
+            # Ordinary models also work with the older external-only validator.
             for name in correlation_constructs:
                 supported_messages.update(root.iter(BPMN + name))
     for element in root.iter():
@@ -1535,6 +1543,12 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                 and element.tag != BPMN + "compensateEventDefinition"
             ):
                 raise ApiError("unsupported_bpmn", f"Unsupported BPMN construct: {construct}", 400)
+
+    if correlation_capable and not has_correlation and collaboration_participants(xml):
+        try:
+            api.validate_message_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
 
     return root
 
