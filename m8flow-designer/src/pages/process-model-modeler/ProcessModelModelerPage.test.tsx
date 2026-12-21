@@ -272,6 +272,28 @@ describe('ProcessModelModelerPage file chrome', () => {
     expect(saved[0][1]?.body).toBe(unsavedXml);
     expect(saved[1][1]?.body).toBe(saved[0][1]?.body);
   });
+  it('shows the server reason and keeps the draft when the backend refuses an unsupported construct on save', async () => {
+    const reason = 'Conversations are not supported: m8flow does not execute Conversation elements.';
+    const fetchMock = stubFetch();
+    const defaultFetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).includes('/files/') && init?.method === 'PUT') {
+        return new Response(JSON.stringify({ error_code: 'unsupported_bpmn', message: reason }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return defaultFetch(input, init);
+    });
+    renderModeler(EDITOR_CONTEXT);
+    const draft = await screen.findByLabelText('Canvas draft');
+    const unsavedXml = '<bpmn:definitions><bpmn:collaboration><bpmn:conversation id="c1"/></bpmn:collaboration></bpmn:definitions>';
+    fireEvent.change(draft, { target: { value: unsavedXml } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('failed: 400');
+    expect(draft).toHaveValue(unsavedXml);
+  });
   afterEach(() => {
     canvasStub.onFetchConnectorProfiles = undefined;
     canvasStub.onLaunchCallActivityEditor = undefined;
@@ -707,6 +729,14 @@ describe('ProcessModelModelerPage lifecycle', () => {
       expect(screen.getByTestId('modeler-model-status')).toHaveTextContent('Published');
     });
     expect(screen.queryByText('Publish blocked by validation')).not.toBeInTheDocument();
+  });
+
+  it('hides Start process in the modeler for a signal-only release', async () => {
+    stubFetch({ ...DETAIL, status: 'published', manual_start_available: false } as typeof DETAIL);
+    renderModeler({ ...EDITOR_CONTEXT, canManageProcessModels: true });
+
+    expect(await screen.findByTestId('modeler-model-status')).toHaveTextContent('Published');
+    expect(screen.queryByRole('button', { name: 'Start process' })).not.toBeInTheDocument();
   });
 
   it('offers Start process and no Publish on a published model', async () => {

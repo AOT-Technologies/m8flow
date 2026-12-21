@@ -47,8 +47,8 @@ as production. The database and role are dropped when the worker finishes.
 Collaboration publishing requires a core version that accepts caller-owned
 `process_xml_digest` values. The host uses a distinct digest for each model
 generation, release, and BPMN filename so identical BPMN cannot merge separate
-deployments. The pinned registry release, core `1.1.0b3`, supports these
-deployment identities; core `1.1.0b2` rejected them for collaborations.
+deployments. Core releases starting with `1.1.0b3` support these deployment
+identities.
 
 From `m8flow-backend`, install the locked registry dependencies and run the
 regressions with no local wheel override:
@@ -87,12 +87,18 @@ original source and form. No ZIP fixture is stored in the repository.
 | `test_multi_instance_bpmn.py` | Sequential and parallel multi-instance loops: collection and cardinality inputs, output mapping errors, completion conditions, and a parallel review through claim and complete in which each iteration keeps its own data |
 | `test_schema_matches_core.py` | The migrated schema matches core's ORM; the runtime role is subject to RLS |
 | `test_message_correlation.py` | HTTP delivery, replay, ambiguous or missing matches, tenant isolation, and upgrades from both previous host heads |
+| `test_receive_tasks.py` | Simple, correlated and mixed Receive Tasks over HTTP, explicit non-admin permissions, payload delivery, replay, missing-subscription recovery, and tenant RLS |
 | `test_collaboration.py` | Modeled collaboration messages and delivery across isolated tenants |
 | `test_seed_complaint.py` | All four complaint paths with real signal events, losing-branch cancellation, separate role users, and tenant RLS |
 
 `tests/unit/m8flow_backend/test_core_contract.py` is the fast companion: it
 checks the core imports, attributes, call signatures, and string protocols the
 host depends on, without a database.
+
+Receive Task tests use the managed Receive Task parser in the locked
+`m8flow-core==1.1.0b9` release. See
+[Receive Task message delivery](../../docs/receive-task-messages.md) for the
+migration, focused checks and tenant-scoped recovery procedure.
 
 ## Conventions
 

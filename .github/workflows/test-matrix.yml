@@ -79,7 +79,7 @@ jobs:
           uv run --isolated --no-project --with-editable ../m8flow-telemetry --with pytest \
             pytest -q ../m8flow-telemetry/tests
 
-      - name: PostgreSQL core schema, tenant isolation, and grant revocation
+      - name: PostgreSQL core schema, Data Stores, tenant isolation, and grant revocation
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: |
           postgres_container=$(docker run --detach \
@@ -97,6 +97,9 @@ jobs:
               tests/integration/test_message_correlation.py \
               tests/integration/test_schema_matches_core.py \
               tests/integration/test_collaboration.py \
+              tests/integration/test_collaboration_correlation.py \
+              tests/integration/test_signal_gateway.py \
+              tests/integration/test_data_stores.py \
               tests/integration/test_catalog_migration.py \
               tests/integration/test_seed_complaint.py \
               tests/integration/test_tenant_isolation.py

@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "task_assignment"
-down_revision = "merge_message_runtime_schema"
+down_revision = "host_signal_start_backfill"
 branch_labels = None
 depends_on = None
 
@@ -27,7 +27,7 @@ def upgrade() -> None:
     if "assignment" not in {
         column["name"] for column in inspector.get_columns("process_instance_event")
     }:
-        op.add_column("process_instance_event", sa.Column("assignment", sa.JSON()))
+        op.add_column("process_instance_event", sa.Column("assignment", sa.JSON(none_as_null=True)))
 
 
 def downgrade() -> None:

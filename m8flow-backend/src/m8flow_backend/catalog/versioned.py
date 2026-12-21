@@ -36,6 +36,7 @@ def version_fields(tenant_id: str, model_id: str, status: str) -> dict[str, Any]
         "draft_version": 1 if status == "draft" else None,
         "has_unpublished_changes": False,
         "working_revision": versions.legacy_revision(legacy[1]) if legacy else None,
+        "manual_start_available": versions.release_manual_start_available(legacy[1], model_id, status) if legacy else False,
     }
 
 
@@ -54,9 +55,9 @@ def bpmn_xml(contents: dict[str, Any], name: str) -> str:
     return xml
 
 
-def validate_bpmn(xml: str) -> Element:
+def validate_bpmn(xml: str, *, authoring: bool = True) -> Element:
     try:
-        root = catalog._reject_unsupported_constructs(xml)
+        root = catalog._reject_unsupported_constructs(xml, authoring=authoring)
     except (ParseError, DefusedXmlException) as exc:
         raise ApiError("invalid_process_model", "BPMN XML is malformed", 400) from exc
     if not any(catalog._xml_local_name(node.tag) == "process" and node.get("id") for node in root):
@@ -69,7 +70,7 @@ def selected_process_id(contents: dict[str, Any], model_id: str, *, validate_sta
     if primary is None:
         raise ApiError("invalid_process_model", "Select a primary BPMN file.", 400)
     xml = bpmn_xml(contents, primary)
-    root = validate_bpmn(xml)
+    root = validate_bpmn(xml, authoring=validate_start)
     participants = catalog.collaboration_participants(xml, strict=True)
     if participants is not None:
         # Collaboration participants are selected when starting an instance,
@@ -252,7 +253,7 @@ def set_status(session: Session, model: ProcessModelState, status: str, *, user_
         else:
             publish(session, model, user_id=user_id, username=username)
         return
-    workflow.disable_model_timers(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
+    workflow.disable_model_start_events(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
     model.status = status
     versions.touch(model)
 
@@ -287,7 +288,7 @@ def history(session: Session, tenant_id: str, model_id: str) -> dict[str, Any]:
 
 
 def delete_model(session: Session, model: ProcessModelState) -> None:
-    workflow.disable_model_timers(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
+    workflow.disable_model_start_events(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
     model.deleted = True
     model.working = versions.snapshot({})
     versions.touch(model)

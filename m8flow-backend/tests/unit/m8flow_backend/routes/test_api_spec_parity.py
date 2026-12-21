@@ -19,10 +19,10 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # documentation-only fields and deployment/version metadata. Keep this fixed
 # so V1 cannot silently drift when V1 and V2 are edited together.
 # Approved V1 changes: additive ExternalFormNotification response fields
-# (effective_status, stuck_sending, resendable, task_name, task_title).
-# Additive Task Review assignment: optional `assignment` list filter, assignee
-# and claim-time response fields, and the assignees/assignment-action routes.
-_LEGACY_V1_CONTRACT_SHA256 = "386e19021f60db1e6a2fadf9face0f1678b032561b64638a1600c018ee00a37f"
+# (effective_status, stuck_sending, resendable, task_name, task_title), optional
+# manual_start_available and collaborationCorrelationKey, and additive task
+# assignment filters, response fields and assignees/assignment-action routes.
+_LEGACY_V1_CONTRACT_SHA256 = "b4df220ef024221ffb7485d47acf50247e5d5831ac9f4ffbc6a51e0185acc59c"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

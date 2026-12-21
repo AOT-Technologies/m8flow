@@ -1465,6 +1465,7 @@ def test_upgrade_head_on_empty_postgres_applies_rls_and_seed(monkeypatch):
             "compensation_scope",
             "compensation_run",
             "compensation_record",
+            "task_retry_attempt",
         ):
             policies = connection.execute(
                 sa.text("SELECT policyname FROM pg_policies WHERE tablename = :t"),
