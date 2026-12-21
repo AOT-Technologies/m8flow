@@ -22,6 +22,8 @@
     "userInputRequired": "需要用户输入",
     "suspended": "已挂起",
     "terminated": "已终止",
+    "cancelling": "取消中",
+    "cancelled": "已取消",
     "notStarted": "未开始"
   },
   "list": {
@@ -76,6 +78,7 @@
     "noMessages": "此流程实例没有记录任何消息。",
     "actions": {
       "terminate": "终止",
+      "cancel": "取消实例",
       "retry": "重试补偿",
       "suspend": "挂起",
       "resume": "恢复"
@@ -96,6 +99,12 @@
     "terminateConfirm": {
       "title": "终止流程实例？",
       "description": "此操作无法撤消。"
+    },
+    "cancelConfirm": {
+      "title": "取消流程实例？",
+      "description": "已完成且带有撤销步骤的工作会从最新的开始依次撤销，然后实例以“已取消”结束。此操作无法撤销。",
+      "reasonLabel": "原因（可选）",
+      "keep": "继续运行"
     }
   },
   "openTasks": {
@@ -127,6 +136,7 @@
     "anyTaskType": "任意任务类型",
     "hasError": "事件有错误",
     "viewStateWhenCompleted": "查看任务完成时的状态",
+    "cancelReason": "原因：{{reason}}",
     "errorDetails": {
       "title": "事件错误详情",
       "taskId": "任务 ID",

@@ -312,6 +312,7 @@ describe('ProcessInstanceDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Terminate' })).toBeInTheDocument();
     });
+    expect(screen.getByRole('button', { name: 'Cancel instance' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Suspend' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
   });
@@ -326,6 +327,7 @@ describe('ProcessInstanceDetailPage', () => {
     });
     expect(screen.getByRole('button', { name: 'Terminate' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Suspend' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel instance' })).not.toBeInTheDocument();
   });
 
   it('hides lifecycle buttons on an instance the editor only has a task in', async () => {
@@ -361,6 +363,7 @@ describe('ProcessInstanceDetailPage', () => {
       expect(screen.getByText(/Invoice Approval/)).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Terminate' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel instance' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Suspend' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
   });
@@ -476,6 +479,81 @@ describe('ProcessInstanceDetailPage', () => {
       expect.anything(),
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+
+  it('confirms cancel with an optional reason, then posts it', async () => {
+    const fetchMock = stubFetches(mockDetail());
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet(editorCtx);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel instance' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Cancel process instance?');
+    fireEvent.change(within(dialog).getByLabelText('Reason (optional)'), {
+      target: { value: '  Customer withdrew  ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel instance' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/process-instances/7/cancel'),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ reason: 'Customer withdrew' }) }),
+      );
+    });
+  });
+
+  it('posts cancel without a body when no reason is given, and Keep running posts nothing', async () => {
+    const fetchMock = stubFetches(mockDetail());
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet(editorCtx);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel instance' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep running' }));
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'POST' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel instance' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel instance' }));
+    await waitFor(() => {
+      const cancelCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/process-instances/7/cancel'));
+      expect(cancelCall?.[1]).toEqual(expect.objectContaining({ method: 'POST' }));
+      expect(cancelCall?.[1]?.body).toBeUndefined();
+    });
+  });
+
+  it('refetches open tasks once cancel changes the status', async () => {
+    let cancelled = false;
+    const base = stubFetches(mockDetail());
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET').toUpperCase() === 'POST') cancelled = true;
+      else if (cancelled && /process-instances\/7(\?|$)/.test(String(url))) {
+        return Promise.resolve({ ok: true, json: async () => mockDetail({ status: 'cancelled' }) });
+      }
+      return base(url, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const pendingCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/pending-tasks')).length;
+
+    renderWithOutlet(editorCtx);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel instance' }));
+    const before = pendingCalls();
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel instance' }));
+
+    await waitFor(() => expect(screen.getByText('Cancelled')).toBeInTheDocument());
+    await waitFor(() => expect(pendingCalls()).toBeGreaterThan(before));
+  });
+
+  it('hides cancel without the cancel permission', async () => {
+    vi.stubGlobal('fetch', stubFetches(mockDetail()));
+
+    renderWithOutlet({ ...editorCtx, canCancelProcessInstances: false });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Terminate' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'Cancel instance' })).not.toBeInTheDocument();
   });
 
   it('posts suspend immediately without a confirmation dialog', async () => {

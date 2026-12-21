@@ -63,6 +63,8 @@
     "waiting": "等待中",
     "suspended": "已挂起",
     "terminated": "已终止",
+    "cancelling": "取消中",
+    "cancelled": "已取消",
     "notStarted": "未开始"
   },
   "modelStatus": {

@@ -1588,7 +1588,7 @@ def test_workflow_retry_checks_scope_and_permission_before_compensation(client, 
         retry("t1", own_id, editor_id)
     assert invalid.value.status_code == 409
     assert invalid.value.error_code == "invalid_state"
-    assert "does not support compensation-only retry" in invalid.value.message
+    assert "no failed compensation" in invalid.value.message
     eligibility.assert_not_called()
 
 
@@ -2979,3 +2979,203 @@ def test_an_assigned_editor_cannot_change_an_instance_they_did_not_start(client,
         response = client.post(f"/v1.0/m8flow/process-instances/{running.id}/{action}", headers=headers)
         assert response.status_code == 404, action
     assert client.delete(f"/v1.0/m8flow/process-instances/{running.id}", headers=headers).status_code == 404
+
+
+def _cancel(client, token, instance_id, body=None):
+    return client.post(
+        f"/v1.0/m8flow/process-instances/{instance_id}/cancel",
+        json=body,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+
+def test_editor_cancels_instance_with_reason_shown_in_history(client, db_session):
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    user, token = _login_user(
+        client, db_session, username="editor-cancel", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="waiting",
+    )
+    db_session.commit()
+
+    response = _cancel(client, token, instance.id, {"reason": "  Customer withdrew the case  "})
+
+    assert response.status_code == 200
+    assert response.get_json() == {"id": instance.id, "status": "cancelled"}
+    rows = db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance.id).all()
+    assert [(row.m8f_tenant_id, row.user_id, row.reason) for row in rows] == [
+        ("t1", user.id, "Customer withdrew the case")
+    ]
+    events = client.get(
+        f"/v1.0/m8flow/process-instances/{instance.id}/events",
+        headers={"Authorization": f"Bearer {token}"},
+    ).get_json()
+    requested = [e for e in events["results"] if e["event_type"] == "process_instance_cancel_requested"]
+    assert [(e["reason"], e["user"]) for e in requested] == [("Customer withdrew the case", "editor-cancel")]
+    assert "process_instance_cancelled" in {e["event_type"] for e in events["results"]}
+
+    # A repeated cancel is a no-op and keeps the single reason row.
+    again = _cancel(client, token, instance.id, {"reason": "second"})
+    assert again.status_code == 200
+    assert again.get_json()["status"] == "cancelled"
+    assert db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance.id).count() == 1
+
+
+def test_cancel_without_body(client, db_session):
+    user, token = _login_user(
+        client, db_session, username="editor-cancel-no-body", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="waiting",
+    )
+    db_session.commit()
+
+    response = client.post(
+        f"/v1.0/m8flow/process-instances/{instance.id}/cancel",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("status", ["suspended", "complete", "error", "terminated"])
+def test_cancel_suspended_or_finished_instance_is_409(client, db_session, status):
+    user, token = _login_user(
+        client, db_session, username=f"editor-cancel-{status}", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status=status,
+    )
+    db_session.commit()
+
+    response = _cancel(client, token, instance.id, {"reason": "too late"})
+
+    assert response.status_code == 409
+    assert response.get_json()["error_code"] == "invalid_state"
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    assert db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance.id).count() == 0
+
+
+@pytest.mark.parametrize("reason", [42, "x" * 2001])
+def test_cancel_rejects_invalid_reason(client, db_session, reason):
+    user, token = _login_user(
+        client, db_session, username="editor-cancel-reason", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="waiting",
+    )
+    db_session.commit()
+
+    response = _cancel(client, token, instance.id, {"reason": reason})
+
+    assert response.status_code == 400
+    db_session.expire_all()
+    assert db_session.get(type(instance), instance.id).status == "waiting"
+
+
+@pytest.mark.parametrize("group", ["viewer", "reviewer", "submitter"])
+def test_non_lifecycle_roles_cannot_cancel_and_permissions_check_says_so(client, db_session, group):
+    _editor, editor_token = _login_user(
+        client, db_session, username=f"editor-cancel-check-{group}", groups=["t1:editor"], tenant_id="t1"
+    )
+    user, token = _login_user(
+        client, db_session, username=f"{group}-cancel", groups=[f"t1:{group}"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="waiting",
+    )
+    db_session.commit()
+    target = "/process-instances/{id}/cancel"
+
+    def can_cancel(auth_token):
+        checked = client.post(
+            "/v1.0/permissions-check",
+            json={"requests_to_check": {target: ["POST"]}},
+            headers={"Authorization": f"Bearer {auth_token}"},
+        )
+        return checked.get_json()["results"][target]["POST"]
+
+    assert can_cancel(token) is False
+    response = _cancel(client, token, instance.id)
+    assert response.status_code == 403
+    assert response.get_json()["error_code"] == "permission_denied"
+    assert can_cancel(editor_token) is True
+
+
+def test_editor_cannot_cancel_another_tenants_instance(client, db_session):
+    other_user, _ = _login_user(
+        client, db_session, username="editor-cancel-t2", groups=["t2:editor"], tenant_id="t2"
+    )
+    other = _seed_instance(
+        db_session,
+        tenant_id="t2",
+        initiator_id=other_user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="waiting",
+    )
+    db_session.commit()
+    _user, token = _login_user(
+        client, db_session, username="editor-cancel-t1", groups=["t1:editor"], tenant_id="t1"
+    )
+
+    response = _cancel(client, token, other.id, {"reason": "not mine"})
+
+    assert response.status_code == 404
+    db_session.expire_all()
+    assert db_session.get(type(other), other.id).status == "waiting"
+
+
+def test_cancelled_instance_can_be_deleted_with_its_reason(client, db_session):
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    user, token = _login_user(
+        client, db_session, username="editor-cancel-delete", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=user.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="waiting",
+    )
+    db_session.commit()
+    assert _cancel(client, token, instance.id, {"reason": "duplicate"}).status_code == 200
+
+    response = client.delete(
+        f"/v1.0/m8flow/process-instances/{instance.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance.id).count() == 0

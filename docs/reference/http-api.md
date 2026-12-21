@@ -118,6 +118,7 @@ active tenant.
 | `GET /v1.0/m8flow/process-instances` | List process instances |
 | `GET /v1.0/m8flow/process-instances/<instance-id>` | One process instance |
 | `POST /v1.0/m8flow/process-instances/<instance-id>/suspend` | Suspend an instance. `resume` and `terminate` work the same way. |
+| `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` | Undo the instance's completed work, then end it as `cancelled`. Optional JSON body `{"reason": "..."}`. |
 | `GET /v1.0/m8flow/process-instances/<instance-id>/events` | The instance's events |
 | `GET /v1.0/tasks` | Tasks the current user can work |
 | `PUT /v1.0/tasks/<task-id>/claim` | Claim a task |

@@ -2450,7 +2450,7 @@ paths:
     delete:
       summary: Process instance detail — delete
       description: >-
-        Permanently delete a finished (complete, terminated or error)
+        Permanently delete a finished (complete, terminated, cancelled or error)
         process instance and its run data (tasks, human tasks, events,
         metadata). Active or suspended instances must be terminated
         first. Authorize as DELETE on the instance URI (YAML delete on
@@ -3034,6 +3034,85 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: Instance is complete or error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /process-instances/{process_instance_id}/cancel:
+    post:
+      summary: Process instance detail — cancel
+      description: >-
+        Cancel a running or waiting process instance. The workflow's
+        undo (compensation) handlers for completed work run newest first, then
+        the instance ends as cancelled. While a handler waits for a person or a
+        timer the status is cancelling. If a handler fails the instance moves to
+        error; Retry compensation finishes the cancel. Authorize as POST on the
+        instance URI (execute / process.cancel). Denied → 403; missing or other
+        tenant → 404; suspended (resume it first), complete, error or terminated → 409. Cancelling a
+        cancelling or cancelled instance returns it unchanged.
+      operationId: m8flow_backend.routes.process_instances_controller.cancel_process_instance
+      tags:
+        - ProcessInstances
+      parameters:
+        - name: process_instance_id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: tenantId
+          in: query
+          schema:
+            type: string
+          description: Super-admin-only concrete tenant override.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              nullable: true
+              properties:
+                reason:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+                  description: Why the instance is cancelled; shown in its history.
+      responses:
+        "200":
+          description: Process instance cancelled, or cancelling while undo steps wait
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessInstanceLifecycleResponse"
+        "400":
+          description: Missing concrete tenant, or invalid reason
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - user not authenticated
+        "403":
+          description: Not permitted to change this process instance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Process instance not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Instance is suspended, complete, error or terminated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: An undo step failed; the instance is in error and can be retried
           content:
             application/json:
               schema:
@@ -7903,6 +7982,10 @@ components:
           type: string
           nullable: true
           description: Recorded automatic-task failure text for task_failed / process_instance_error rows.
+        reason:
+          type: string
+          nullable: true
+          description: Cancel reason, on process_instance_cancel_requested rows only.
         bpmn_process:
           type: string
           nullable: true

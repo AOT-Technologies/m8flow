@@ -4035,3 +4035,31 @@ def test_form_values_follow_a_script_change_after_an_earlier_submission(db_sessi
 
     _task, values = ask_values()
     assert values["rounds"] == 2
+
+
+def test_cancel_instance_cancels_open_external_form_links(db_session, tmp_path, monkeypatch):
+    from m8flow_backend.models.external_form_request import ExternalFormRequestModel
+
+    tenant, user, instance = _start_invoice_instance(db_session, tmp_path, monkeypatch)
+    row = ExternalFormRequestModel(
+        m8f_tenant_id=tenant.id,
+        reference_id="ref-cancel",
+        process_instance_id=instance.id,
+        task_guid="any-task",
+        recipient_user_id=user.id,
+        email="r@example.test",
+        external_form_url="https://forms.example/f",
+        status="notified",
+        attempts=1,
+    )
+    db_session.add(row)
+    db_session.flush()
+
+    cancelled = workflow.cancel_instance(
+        db_session, tenant_id=tenant.id, process_instance_id=instance.id, user_id=user.id, reason="withdrawn"
+    )
+
+    assert cancelled.status == "cancelled"
+    db_session.expire_all()
+    assert db_session.get(ExternalFormRequestModel, row.id).status == "cancelled"
+    assert workflow.latest_cancel_reason(db_session, tenant_id=tenant.id, process_instance_id=instance.id) == "withdrawn"

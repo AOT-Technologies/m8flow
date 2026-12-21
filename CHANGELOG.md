@@ -10,6 +10,10 @@ after you upgrade.
 
 ## [Unreleased]
 
+### Added
+
+* Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. Needs an `m8flow-core` release with `CancelProcessInstanceCommand`. Terminate is unchanged.
+
 ### Breaking
 
 * Saving, importing or publishing a BPMN file that contains Conversation or Choreography elements now fails with `unsupported_bpmn` and a message naming the construct. These modeling-only elements used to be accepted and then ignored. Versions that are already published keep starting instances, but you must remove these elements before you save, publish or resume the model again. See [BPMN support](docs/reference/bpmn-support.md#rejected-constructs).

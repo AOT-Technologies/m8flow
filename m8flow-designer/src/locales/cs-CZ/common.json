@@ -65,6 +65,8 @@
     "waiting": "Čeká",
     "suspended": "Pozastaveno",
     "terminated": "Ukončeno",
+    "cancelling": "Ruší se",
+    "cancelled": "Zrušeno",
     "notStarted": "Nespuštěno"
   },
   "modelStatus": {

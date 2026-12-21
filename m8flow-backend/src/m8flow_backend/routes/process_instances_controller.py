@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from flask import g, request
 from sqlalchemy import select
 
@@ -394,8 +396,8 @@ def list_process_instance_completed_tasks(process_instance_id: int):
     return success_response(payload, 200)
 
 
-def _lifecycle_write(process_instance_id: int, action: str):
-    """Terminate, suspend, resume, or retry through ``workflow``.
+def _lifecycle_write(process_instance_id: int, action: str, **options: Any):
+    """Terminate, cancel, suspend, resume, or retry through ``workflow``.
 
     Route wrappers deny missing execute permission with 403 before looking up
     the instance. For permitted callers, missing, cross-tenant, or out-of-scope
@@ -420,12 +422,14 @@ def _lifecycle_write(process_instance_id: int, action: str):
         "resume": workflow.resume_instance,
         "retry": workflow.retry_instance,
         "terminate": workflow.terminate_instance,
+        "cancel": workflow.cancel_instance,
     }
     updated = writers[action](
         session,
         tenant_id=tenant_id,
         process_instance_id=process_instance_id,
         user_id=user_id,
+        **options,
     )
     session.flush()
     return success_response({"id": updated.id, "status": updated.status}, 200)
@@ -459,6 +463,22 @@ def resume_process_instance(process_instance_id: int):
 )
 def terminate_process_instance(process_instance_id: int):
     return _lifecycle_write(process_instance_id, "terminate")
+
+
+@handle_api_errors
+@require_permission(
+    action="execute",
+    uri="/process-instances/{process_instance_id}",
+    forbidden_message="Not permitted to change this process instance",
+)
+def cancel_process_instance(process_instance_id: int):
+    """Undo the instance's completed work, then end it as ``cancelled``.
+
+    Optional JSON body ``{"reason": "..."}``; the reason is kept with the
+    cancel and shown on the ``process_instance_cancel_requested`` event.
+    """
+    body = request.get_json(silent=True) or {}  # shape and length checked by the OpenAPI schema
+    return _lifecycle_write(process_instance_id, "cancel", reason=body.get("reason"))
 
 
 @handle_api_errors
