@@ -1283,12 +1283,11 @@ def _error_instance_after_failed_start_script(
     process_model_identifier: str,
     exc: Exception,
 ) -> int | None:
-    """Move the instance a failed start left behind to Error; return its id.
+    """Record a failed start's diagnostic and return the Error instance id.
 
-    Core commits the new instance before running it and moves it to Error only
-    for a service-task failure. A failing script escaped with the instance still
-    ``not_started``. Record it in its own session so this recovery neither
-    commits nor rolls back unrelated caller work.
+    Core can persist the Error transition and failed-task event before raising.
+    If only the initial instance was committed, complete the recovery here.
+    Use an independent session to avoid committing unrelated caller work.
     """
     task_context = _workflow_task_exception_context(exc)
     if task_context is None:
@@ -1301,7 +1300,7 @@ def _error_instance_after_failed_start_script(
         LOGGER.warning(
             "Start of %s in tenant %s failed in a task, but the failed instance's id "
             "could not be read from core (script_engine._process_instance_id); "
-            "it stays not_started instead of Error",
+            "the host cannot attach the error message to its instance",
             sanitize_log_value(process_model_identifier),
             sanitize_log_value(tenant_id),
         )
@@ -1312,20 +1311,22 @@ def _error_instance_after_failed_start_script(
         or getattr(failed_task_spec, "name", None)
         or "Automatic task"
     )
+    core_recorded_error = False
     try:
         from m8flow_backend.db import session_scope
 
         with session_scope() as error_session:
-            if error_session.scalar(
-                select(ProcessInstanceModel.id).where(
+            status = error_session.scalar(
+                select(ProcessInstanceModel.status).where(
                     ProcessInstanceModel.id == process_instance_id,
                     ProcessInstanceModel.m8f_tenant_id == tenant_id,
                     ProcessInstanceModel.process_initiator_id == user_id,
                     ProcessInstanceModel.process_model_identifier == process_model_identifier,
-                    ProcessInstanceModel.status == ProcessInstanceStatus.not_started.value,
                 )
-            ) is None:
+            )
+            if status not in (ProcessInstanceStatus.not_started.value, ProcessInstanceStatus.error.value):
                 return None
+            core_recorded_error = status == ProcessInstanceStatus.error.value
             # Same scope as `start`'s own command: a super-admin acting in a
             # tenant they don't belong to only passes core's membership check
             # inside it, and this session opens after that scope has ended. The
@@ -1335,22 +1336,23 @@ def _error_instance_after_failed_start_script(
             # partial Error, and no membership left behind.
             with _acting_tenant_membership(error_session, tenant_id=tenant_id, user_id=user_id):
                 try:
-                    api.execute_command(
-                        error_session,
-                        api.ErrorProcessInstanceCommand(
-                            tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id
-                        ),
-                    )
-                    api.execute_command(
-                        error_session,
-                        api.RecordProcessInstanceEventCommand(
-                            tenant_id=tenant_id,
-                            process_instance_id=process_instance_id,
-                            event_type="task_failed",
-                            task_guid=failed_task_guid,
-                            user_id=user_id,
-                        ),
-                    )
+                    if not core_recorded_error:
+                        api.execute_command(
+                            error_session,
+                            api.ErrorProcessInstanceCommand(
+                                tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id
+                            ),
+                        )
+                        api.execute_command(
+                            error_session,
+                            api.RecordProcessInstanceEventCommand(
+                                tenant_id=tenant_id,
+                                process_instance_id=process_instance_id,
+                                event_type="task_failed",
+                                task_guid=failed_task_guid,
+                                user_id=user_id,
+                            ),
+                        )
                     _record_process_instance_error(
                         error_session,
                         tenant_id=tenant_id,
@@ -1365,10 +1367,10 @@ def _error_instance_after_failed_start_script(
     except Exception:
         # Recording must never replace the script error the caller sees.
         LOGGER.exception(
-            "Failed to move process instance %s to Error after a failed start",
+            "Failed to record the script start failure for process instance %s",
             process_instance_id,
         )
-        return None
+        return process_instance_id if core_recorded_error else None
     return process_instance_id
 
 
@@ -1590,10 +1592,10 @@ def complete(
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
     except Exception as exc:
-        # Spiff wraps script failures in WorkflowTaskException. Unlike service
-        # tasks, core does not transition the process to Error for this case, so
-        # record the failed task and terminal process state in the same
-        # transaction as the user-task completion. The host cannot import
+        # Spiff wraps script failures in WorkflowTaskException. Core may have
+        # already transitioned the process to Error and recorded the failed task.
+        # Preserve that state and add the host's diagnostic before committing
+        # the user-task completion. The host cannot import
         # SpiffWorkflow internals, so require its exact defining module and
         # complete task context. Unexpected task-context exceptions are logged
         # and propagated without committing the user-task completion.
@@ -1637,25 +1639,32 @@ def complete(
                 task_guid=work_item.task_guid,
                 user_id=user_id,
             )
-        api.execute_command(
-            session,
-            api.ErrorProcessInstanceCommand(
-                tenant_id=tenant_id,
-                process_instance_id=process_instance_id,
-                user_id=user_id,
-            ),
+        status = session.scalar(
+            select(ProcessInstanceModel.status).where(
+                ProcessInstanceModel.id == process_instance_id,
+                ProcessInstanceModel.m8f_tenant_id == tenant_id,
+            )
         )
-        if failed_task_guid is not None:
+        if status != ProcessInstanceStatus.error.value:
             api.execute_command(
                 session,
-                api.RecordProcessInstanceEventCommand(
+                api.ErrorProcessInstanceCommand(
                     tenant_id=tenant_id,
                     process_instance_id=process_instance_id,
-                    event_type="task_failed",
-                    task_guid=failed_task_guid,
                     user_id=user_id,
                 ),
             )
+            if failed_task_guid is not None:
+                api.execute_command(
+                    session,
+                    api.RecordProcessInstanceEventCommand(
+                        tenant_id=tenant_id,
+                        process_instance_id=process_instance_id,
+                        event_type="task_failed",
+                        task_guid=failed_task_guid,
+                        user_id=user_id,
+                    ),
+                )
         _record_process_instance_error(
             session,
             tenant_id=tenant_id,

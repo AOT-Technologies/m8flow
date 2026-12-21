@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { editorCredentials, submitterCredentials, useSession } from './helpers/auth';
 import { backendFetch } from './helpers/backendApi';
-import { useFlowCatalog, waitForInstancePage, waitForTask, type FlowModel } from './helpers/processFlow';
+import { claimInUi, useFlowCatalog, waitForInstancePage, waitForTask, type FlowModel } from './helpers/processFlow';
 import { logResult, modelRow } from './helpers/processesPage';
 
 /**
@@ -98,6 +98,7 @@ test.describe('Running a process: HTTP service task that cannot reach its API', 
     await page.locator(linkSelector).first().click();
     await expect(page).toHaveURL(/\/task-review\/\d+/);
     const taskUrl = page.url();
+    await claimInUi(page);
     await page.getByRole('button', { name: /^(Submit|Continue)$/ }).click();
 
     const alert = page.getByRole('alert');
