@@ -12,15 +12,22 @@ vi.mock('@/components/session/hooks', () => ({ useCapabilities: () => permission
 
 vi.mock('@/lib/tasksApi', () => ({
   fetchTaskReviewDetail: vi.fn(),
-  submitTaskReview: vi.fn(),
+  changeTaskAssignment: vi.fn(),
+  fetchAssigneeChoices: vi.fn(async () => ({
+    groups: [{ id: '/Finance', name: 'Finance' }],
+    group: '/Finance',
+    users: [{ username: 'ravi', subject: 'ravi-sub', name: 'Ravi Kumar' }],
+  })),
+  checkTaskAssignmentActions: vi.fn(async () =>
+    new Set(permissions.canSubmitTaskReviews ? ['submit-claimed'] : [])),
 }));
 
 import { ApiError, NetworkError } from '@/lib/api';
-import { fetchTaskReviewDetail, submitTaskReview, type TaskReviewDetail } from '@/lib/tasksApi';
+import { changeTaskAssignment, checkTaskAssignmentActions, fetchTaskReviewDetail, type TaskReviewDetail } from '@/lib/tasksApi';
 import TaskReviewDetailPage from './TaskReviewDetailPage';
 
 const mockFetch = fetchTaskReviewDetail as unknown as ReturnType<typeof vi.fn>;
-const mockSubmit = submitTaskReview as unknown as ReturnType<typeof vi.fn>;
+const mockSubmit = vi.mocked(changeTaskAssignment);
 
 const NOW = Math.floor(Date.now() / 1000);
 
@@ -132,6 +139,63 @@ describe('TaskReviewDetailPage', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
+  it('requires a successful claim before enabling the form', async () => {
+    const ready = mockDetail();
+    mockFetch.mockResolvedValueOnce(ready).mockResolvedValueOnce({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to_me: true, claimed_at: '2026-12-01T09:00:00Z' },
+    });
+    vi.mocked(checkTaskAssignmentActions)
+      .mockResolvedValueOnce(new Set(['claim']))
+      .mockResolvedValueOnce(new Set(['unclaim', 'submit-claimed']));
+    mockSubmit.mockResolvedValueOnce({});
+    renderDetail();
+    expect(await screen.findByRole('button', { name: 'Claim' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Claim' }));
+    expect(await screen.findByText('With me')).toBeInTheDocument();
+    expect(screen.getByText(/^Since /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Release' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Assign…|Reassign…/ })).not.toBeInTheDocument();
+    expect(mockSubmit).toHaveBeenCalledWith(42, 'claim', {});
+  });
+
+  it('assigns an unclaimed task from the dialog without claiming it first', async () => {
+    const ready = mockDetail();
+    mockFetch.mockResolvedValueOnce(ready).mockResolvedValueOnce({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to: 'Ravi Kumar', claimed_at: '2026-12-01T09:00:00Z' },
+    });
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim', 'reassign']));
+    mockSubmit.mockResolvedValueOnce({});
+    renderDetail();
+    expect(await screen.findByText(/Unassigned — waiting/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Assign…' }));
+    expect(await screen.findByRole('heading', { name: 'Assign task' })).toBeInTheDocument();
+    // Single group: no group picker.
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Assign' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(await screen.findByRole('radio', { name: /Ravi Kumar/ }));
+    fireEvent.change(screen.getByLabelText('Optional comment'), { target: { value: 'Please cover' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'reassign', {
+      group: '/Finance', username: 'ravi', subject: 'ravi-sub', comment: 'Please cover',
+    }));
+    expect(await screen.findByText('With Ravi Kumar')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Assign task' })).not.toBeInTheDocument();
+  });
+
+  it('hides assignment actions the backend does not allow', async () => {
+    mockFetch.mockResolvedValueOnce(mockDetail());
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim']));
+    renderDetail();
+    expect(await screen.findByRole('button', { name: 'Claim' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Assign…|Reassign…/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
+  });
+
   it('preserves entered values after a failed submit and retries only when the user submits again', async () => {
     mockFetch.mockResolvedValue(mockDetail());
     mockSubmit.mockRejectedValueOnce(new NetworkError()).mockResolvedValueOnce({ process_instance_id: 210 });
@@ -207,7 +271,7 @@ describe('TaskReviewDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
 
     await waitFor(() =>
-      expect(mockSubmit).toHaveBeenCalledWith(42, {
+      expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {
         wfh_type: 'Full Day',
         wfh_date: '2026-09-01',
         reason: 'Deep focus work needed at home.',
@@ -256,7 +320,7 @@ describe('TaskReviewDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, {}));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {}));
     expect(await screen.findByText('INBOX MARKER')).toBeInTheDocument();
   });
 
@@ -276,7 +340,7 @@ describe('TaskReviewDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() =>
-      expect(mockSubmit).toHaveBeenCalledWith(42, {
+      expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {
         wfh_type: 'Full Day',
         wfh_date: '2026-09-01',
         reason: 'Deep focus work needed at home.',
@@ -353,7 +417,7 @@ describe('TaskReviewDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() =>
-      expect(mockSubmit).toHaveBeenCalledWith(42, {
+      expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {
         wfh_type: 'Full Day',
         wfh_date: '2026-09-02',
         reason: 'Home internet install visit.',

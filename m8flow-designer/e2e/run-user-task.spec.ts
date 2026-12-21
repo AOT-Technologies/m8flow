@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { submitterCredentials, useSession } from './helpers/auth';
 import { backendFetch } from './helpers/backendApi';
-import { useFlowCatalog, waitForInstancePage, waitForTask } from './helpers/processFlow';
+import { claimInUi, useFlowCatalog, waitForInstancePage, waitForTask } from './helpers/processFlow';
 import { logResult, modelRow } from './helpers/processesPage';
 
 /**
@@ -68,6 +68,7 @@ test.describe('Running a process: user task', () => {
     await expect(page).toHaveURL(/\/task-review\/\d+/);
     await expect(page.getByRole('heading', { name: 'Task Form', exact: true })).toBeVisible();
 
+    await claimInUi(page);
     await page.getByLabel('Start date').fill('2026-11-02');
     await page.getByLabel('End date').fill('2026-11-06');
     await page.getByLabel('Reason').fill('Home renovation week');
@@ -99,6 +100,7 @@ test.describe('Running a process: user task', () => {
     await page.locator(linkSelector).first().click();
     await expect(page).toHaveURL(/\/task-review\/\d+/);
     const taskUrl = page.url();
+    await claimInUi(page);
 
     await page.getByLabel('End date').fill('2026-11-06');
     await page.getByRole('button', { name: 'Submit', exact: true }).click();

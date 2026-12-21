@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 _CORE_RELEASE_TABLES = {
     "conditional_start", "conditional_start_state", "process_model_fact",
-    "process_model_fact_log", "process_model_fact_source", "signal_start_progress",
+    "process_model_fact_log", "process_model_fact_source", "signal_start_progress", "task_retry_attempt",
 }
 
 # Known, reviewed differences between core's ORM and the host-migrated schema.
@@ -210,6 +210,8 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
             # before exercising the forward revisions on this database.
             for name in sorted(_CORE_RELEASE_TABLES):
                 Base.metadata.tables[name].drop(session.connection())
+            session.execute(sa.text("ALTER TABLE work_item DROP COLUMN claimed_at"))
+            session.execute(sa.text("ALTER TABLE process_instance_event DROP COLUMN assignment"))
             for tenant_id in tenant_ids:
                 ensure_tenant(session, tenant_id=tenant_id)
                 for model_id, status in (("signals/enabled", "published"), ("signals/draft", "draft")):
@@ -229,8 +231,18 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         command.upgrade(cfg, "head")
         assert sorted(active_starts()) == expected_starts
         with engine.begin() as connection:
-            assert _CORE_RELEASE_TABLES <= set(sa.inspect(connection).get_table_names())
+            inspector = sa.inspect(connection)
+            assert _CORE_RELEASE_TABLES <= set(inspector.get_table_names())
             assert connection.scalars(stamp).all() == ["catalog_managed_signal_starts"]
+            assert "claimed_at" in {column["name"] for column in inspector.get_columns("work_item")}
+            assert "assignment" in {column["name"] for column in inspector.get_columns("process_instance_event")}
+            assert {index["name"] for index in inspector.get_indexes("task_retry_attempt")} == {
+                "ix_task_retry_attempt_m8f_tenant_id", "m8f_task_retry_instance_run", "m8f_task_retry_run_attempt_key",
+            }
+            assert set(connection.scalars(sa.text(
+                "SELECT policyname FROM pg_policies WHERE schemaname = current_schema() "
+                "AND tablename = 'task_retry_attempt'"
+            ))) == {"task_retry_attempt_tenant_isolation", "task_retry_attempt_super_admin_select"}
             for tenant_id in tenant_ids:
                 assert connection.scalar(sa.select(registry.c.version).where(registry.c.m8f_tenant_id == tenant_id)) == 2
                 for job_type in ("conditional_start_occurrence", "conditional_start_hold", "fact_source_poll", "timer_start"):
@@ -250,7 +262,10 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         command.downgrade(cfg, "core_conditional_start_schema@merge_message_runtime_schema")
         with engine.connect() as connection:
             assert connection.scalars(stamp).all() == ["persistent_data_stores"]
-            assert _CORE_RELEASE_TABLES.isdisjoint(sa.inspect(connection).get_table_names())
+            inspector = sa.inspect(connection)
+            assert _CORE_RELEASE_TABLES.isdisjoint(inspector.get_table_names())
+            assert "claimed_at" not in {column["name"] for column in inspector.get_columns("work_item")}
+            assert "assignment" not in {column["name"] for column in inspector.get_columns("process_instance_event")}
             assert dict(connection.execute(sa.select(stores.c.m8f_tenant_id, stores.c.document)).tuples().all()) == {
                 tenant_id: {"tenant": tenant_id} for tenant_id in tenant_ids
             }

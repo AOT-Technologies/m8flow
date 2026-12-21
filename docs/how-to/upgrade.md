@@ -136,14 +136,26 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b12
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Run the
+host migrations through `catalog_managed_signal_starts` with the beta 12 backend
+installed before restarting the services. The migrations add the task claim
+timestamp, assignment event details, and tenant-scoped task retry journal.
+The final migration reconciles existing Signal Start subscriptions with the
+published releases in the catalog while preserving captured deliveries.
+
+For a rollback to beta 9, restore the pre-upgrade database backup. Downgrading
+the schema to `host_signal_start_backfill` drops the assignment columns and
+any retry journal created by the host upgrade, losing the corresponding data.
+
 ## Upgrade to m8flow-core 1.1.0b9
 
 Stop the backend, Celery worker, and Celery beat before backing up the database.
-Run the host migrations through `catalog_managed_signal_starts` with the beta 9
+Run the host migrations through `host_signal_start_backfill` with the beta 9
 backend installed before starting the backend and workers. This adds the
 conditional-start, fact, and signal-progress tables required by the engine.
-The host registers Signal Starts for existing published releases and reconciles
-their eligibility with the catalog.
+The final migration registers Signal Starts for existing published releases.
 For a rollback to an earlier release other than the beta 7 Data Store branch
 described below, restore the pre-upgrade backup before starting the earlier
 services. Restoring the backup also rolls back writes made after the backup.
