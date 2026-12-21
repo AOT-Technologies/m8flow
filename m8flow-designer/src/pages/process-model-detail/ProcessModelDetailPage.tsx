@@ -68,6 +68,7 @@ export default function ProcessModelDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [versionFeedback, setVersionFeedback] = useState('');
+  const [laneWarning, setLaneWarning] = useState('');
 
   useEffect(() => {
     setVersionFeedback('');
@@ -161,6 +162,7 @@ export default function ProcessModelDetailPage() {
         canManage={canEditModel}
         canReadFiles={canReadProcessModelFiles}
         versionFeedback={versionFeedback}
+        laneWarning={laneWarning}
         versionHistory={versionPermissions?.history && (
           <ProcessModelVersionHistory
             key={`${detail.tenant_id}/${modifiedId}`}
@@ -181,6 +183,9 @@ export default function ProcessModelDetailPage() {
         onPublish={versionPermissions?.publish && !needsTenantToWrite && detail.working_revision
           ? async () => {
               const identity = await publishProcessModel(modifiedId, detail.working_revision!, tenantId);
+              setLaneWarning(identity.lane_warnings?.length
+                ? t('common.modelVersions.laneGroupsMissing', { groups: identity.lane_warnings.join(', ') })
+                : '');
               setDetail((prev) => (prev ? { ...prev, ...identity } : prev));
             }
           : undefined}

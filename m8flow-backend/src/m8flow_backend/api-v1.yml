@@ -3098,7 +3098,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProcessModelIdentityResponse"
+                allOf:
+                  - $ref: "#/components/schemas/ProcessModelIdentityResponse"
+                  - type: object
+                    properties:
+                      lane_warnings:
+                        type: array
+                        items: {type: string}
+                        description: >-
+                          Group names listed in the model's lanes (comma-separated
+                          per lane) that match no directory group of the tenant.
+                          Tasks in those lanes would have no owner. Advisory only.
         "409":
           description: Stale revision or paused process
         "428":

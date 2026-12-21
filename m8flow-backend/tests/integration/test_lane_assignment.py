@@ -86,3 +86,40 @@ def test_same_lane_name_in_another_tenant_does_not_receive_the_task():
     assert _titles(tenant_b, other.id) == []
     with tenant_session(tenant_b) as session:
         assert workflow.reconcile_pending_tasks_for_user(session, tenant_id=tenant_b, user_id=other.id) == []
+
+
+def test_lane_listing_two_groups_reaches_members_of_both():
+    from m8flow_backend import identity, workflow
+
+    tenant_id = new_tenant_id("lanes2")
+    path = "requests/approve"
+    with tenant_session(tenant_id) as session:
+        editor = provision_member(session, tenant_id=tenant_id, role="editor")
+        approver = provision_member(session, tenant_id=tenant_id, role="submitter", name="ann", lanes=("Approvers",))
+        finance = provision_member(session, tenant_id=tenant_id, role="submitter", name="fred", lanes=("Finance",))
+        outsider = provision_member(session, tenant_id=tenant_id, role="submitter", name="olga")
+        late = provision_member(session, tenant_id=tenant_id, role="submitter", name="kim")
+        save_model(session, tenant_id=tenant_id, user_id=editor.id, path=path, fixture="approvers_finance_lane.bpmn")
+    with tenant_session(tenant_id) as session:
+        workflow.start(session, tenant_id=tenant_id, user_id=editor.id, process_model_identifier=path)
+    with tenant_session(tenant_id) as session:
+        (submit,) = workflow.list_pending_tasks(session, tenant_id=tenant_id, user_id=editor.id)
+        workflow.claim(session, tenant_id=tenant_id, work_item_id=submit.id, user_id=editor.id)
+        workflow.complete(session, tenant_id=tenant_id, work_item_id=submit.id, user_id=editor.id)
+
+    assert _titles(tenant_id, approver.id) == ["Approve Request"]
+    assert _titles(tenant_id, finance.id) == ["Approve Request"]
+    assert _titles(tenant_id, outsider.id) == []
+
+    # A user who joins the second listed group later is picked up too.
+    with tenant_session(tenant_id) as session:
+        identity.sync_lane_groups(session, user=session.merge(late), tenant_id=tenant_id, lane_group_identifiers=["Finance"])
+    with tenant_session(tenant_id) as session:
+        assert len(workflow.reconcile_pending_tasks_for_user(session, tenant_id=tenant_id, user_id=late.id)) == 1
+    assert _titles(tenant_id, late.id) == ["Approve Request"]
+
+    with tenant_session(tenant_id) as session:
+        (approve,) = workflow.list_pending_tasks(session, tenant_id=tenant_id, user_id=finance.id)
+        workflow.claim(session, tenant_id=tenant_id, work_item_id=approve.id, user_id=finance.id)
+        workflow.complete(session, tenant_id=tenant_id, work_item_id=approve.id, user_id=finance.id)
+    assert _titles(tenant_id, approver.id) == []

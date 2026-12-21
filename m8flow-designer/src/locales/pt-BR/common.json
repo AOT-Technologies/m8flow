@@ -73,6 +73,7 @@
     "paused": "Pausado"
   },
   "modelVersions": {
+    "laneGroupsMissing": "Grupos de raia não encontrados: {{groups}}. As tarefas nessas raias ficarão sem responsável.",
     "history": "Histórico de versões",
     "historyDescription": "Veja o rascunho e as versões publicadas anteriormente deste processo.",
     "version": "V{{version}}",

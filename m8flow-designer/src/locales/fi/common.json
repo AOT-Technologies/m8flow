@@ -72,6 +72,7 @@
     "paused": "Keskeytetty"
   },
   "modelVersions": {
+    "laneGroupsMissing": "Kaistan ryhmiä ei löytynyt: {{groups}}. Näiden kaistojen tehtävillä ei ole omistajaa.",
     "history": "Versiohistoria",
     "historyDescription": "Tarkastele tämän prosessin luonnosta ja aiemmin julkaistuja versioita.",
     "version": "V{{version}}",

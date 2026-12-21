@@ -524,3 +524,36 @@ def test_group_role_grant_and_revoke_are_idempotent(_create_group_seams, monkeyp
 
     assert directory.set_group_roles_calls == [["reviewer"], ["reviewer"]]
     assert granted["mapped_roles"] == revoked["mapped_roles"] == ["reviewer"]
+
+
+_LANES_BPMN = b"""<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="p">
+    <bpmn:laneSet id="ls">
+      <bpmn:lane id="l0" />
+      <bpmn:lane id="l1" name="Approvers, finance" />
+      <bpmn:lane id="l2" name=" Ghost ,Approvers" />
+    </bpmn:laneSet>
+  </bpmn:process>
+</bpmn:definitions>"""
+
+
+def _stub_directory(monkeypatch, groups):
+    monkeypatch.setattr(roles, "_organization_for_tenant", lambda tenant_id: (None, "org-1"))
+    directory = SimpleNamespace(list_groups=lambda tenant_ref: [Group(identifier=g) for g in groups])
+    monkeypatch.setattr(roles, "_directory_admin", lambda: directory)
+
+
+def test_unknown_lane_groups_lists_lane_parts_with_no_directory_group(monkeypatch):
+    _stub_directory(monkeypatch, ["Approvers", "/org/Finance"])
+
+    assert roles.unknown_lane_groups("t1", _LANES_BPMN) == ["Ghost"]
+
+
+def test_unknown_lane_groups_is_empty_when_the_directory_fails(monkeypatch):
+    def boom(tenant_id):
+        raise ApiError("organization_not_found", "missing", 404)
+
+    monkeypatch.setattr(roles, "_organization_for_tenant", boom)
+
+    assert roles.unknown_lane_groups("t1", _LANES_BPMN) == []

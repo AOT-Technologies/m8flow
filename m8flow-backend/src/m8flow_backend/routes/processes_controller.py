@@ -22,6 +22,7 @@ from m8flow_backend.authorization import instance_initiator_scope, user_has_perm
 from m8flow_backend.authorization.decorators import require_permission
 from m8flow_backend.errors import ApiError
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
+from m8flow_backend.services.tenant_role_service import unknown_lane_groups
 
 _FILE_MIMETYPES = {
     "bpmn": "application/xml",
@@ -374,10 +375,13 @@ def publish_process_model(modified_process_model_identifier: str):
         try:
             versioned.publish(session, model, user_id=user.id, username=user.username)
             result = versioned.identity(session, model)
+            primary = versions.primary_bpmn(model.working, model.model_id)
+            primary_xml = versions.read_file(model.working, primary) if primary else None
             session.commit()
         except Exception:
             session.rollback()
             raise
+    result["lane_warnings"] = unknown_lane_groups(tenant_id, primary_xml) if primary_xml else []
     return success_response(result, 200)
 
 

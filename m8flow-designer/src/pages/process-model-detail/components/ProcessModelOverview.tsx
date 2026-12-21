@@ -317,6 +317,7 @@ export type ProcessModelOverviewProps = {
   onPublish?: () => Promise<void>;
   versionHistory?: ReactNode;
   versionFeedback?: string;
+  laneWarning?: string;
   onRunBpmnTests?: () => Promise<ProcessModelTestRunResult>;
   onFetchScriptUnitTests?: () => Promise<ScriptUnitTest[]>;
   onCreateScriptUnitTest?: (input: {
@@ -352,6 +353,7 @@ export function ProcessModelOverview({
   onPublish,
   versionHistory,
   versionFeedback,
+  laneWarning,
   onRunBpmnTests,
   onFetchScriptUnitTests,
   onCreateScriptUnitTest,
@@ -551,6 +553,11 @@ export function ProcessModelOverview({
           </Alert>
         )}
       </div>
+      {laneWarning && (
+        <Alert tone="warning" className="mb-4 min-w-0 [overflow-wrap:anywhere]">
+          {laneWarning}
+        </Alert>
+      )}
 
       {startError ? (
         <p className="mb-3 text-sm text-destructive" role="alert">

@@ -548,6 +548,8 @@ export type ProcessModelIdentity = ProcessModelVersionState & {
   group_id: string;
   group_display_name: string;
   status: ProcessModelStatus;
+  /** Publish only: lane group names that match no directory group of the tenant. */
+  lane_warnings?: string[];
 };
 
 export type ProcessModelCreateInput = {
