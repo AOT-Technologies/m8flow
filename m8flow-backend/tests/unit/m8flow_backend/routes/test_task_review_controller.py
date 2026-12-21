@@ -1654,6 +1654,18 @@ def test_v2_count_matches_search_totals_per_query_in_request_order(client, db_se
     too_many = {"queries": [{"id": str(i)} for i in range(51)]}
     assert client.post("/v2.0/m8flow/task-review/count", headers=headers, json=too_many).status_code == 400
     assert client.post("/v2.0/m8flow/task-review/count", headers=headers, json={"queries": []}).status_code == 400
+    response = client.post("/v2.0/m8flow/task-review/count", headers=headers, json={
+        "queries": [{"id": 5}, {"id": "open"}],
+    })
+    assert response.status_code == 200, response.get_json()
+    counts = response.get_json()["counts"]
+    assert counts == [{"id": 5, "count": 2}, {"id": "open", "count": 2}]
+    assert isinstance(counts[0]["id"], int)
+    for bad_id in (5.5, True, ""):
+        response = client.post(
+            "/v2.0/m8flow/task-review/count", headers=headers, json={"queries": [{"id": bad_id}]}
+        )
+        assert response.status_code == 400, bad_id
 
 
 def test_v2_count_reuses_inbox_permission_and_admin_tenant_rules(client, db_session):

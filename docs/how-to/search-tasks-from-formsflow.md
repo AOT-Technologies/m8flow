@@ -64,7 +64,7 @@ index can have missing values.
 Send `POST /v2.0/m8flow/task-review/count` to get the number of matching tasks
 without the tasks themselves, for example for the badge next to each saved
 filter. A request holds 1 to 50 queries. Each query has an `id` of your choice,
-plus optional `filters` and `variables` in the same form as a search. Super-admins
+a string or an integer such as a Formsflow filter ID, returned as sent, plus optional `filters` and `variables` in the same form as a search. Super-admins
 add `tenantId`, as for search.
 
 ```json
