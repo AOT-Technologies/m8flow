@@ -12,8 +12,8 @@ from alembic.script import ScriptDirectory
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
 _PREVIOUS_HEAD = "b6c7d8e9f0a1"
-_HEAD = "core_signal_start_progress"
-_CORE_RELEASE_REVISIONS = {"core_conditional_start_schema", _HEAD}
+_HEAD = "host_signal_start_backfill"
+_CORE_RELEASE_REVISIONS = {"core_conditional_start_schema", "core_signal_start_progress", _HEAD}
 _FINAL_REVISIONS = {
     "merge_message_run_stats", "d8e9f0a1b2c3", "merge_message_error_timestamp",
     "a3f4e5d6c7b8", "b6c7d8e9f0a1", "merge_message_runtime_schema",
@@ -220,3 +220,9 @@ def test_upstream_runtime_and_previous_message_heads_converge():
 def test_core_upgrade_preserves_the_installed_data_store_revision():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
     assert _required_revisions(script, "persistent_data_stores") == _CORE_RELEASE_REVISIONS
+
+
+def test_core_schema_is_installed_before_signal_start_backfill():
+    script = ScriptDirectory(str(_MIGRATIONS_DIR))
+    assert script.get_revision(_HEAD).down_revision == "core_signal_start_progress"
+    assert _required_revisions(script, "core_signal_start_progress") == {_HEAD}
