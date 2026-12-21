@@ -209,7 +209,7 @@ def test_upstream_runtime_and_previous_message_heads_converge():
         "persistent_data_stores", *_CORE_RELEASE_REVISIONS, _HEAD,
     }
     assert _required_revisions(script, "merge_message_runtime_schema") == {
-        "persistent_data_stores", *_CORE_RELEASE_REVISIONS,
+        "persistent_data_stores", *_CORE_RELEASE_REVISIONS, _HEAD,
     }
     assert _required_revisions(script, "b6c7d8e9f0a1") == {
         "core_message_schema", "merge_message_host_heads", "merge_message_nats_permissions",
