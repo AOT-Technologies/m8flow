@@ -94,6 +94,9 @@ regexes = [
 description = "Matches of the generic-api-key rule that are not secrets"
 regexTarget = "secret"
 regexes = [
+  # BPMN correlation-key identifier in the original receive-task sample and
+  # validation assertions; this is a model reference, not an API credential.
+  '''^CorrelationKey_row47$''',
   # i18n label keys in ApiKeysPage.tsx.
   '''^apiKeys\.expiry\.days30$''',
   '''^apiKeys\.expiry\.days90$''',
