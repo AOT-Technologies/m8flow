@@ -22,6 +22,7 @@ from m8flow_backend.auth.identity_helpers import (
     qualify_group_identifier,
     upsert_local_shared_realm_member,
 )
+from m8flow_backend.observability.log_sanitize import sanitize_log_value
 from m8flow_backend.services.tenant_service import TenantService
 from m8flow_backend.errors import ApiError
 from m8flow_backend.db import db
@@ -1305,7 +1306,7 @@ def unknown_lane_groups(tenant_id: str, bpmn_xml: str | bytes) -> list[str]:
         _tenant, organization_id = _organization_for_tenant(tenant_id)
         groups = _directory_admin().list_groups(TenantRef(id=organization_id))
     except Exception:
-        logger.warning("Lane group check skipped for tenant %s", tenant_id, exc_info=True)
+        logger.warning("Lane group check skipped for tenant %s", sanitize_log_value(tenant_id))
         return []
     known = {str(group.identifier).strip().strip("/").split("/")[-1].strip().casefold() for group in groups}
     listed: dict[str, str] = {}

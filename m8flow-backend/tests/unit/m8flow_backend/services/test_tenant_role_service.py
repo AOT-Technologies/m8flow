@@ -550,10 +550,13 @@ def test_unknown_lane_groups_lists_lane_parts_with_no_directory_group(monkeypatc
     assert roles.unknown_lane_groups("t1", _LANES_BPMN) == ["Ghost"]
 
 
-def test_unknown_lane_groups_is_empty_when_the_directory_fails(monkeypatch):
+def test_unknown_lane_groups_is_empty_when_the_directory_fails(monkeypatch, caplog):
     def boom(tenant_id):
-        raise ApiError("organization_not_found", "missing", 404)
+        raise ApiError("organization_not_found", "missing\nforged error", 404)
 
     monkeypatch.setattr(roles, "_organization_for_tenant", boom)
 
-    assert roles.unknown_lane_groups("t1", _LANES_BPMN) == []
+    assert roles.unknown_lane_groups("t1\r\nforged log", _LANES_BPMN) == []
+    records = [record for record in caplog.records if record.name == roles.__name__]
+    assert [record.getMessage() for record in records] == ["Lane group check skipped for tenant t1forged log"]
+    assert records[0].exc_info is None
