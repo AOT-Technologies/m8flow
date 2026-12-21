@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies Inc. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  targetNamespace="urn:m8flow:signal-message-gateway">
+  <signal id="notice" name="Notice" />
+  <message id="confirmation" name="Confirmation" />
+  <collaboration id="race">
+    <participant id="sender_pool" processRef="sender" />
+    <participant id="receiver_pool" processRef="receiver" />
+    <messageFlow id="confirmation_flow" sourceRef="throw_message" targetRef="message_catch"
+      messageRef="confirmation" />
+  </collaboration>
+  <process id="sender" isExecutable="true">
+    <startEvent id="sender_start" />
+    <sequenceFlow id="sender_split" sourceRef="sender_start" targetRef="split" />
+    <parallelGateway id="split" />
+    <sequenceFlow id="split_signal" sourceRef="split" targetRef="emit_signal" />
+    <userTask id="emit_signal" />
+    <sequenceFlow id="emit_notice" sourceRef="emit_signal" targetRef="throw_signal" />
+    <intermediateThrowEvent id="throw_signal">
+      <signalEventDefinition signalRef="notice" />
+    </intermediateThrowEvent>
+    <sequenceFlow id="signal_sent" sourceRef="throw_signal" targetRef="signal_sent_end" />
+    <endEvent id="signal_sent_end" />
+    <sequenceFlow id="split_message" sourceRef="split" targetRef="emit_message" />
+    <userTask id="emit_message" />
+    <sequenceFlow id="emit_confirmation" sourceRef="emit_message" targetRef="throw_message" />
+    <intermediateThrowEvent id="throw_message">
+      <messageEventDefinition messageRef="confirmation" />
+    </intermediateThrowEvent>
+    <sequenceFlow id="message_sent" sourceRef="throw_message" targetRef="message_sent_end" />
+    <endEvent id="message_sent_end" />
+  </process>
+  <process id="receiver" isExecutable="true">
+    <startEvent id="receiver_start" />
+    <sequenceFlow id="start_wait" sourceRef="receiver_start" targetRef="wait" />
+    <eventBasedGateway id="wait" eventGatewayType="Exclusive" />
+    <sequenceFlow id="wait_signal" sourceRef="wait" targetRef="signal_catch" />
+    <intermediateCatchEvent id="signal_catch">
+      <signalEventDefinition signalRef="notice" />
+    </intermediateCatchEvent>
+    <sequenceFlow id="signal_outcome" sourceRef="signal_catch" targetRef="signal_won" />
+    <userTask id="signal_won" />
+    <sequenceFlow id="signal_end" sourceRef="signal_won" targetRef="end_signal" />
+    <endEvent id="end_signal" />
+    <sequenceFlow id="wait_message" sourceRef="wait" targetRef="message_catch" />
+    <intermediateCatchEvent id="message_catch">
+      <messageEventDefinition messageRef="confirmation" />
+    </intermediateCatchEvent>
+    <sequenceFlow id="message_outcome" sourceRef="message_catch" targetRef="message_won" />
+    <userTask id="message_won" />
+    <sequenceFlow id="message_end" sourceRef="message_won" targetRef="end_message" />
+    <endEvent id="end_message" />
+  </process>
+</definitions>
