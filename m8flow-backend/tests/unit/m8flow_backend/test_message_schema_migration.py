@@ -98,7 +98,7 @@ def test_message_downgrade_keeps_tables_without_provenance_or_with_external_refe
         assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == expected
 
 
-def test_conditional_start_upgrade_preserves_adopted_facts(db_engine):
+def test_conditional_start_upgrade_adds_missing_tables_and_preserves_existing_facts(db_engine):
     from m8flow_core.models import Base
 
     message_revision = _revision("core_message_schema")
@@ -117,6 +117,7 @@ def test_conditional_start_upgrade_preserves_adopted_facts(db_engine):
         ))
 
         revision.upgrade()
+        assert set(revision.TABLES) <= set(sa.inspect(connection).get_table_names())
         revision.downgrade()
         assert set(revision.TABLES) & set(sa.inspect(connection).get_table_names()) == {facts.name}
         assert connection.scalar(sa.select(facts.c.name)) == "ready"

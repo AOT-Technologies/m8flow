@@ -24,6 +24,8 @@ after you upgrade.
 
 ### Fixed
 
+* Saving or creating a model from a template now supports inline compensation handlers in regular embedded subprocesses. The backend uses `m8flow-core` 1.1.0b9 to validate these models and run their undo handlers after the containing subprocess completes. The host migration adds the core start-state tables for existing databases.
+
 * Signal intermediate catches after exclusive event-based gateways can be saved
   and published. With the corresponding core race fixes, signal/timer and modeled
   collaboration-message races execute only the winning branch. Shipping this
