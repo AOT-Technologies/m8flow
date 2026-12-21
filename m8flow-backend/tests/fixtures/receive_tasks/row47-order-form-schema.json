@@ -1,0 +1,13 @@
+{
+  "title": "Enter order",
+  "type": "object",
+  "required": [
+    "order_id"
+  ],
+  "properties": {
+    "order_id": {
+      "type": "integer",
+      "title": "Order ID"
+    }
+  }
+}

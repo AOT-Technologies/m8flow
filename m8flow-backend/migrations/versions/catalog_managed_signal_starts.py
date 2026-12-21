@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "catalog_managed_signal_starts"
-down_revision = "core_signal_start_progress"
+down_revision = "host_signal_start_backfill"
 branch_labels = None
 depends_on = None
 

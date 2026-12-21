@@ -235,19 +235,91 @@ def test_compensation_scan_skips_non_element_nodes(monkeypatch):
     assert validated == [xml]
 
 
-def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
+def test_catalog_delegates_compensation_start_placement_to_core(monkeypatch):
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
         '<bpmn:process id="process"><bpmn:startEvent id="start">'
         '<bpmn:compensateEventDefinition /></bpmn:startEvent></bpmn:process></bpmn:definitions>'
     )
     validated = []
-    monkeypatch.setattr(api, "validate_compensation_bpmn", validated.append, raising=False)
 
-    with pytest.raises(ApiError, match="Compensation start events are not supported"):
+    def validate(source):
+        validated.append(source)
+        raise ValidationError("Compensation start must belong to a supported event subprocess")
+
+    monkeypatch.setattr(api, "validate_compensation_bpmn", validate, raising=False)
+
+    with pytest.raises(ApiError, match="Compensation start must belong"):
         _reject_unsupported_constructs(xml)
 
-    assert validated == []
+    assert validated == [xml]
+
+
+@pytest.mark.parametrize("qualified", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("timer_count", [0, 1, 2])
+def test_gateway_timer_limit_is_per_gateway(qualified, nested, timer_count):
+    prefix = "local:" if qualified else ""
+    body = '<eventBasedGateway id="wait"/>'
+    for index in range(timer_count):
+        body += (
+            f'<sequenceFlow id="flow_{index}" sourceRef="{prefix}wait" targetRef="{prefix}timer_{index}"/>'
+            f'<intermediateCatchEvent id="timer_{index}"><timerEventDefinition>'
+            "<timeDuration>'PT5M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+        )
+    if nested:
+        body = f'<subProcess id="sub">{body}</subProcess>'
+    # A separate gateway's timer must not count toward the first gateway's limit.
+    body += (
+        '<eventBasedGateway id="other"/><sequenceFlow id="other_flow" sourceRef="other" targetRef="other_timer"/>'
+        '<intermediateCatchEvent id="other_timer"><timerEventDefinition>'
+        "<timeDuration>'PT10M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+    )
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        f'<process id="process">{body}</process></definitions>'
+    )
+    if timer_count > 1:
+        with pytest.raises(ApiError, match="gateway 'wait'.*at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)
+
+
+@pytest.mark.parametrize(("gateway", "timer", "source", "target", "declarations", "reject"), [
+    ("wait", "second", "wait", "second", "", True),
+    ("wait", "second", "a:wait", "b:second", 'xmlns:a="urn:test" xmlns:b="urn:test"', True),
+    ("wait", "second", "foreign:wait", "second", 'xmlns:foreign="urn:other"', False),
+    ("wait", "second", "wait", "foreign:second", 'xmlns:foreign="urn:other"', False),
+    ("wait", "second", "unknown:wait", "second", "", False),
+    ("wait", "second", "wait", "unknown:second", "", False),
+    ("wait", "second", "local:wait", "local:second", 'xmlns:local="urn:other"', False),
+    ("literal:wait", "literal:second", "literal:wait", "literal:second", "", True),
+])
+def test_gateway_timer_limit_respects_exact_ids_and_scoped_qnames(
+    gateway, timer, source, target, declarations, reject,
+):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        '<process id="process"><subProcess id="sub">'
+        f'<eventBasedGateway id="{gateway}"/>'
+        f'<sequenceFlow id="first_flow" sourceRef="{gateway}" targetRef="first"/>'
+        '<intermediateCatchEvent id="first"><timerEventDefinition/></intermediateCatchEvent>'
+        f'<sequenceFlow id="second_flow" sourceRef="{source}" targetRef="{target}" {declarations}/>'
+        f'<intermediateCatchEvent id="{timer}"><timerEventDefinition/></intermediateCatchEvent>'
+        '</subProcess></process></definitions>'
+    )
+    if reject:
+        with pytest.raises(ApiError, match="at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)
 
 
 @pytest.mark.parametrize(("construct", "message"), [

@@ -138,10 +138,15 @@ inspect or manually retry a tenant if startup logs report a failed model.
 
 ## Upgrade to m8flow-core 1.1.0b9
 
+Stop the backend, Celery worker, and Celery beat before backing up the database.
 Run the host migrations through `catalog_managed_signal_starts` with the beta 9
 backend installed before starting the backend and workers. This adds the
-conditional-start, fact, and signal-progress tables required by the engine,
-and reconciles existing Signal Starts with the catalog's published releases.
+conditional-start, fact, and signal-progress tables required by the engine.
+The host registers Signal Starts for existing published releases and reconciles
+their eligibility with the catalog.
+For a rollback to an earlier release other than the beta 7 Data Store branch
+described below, restore the pre-upgrade backup before starting the earlier
+services. Restoring the backup also rolls back writes made after the backup.
 
 To roll a database upgraded from the beta 7 Data Store branch back to that branch,
 stop the backend and workers and back up the database. From `m8flow-backend`,

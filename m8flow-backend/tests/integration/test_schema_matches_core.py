@@ -169,6 +169,7 @@ def _seed_signal_deliveries(connection, metadata, tenant_id, now):
 def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_database, monkeypatch, tmp_path):
     from m8flow_core.models import Base
 
+    from m8flow_backend.catalog import versions
     from m8flow_backend.identity import ensure_tenant
     from m8flow_backend.models.data_store import DataStoreModel
 
@@ -186,11 +187,21 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
     stores = DataStoreModel.__table__
     jobs = Base.metadata.tables["scheduler_job"]
     registry = Base.metadata.tables["signal_registry_state"]
+    subscriptions = Base.metadata.tables["signal_subscription"]
     progress = Base.metadata.tables["signal_start_progress"]
     runtime_user = sa.engine.make_url(migrated_database.runtime_uri).username
     quoted_user = admin_engine.dialect.identifier_preparer.quote(runtime_user)
     now = datetime.now(UTC)
     stamp = sa.text("SELECT version_num FROM alembic_version_m8flow")
+    sample = Path(__file__).resolve().parents[3] / "docs/examples/signal-starts/receive-both-signals.bpmn"
+    contents = versions.snapshot({sample.name: sample.read_bytes()}, primary=sample.name)
+
+    def active_starts():
+        with engine.connect() as connection:
+            return connection.execute(sa.select(
+                subscriptions.c.m8f_tenant_id, subscriptions.c.process_model_identifier,
+                subscriptions.c.signal_name,
+            ).where(subscriptions.c.active.is_(True))).all()
 
     try:
         command.upgrade(cfg, "persistent_data_stores")
@@ -201,16 +212,27 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
                 Base.metadata.tables[name].drop(session.connection())
             for tenant_id in tenant_ids:
                 ensure_tenant(session, tenant_id=tenant_id)
+                for model_id, status in (("signals/enabled", "published"), ("signals/draft", "draft")):
+                    versions.initialize(session, tenant_id, model_id, contents, status=status, display_name=model_id)
                 session.execute(stores.insert().values(
                     m8f_tenant_id=tenant_id, store_key="shared", document={"tenant": tenant_id},
                     version=1, created_at=now, updated_at=now,
                 ))
         command.upgrade(cfg, "head")
+        expected_starts = sorted(
+            (tenant_id, "signals/enabled", signal_name)
+            for tenant_id in tenant_ids for signal_name in ("New customer", "Customer profile ready")
+        )
+        assert sorted(active_starts()) == expected_starts
+        command.downgrade(cfg, "core_signal_start_progress")
+        assert sorted(active_starts()) == expected_starts
+        command.upgrade(cfg, "head")
+        assert sorted(active_starts()) == expected_starts
         with engine.begin() as connection:
             assert _CORE_RELEASE_TABLES <= set(sa.inspect(connection).get_table_names())
             assert connection.scalars(stamp).all() == ["catalog_managed_signal_starts"]
             for tenant_id in tenant_ids:
-                connection.execute(registry.insert().values(m8f_tenant_id=tenant_id, version=2))
+                assert connection.scalar(sa.select(registry.c.version).where(registry.c.m8f_tenant_id == tenant_id)) == 2
                 for job_type in ("conditional_start_occurrence", "conditional_start_hold", "fact_source_poll", "timer_start"):
                     connection.execute(jobs.insert().values(
                         m8f_tenant_id=tenant_id, job_key=job_type, job_type=job_type, run_at=now,
@@ -238,7 +260,6 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
             assert connection.execute(
                 sa.select(jobs.c.m8f_tenant_id, jobs.c.job_type).order_by(jobs.c.m8f_tenant_id)
             ).all() == [(tenant_id, "timer_start") for tenant_id in tenant_ids]
-            subscriptions = Base.metadata.tables["signal_subscription"]
             deliveries = Base.metadata.tables["signal_delivery"]
             signal_states = {
                 (tenant, key): (active, status)

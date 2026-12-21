@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -197,10 +198,7 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
             assert job.job_type == "intermediate_timer"
             due_times.append(job.run_at)
 
-    delay = (max(due_times) - datetime.now(timezone.utc)).total_seconds()
-    if delay > 0:
-        time.sleep(delay + 0.05)
-
+    time.sleep(max(0.0, (max(due_times) - datetime.now(timezone.utc)).total_seconds()) + 0.05)
     assert poll_due_task.apply().get() == 2
 
     for index, tenant_id in enumerate(tenant_ids):
@@ -225,3 +223,46 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
                 )
             ).all()
             assert remaining_jobs == []
+
+
+def test_celery_signal_poll_starts_only_the_publishing_tenant_receiver():
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.scheduler import poll_due_task
+
+    samples = Path(__file__).resolve().parents[3] / "docs/examples/signal-starts"
+    receiver = "signals/receiver"
+    sender = "signals/sender"
+    tenants = (new_tenant_id("signal-a"), new_tenant_id("signal-b"))
+    editors = {}
+    for tenant_id in tenants:
+        with tenant_session(tenant_id) as session:
+            editor = provision_member(session, tenant_id=tenant_id, role="editor")
+            editors[tenant_id] = editor.id
+            for model_id, sample in ((receiver, "receive-signal-a"), (sender, "send-signal-a")):
+                source = samples / f"{sample}.bpmn"
+                model = versions.initialize(
+                    session, tenant_id, model_id, versions.snapshot({source.name: source.read_bytes()}, primary=source.name),
+                    display_name=sample,
+                )
+                versioned.publish(session, model, user_id=editor.id, username=editor.username)
+
+    def receiver_count(tenant_id):
+        with tenant_session(tenant_id) as session:
+            # RLS supplies the tenant predicate for this count.
+            return session.scalar(sa.select(sa.func.count()).select_from(ProcessInstanceModel).where(
+                ProcessInstanceModel.process_model_identifier == receiver,
+            ))
+
+    assert tuple(receiver_count(tenant) for tenant in tenants) == (0, 0)
+    for tenant_id, expected in zip(tenants, ((1, 0), (1, 1)), strict=True):
+        with tenant_session(tenant_id) as session:
+            instance = workflow.start(
+                session, tenant_id=tenant_id, user_id=editors[tenant_id], process_model_identifier=sender,
+            )
+            assert instance.status == "complete"
+        assert poll_due_task.apply().get() >= 1
+        assert poll_due_task.apply().get() == 0
+        assert tuple(receiver_count(tenant) for tenant in tenants) == expected

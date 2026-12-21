@@ -7,6 +7,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -27,6 +28,68 @@ MINIMAL_BPMN = b"""<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>
 """
 POC_BPMN = Path(__file__).resolve().parents[3] / "fixtures" / "invoice_approval_poc.bpmn"
+COMPENSATION_BPMN = "row41-compensation-event-subprocess.bpmn"
+
+
+@pytest.mark.parametrize("sample", [
+    "row47-receive-task-correlation.bpmn",
+    "row47b-receive-task-simple.bpmn",
+    "mixed-receive.bpmn",
+    "call-activity-receive-parent.bpmn",
+])
+def test_receive_task_template_import_create_and_publish(client, db_session, app, tmp_path, monkeypatch, sample):
+    from lxml import etree
+
+    from m8flow_backend.catalog import _core_delivers_receive_task_messages
+
+    if not _core_delivers_receive_task_messages():
+        pytest.skip("requires receive-task core release")
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    fixtures = POC_BPMN.parent / "receive_tasks"
+    files = {sample: (fixtures / sample).read_bytes()}
+    if sample in {"row47-receive-task-correlation.bpmn", "mixed-receive.bpmn"}:
+        files.update({path.name: path.read_bytes() for path in fixtures.glob("*.json")})
+    archive = BytesIO()
+    with ZipFile(archive, "w") as package:
+        for name, content in files.items():
+            package.writestr(name, content)
+    _admin, token = _login_user(client, db_session, username="receive-template-admin", groups=["t1:tenant-admin"], tenant_id="t1")
+    imported = client.post(
+        "/v1.0/m8flow/templates/import", data=archive.getvalue(), content_type="application/zip",
+        headers=_headers(token, **{
+            "X-Template-Key": "receive", "X-Template-Name": "Receive task", "X-Template-Visibility": "TENANT",
+        }),
+    )
+    assert imported.status_code == 201, imported.json
+    template_id = imported.json["id"]
+    assert client.get(f"/v1.0/m8flow/templates/{template_id}/files/{sample}", headers=_headers(token)).data == files[sample]
+    published = client.put(f"/v1.0/m8flow/templates/{template_id}", headers=_headers(token), json={"is_published": True})
+    assert published.status_code == 200, published.json
+    _editor, token = _login_user(client, db_session, username="receive-editor", groups=["t1:editor"], tenant_id="t1")
+    created = client.post(
+        f"/v1.0/m8flow/templates/{template_id}/create-process-model", headers=_headers(token),
+        json={"process_group_id": "finance", "display_name": "Receive task", "process_model_id": "receive"},
+    )
+    assert created.status_code == 201, created.json
+    path = "/v1.0/m8flow/process-models/finance:receive"
+    detail = client.get(path, headers=_headers(token))
+    assert detail.status_code == 200, detail.json
+    for name, content in files.items():
+        stored = client.get(f"{path}/files/{name}", headers=_headers(token)).data
+        if name.endswith(".bpmn"):
+            original_root, stored_root = etree.fromstring(content), etree.fromstring(stored)
+            # Model creation assigns a fresh process ID; message contracts must survive it.
+            for tag in ("message", "receiveTask", "correlationProperty", "correlationKey", "correlationSubscription"):
+                qualified = "{http://www.omg.org/spec/BPMN/20100524/MODEL}" + tag
+                assert [etree.tostring(node) for node in stored_root.iter(qualified)] == [
+                    etree.tostring(node) for node in original_root.iter(qualified)
+                ]
+        else:
+            assert stored == content
+    published = client.post(path + "/publish", headers=_headers(token, **{"If-Match": '"' + detail.json["working_revision"] + '"'}))
+    assert published.status_code == 200, published.json
 
 
 def _login_user(client, db_session, *, username: str, groups: list[str], tenant_id: str):
@@ -1026,6 +1089,383 @@ def test_creator_cannot_manage_own_private_template_from_another_tenant(
     db_session.expire_all()
     assert db_session.get(TemplateModel, published).is_deleted is False
     assert db_session.get(TemplateModel, deleted).is_deleted is True
+
+
+@pytest.fixture
+def compensation_files():
+    fixture_dir = Path(__file__).resolve().parents[3] / "fixtures/compensation_event_subprocess"
+    return {path.name: path.read_bytes() for path in fixture_dir.iterdir()}
+
+
+def _create_compensation_model(client, db_session, app, tmp_path, monkeypatch, files):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    archive_buffer = BytesIO()
+    with ZipFile(archive_buffer, "w") as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    _admin, admin_token = _login_user(
+        client, db_session, username="template-admin", groups=["t1:tenant-admin"], tenant_id="t1"
+    )
+    imported = client.post(
+        "/v1.0/m8flow/templates/import", data=archive_buffer.getvalue(), content_type="application/zip",
+        headers=_headers(admin_token, **{
+            "X-Template-Key": "inline-compensation", "X-Template-Name": "Inline compensation",
+            "X-Template-Visibility": "TENANT",
+        }),
+    )
+    assert imported.status_code == 201, imported.json
+    template_id = imported.json["id"]
+    published_template = client.put(
+        f"/v1.0/m8flow/templates/{template_id}", json={"is_published": True}, headers=_headers(admin_token)
+    )
+    assert published_template.status_code == 200, published_template.json
+    _editor, editor_token = _login_user(
+        client, db_session, username="compensation-editor", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = _headers(editor_token)
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+    assert client.get("/v1.0/tasks", headers=headers).status_code == 200
+    created = client.post(
+        f"/v1.0/m8flow/templates/{template_id}/create-process-model", headers=headers,
+        json={"process_group_id": "finance", "display_name": "Payment undo", "process_model_id": "payment-undo"},
+    )
+    assert created.status_code == 201, created.json
+    return "/v1.0/m8flow/process-models/finance:payment-undo", headers
+
+
+@pytest.mark.parametrize(
+    ("keep", "extra_definition"),
+    [
+        pytest.param(
+            "Yes",
+            b"<bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration>"
+            b"</bpmn:timerEventDefinition>",
+            id="timer-then-keep",
+        ),
+        pytest.param("No", b'<bpmn:signalEventDefinition signalRef="extra"/>', id="signal-then-undo"),
+    ],
+)
+def test_compensation_template_save_publish_and_execute(
+    client, db_session, app, tmp_path, monkeypatch, compensation_files, keep, extra_definition
+):
+    from defusedxml import ElementTree
+    from m8flow_core import api
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.services.compensation_runtime import coordinator
+    from m8flow_core.services.workflow_engine import _restore_workflow
+
+    from m8flow_backend import human_task
+
+    files = compensation_files
+    bpmn_name = COMPENSATION_BPMN
+    api.validate_compensation_bpmn(files[bpmn_name])
+    path, headers = _create_compensation_model(client, db_session, app, tmp_path, monkeypatch, files)
+    detail = client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.json
+    assert {entry["name"] for entry in detail.json["files"]} == set(files)
+    # Template copies update the root process ID and its diagram reference.
+    # Preserve the handler IDs, contents, and form references.
+    copied_source = client.get(f"{path}/files/{bpmn_name}", headers=headers).data
+    namespace = "{http://www.omg.org/spec/BPMN/20100524/MODEL}"
+    old_id = ElementTree.fromstring(files[bpmn_name]).find(namespace + "process").get("id")
+    new_id = ElementTree.fromstring(copied_source).find(namespace + "process").get("id")
+    assert old_id != new_id
+    expected_source = files[bpmn_name].replace(f'id="{old_id}"'.encode(), f'id="{new_id}"'.encode(), 1)
+    expected_source = expected_source.replace(f'bpmnElement="{old_id}"'.encode(), f'bpmnElement="{new_id}"'.encode())
+    assert copied_source == expected_source
+    files[bpmn_name] = copied_source
+    for name, content in files.items():
+        assert client.get(f"{path}/files/{name}", headers=headers).data == content
+    file_headers = {**headers, "If-Match": '"' + detail.json["working_revision"] + '"'}
+    start_event = b'<bpmn:startEvent id="Evt_start">'
+    mixed_source = copied_source.replace(start_event, start_event + extra_definition, 1)
+    refused = client.put(
+        f"{path}/files/{bpmn_name}", data=mixed_source, content_type="application/octet-stream",
+        headers=file_headers,
+    )
+    assert refused.status_code == 400, refused.json
+    assert refused.json["error_code"] == "unsupported_bpmn"
+    assert refused.json["message"] == (
+        "Compensation event subprocess start event 'Evt_start' "
+        "must have exactly one event definition, which must be compensation"
+    )
+
+    saved = client.put(
+        f"{path}/files/{bpmn_name}", data=files[bpmn_name], content_type="application/octet-stream",
+        headers=file_headers,
+    )
+    assert saved.status_code == 200, saved.json
+    published = client.post(
+        f"{path}/publish", headers={**headers, "If-Match": '"' + saved.json["working_revision"] + '"'},
+    )
+    assert published.status_code == 200, published.json
+    started = client.post(f"{path}/start", headers=headers, json={})
+    assert started.status_code == 201, started.json
+    db_session.expire_all()
+    instance = db_session.get(ProcessInstanceModel, started.json["id"])
+    item = next(work_item for work_item in instance.work_items if not work_item.completed)
+    schema = human_task.form_schema_for_task(db_session, tenant_id="t1", work_item=item)
+    assert schema["schema"]["properties"]["keep_order"]["enum"] == ["Yes", "No"]
+    task_id = item.id
+    claimed = client.put(f"/v1.0/tasks/{task_id}/claim", headers=headers)
+    assert claimed.status_code == 200, claimed.json
+    completed = client.post(
+        f"/v1.0/tasks/{task_id}/complete", headers=headers, json={"keep_order": keep},
+    )
+    assert completed.status_code == 200, completed.json
+    db_session.expire_all()
+    instance = db_session.get(ProcessInstanceModel, started.json["id"])
+    assert instance.status == "complete"
+    assert instance.bpmn_process_definition.source_bpmn_xml == files[bpmn_name].decode()
+    comp = coordinator(_restore_workflow(instance.workflow_state_json))
+    assert comp.workflow.data["undo_log"] == []
+    if keep == "No":
+        [handler] = comp.handlers.values()
+        assert handler.data["undo_log"] == ["Void receipt", "Refund card"]
+        assert handler.data["voided_receipt"] is True
+        assert handler.data["refunded_card"] is True
+        assert "voided_receipt" not in comp.workflow.data
+        assert "refunded_card" not in comp.workflow.data
+    else:
+        assert not comp.handlers
+    assert client.get("/v1.0/tasks", headers=headers).json == []
+    for name, content in files.items():
+        assert client.get(f"{path}/files/{name}", headers=headers).data == content
+
+
+@pytest.mark.parametrize("interrupting", [True, False], ids=["cancelled", "unfinished"])
+def test_compensation_throw_skips_incomplete_payment_subprocess(
+    client, db_session, app, tmp_path, monkeypatch, compensation_files, interrupting
+):
+    from m8flow_core.models.compensation import CompensationRecordModel
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.services.compensation_runtime import coordinator
+    from m8flow_core.services.workflow_engine import _restore_workflow
+    from sqlalchemy import select
+
+    from m8flow_backend import workflow
+
+    timer_at = datetime(2099, 1, 1, tzinfo=UTC)
+    cancel_activity = str(interrupting).lower()
+    compensation_files[COMPENSATION_BPMN] = (
+        compensation_files[COMPENSATION_BPMN]
+        .replace(
+            b'<bpmn:endEvent id="Sub_end" />',
+            b'<bpmn:userTask id="Hold_payment" name="Hold payment" />'
+            b'<bpmn:endEvent id="Sub_end" />'
+            b'<bpmn:sequenceFlow id="Hold_to_end" sourceRef="Hold_payment" targetRef="Sub_end" />',
+        )
+        .replace(b'sourceRef="Sub_receipt" targetRef="Sub_end"', b'sourceRef="Sub_receipt" targetRef="Hold_payment"')
+        .replace(
+            b'<bpmn:userTask id="Task_confirm"',
+            (
+                f'<bpmn:boundaryEvent id="Payment_timeout" attachedToRef="Sub_payment" '
+                f'cancelActivity="{cancel_activity}"><bpmn:timerEventDefinition>'
+                f'<bpmn:timeDate>{timer_at:%Y-%m-%dT%H:%M:%S}Z</bpmn:timeDate>'
+                '</bpmn:timerEventDefinition></bpmn:boundaryEvent>'
+                '<bpmn:sequenceFlow id="Timeout_to_compensate" sourceRef="Payment_timeout" targetRef="Throw_comp" />'
+                '<bpmn:userTask id="Task_confirm"'
+            ).encode(),
+        )
+    )
+    path, headers = _create_compensation_model(client, db_session, app, tmp_path, monkeypatch, compensation_files)
+    detail = client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.json
+    published = client.post(
+        f"{path}/publish", headers={**headers, "If-Match": '"' + detail.json["working_revision"] + '"'},
+    )
+    assert published.status_code == 200, published.json
+    started = client.post(f"{path}/start", headers=headers, json={})
+    assert started.status_code == 201, started.json
+    instance_id = started.json["id"]
+    db_session.expire_all()
+    instance = db_session.get(ProcessInstanceModel, instance_id)
+    assert [item.task_title for item in instance.work_items if not item.completed] == ["Hold payment"]
+    assert workflow.run_due(db_session, tenant_id="t1", now=timer_at + timedelta(seconds=1)) == 1
+    db_session.expire_all()
+
+    instance = db_session.get(ProcessInstanceModel, instance_id)
+    comp = coordinator(_restore_workflow(instance.workflow_state_json))
+    [run] = comp.state["runs"].values()
+    assert run["status"] == "completed"
+    assert run["records"] == []
+    assert not comp.handlers
+    assert db_session.scalars(
+        select(CompensationRecordModel).where(CompensationRecordModel.process_instance_id == instance_id)
+    ).all() == []
+    assert [item.task_title for item in instance.work_items if not item.completed] == (
+        [] if interrupting else ["Hold payment"]
+    )
+
+
+def test_signal_start_samples_through_template_import_and_scheduler(
+    client, db_session, app, tmp_path, monkeypatch,
+):
+    from collections import Counter
+
+    from m8flow_core import api
+
+    from m8flow_backend.scheduler import poll_due_task
+
+    if not hasattr(api, "reconcile_signal_start_definitions"):
+        pytest.skip("requires the core release with Parallel Multiple Signal Starts")
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "bpmn"))
+    app.config["M8FLOW_TEMPLATES_STORAGE_DIR"] = str(tmp_path / "templates")
+    (tmp_path / "bpmn" / "t1" / "finance").mkdir(parents=True)
+    _admin, token = _login_user(
+        client, db_session, username="signal-admin", groups=["t1:tenant-admin"], tenant_id="t1",
+    )
+    admin_headers = _headers(token)
+    sample_dir = Path(__file__).resolve().parents[5] / "docs" / "examples" / "signal-starts"
+    templates = {}
+    for source in sorted(sample_dir.glob("*.bpmn")):
+        archive = BytesIO()
+        with ZipFile(archive, "w") as bundle:
+            bundle.writestr(source.name, source.read_bytes())
+        result = client.post(
+            "/v1.0/m8flow/templates/import", data=archive.getvalue(), content_type="application/zip",
+            headers={
+                **admin_headers, "X-Template-Key": source.stem, "X-Template-Name": source.stem,
+                "X-Template-Visibility": "TENANT",
+            },
+        )
+        assert result.status_code == 201, result.json
+        template_id = result.json["id"]
+        published = client.put(
+            f"/v1.0/m8flow/templates/{template_id}", headers=admin_headers, json={"is_published": True},
+        )
+        assert published.status_code == 200, published.json
+        templates[source.stem] = template_id
+    assert len(templates) == 5
+
+    _editor, token = _login_user(
+        client, db_session, username="signal-editor", groups=["t1:editor"], tenant_id="t1",
+    )
+    headers = _headers(token)
+    base_path = "/v1.0/m8flow/process-models/finance:"
+
+    def revision(response):
+        return {**headers, "If-Match": '"' + response.json["working_revision"] + '"'}
+
+    for model_id, template_key in {
+        **{name: name for name in templates},
+        "receive-a-copy": "receive-signal-a",
+        "receive-a-draft": "receive-signal-a",
+    }.items():
+        created = client.post(
+            f"/v1.0/m8flow/templates/{templates[template_key]}/create-process-model", headers=headers,
+            json={"process_group_id": "finance", "display_name": model_id, "process_model_id": model_id},
+        )
+        assert created.status_code == 201, created.json
+        path = base_path + model_id
+        detail = client.get(path, headers=headers)
+        assert detail.json["manual_start_available"] is False
+        if model_id.endswith("-draft"):
+            continue
+        deployed = client.post(f"{path}/publish", headers=revision(detail))
+        assert deployed.status_code == 200, deployed.json
+        detail = client.get(path, headers=headers)
+        assert detail.json["manual_start_available"] is model_id.startswith("send-")
+        if not model_id.startswith("send-"):
+            denied = client.post(f"{path}/start", headers=headers, json={})
+            assert denied.status_code == 409, denied.json
+            assert denied.json["error_code"] == "process_model_signal_start_required"
+
+    def throw(sender, *, poll=True):
+        path = f"{base_path}send-signal-{sender}"
+        response = client.post(f"{path}/start", headers=headers, json={})
+        assert response.status_code == 201, response.json
+        if poll:
+            assert poll_due_task.apply().get() >= 1
+            assert poll_due_task.apply().get() == 0
+
+    def counts():
+        response = client.get("/v1.0/m8flow/process-instances?per_page=100", headers=admin_headers)
+        assert response.status_code == 200, response.json
+        return Counter(row["process_model_identifier"] for row in response.json["results"])
+
+    receivers = ("receive-signal-a", "receive-a-copy", "receive-either-signal", "receive-both-signals", "receive-a-draft")
+    for sender, expected in (
+        ("a", (1, 1, 1, 0, 0)),
+        ("a", (2, 2, 2, 0, 0)),
+        ("b", (2, 2, 3, 1, 0)),
+        ("b", (2, 2, 4, 1, 0)),
+        ("a", (3, 3, 5, 2, 0)),
+    ):
+        throw(sender)
+        actual = counts()
+        assert tuple(actual[f"finance/{model_id}"] for model_id in receivers) == expected
+
+    parallel_path = base_path + "receive-both-signals"
+    throw("a")
+    throw("b", poll=False)
+    detail = client.get(parallel_path, headers=headers)
+    paused = client.put(parallel_path, headers=revision(detail), json={"status": "paused"})
+    assert paused.status_code == 200, paused.json
+    resumed = client.put(parallel_path, headers=revision(paused), json={"status": "published"})
+    assert resumed.status_code == 200, resumed.json
+    assert poll_due_task.apply().get() >= 1
+    assert counts()["finance/receive-both-signals"] == 3
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 3
+    throw("a")
+    assert counts()["finance/receive-both-signals"] == 4
+
+    # A draft edit leaves the active release's progress intact, but deploying
+    # the replacement starts a new cycle even when the signal names match.
+    throw("a")
+    detail = client.get(parallel_path, headers=headers)
+    file_path = f"{parallel_path}/files/receive-both-signals.bpmn"
+    source = client.get(file_path, headers=headers)
+    assert source.status_code == 200, source.json
+    saved = client.put(
+        file_path, headers=revision(detail), content_type="application/octet-stream",
+        data=source.data.replace(b'name="Complete"', b'name="Complete new release"'),
+    )
+    assert saved.status_code == 200, saved.json
+    assert saved.json["has_unpublished_changes"] is True
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 5
+    throw("a")
+    replaced = client.post(f"{parallel_path}/publish", headers=revision(saved))
+    assert replaced.status_code == 200, replaced.json
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 5
+    throw("a")
+    assert counts()["finance/receive-both-signals"] == 6
+
+
+def test_backfill_deploys_existing_published_signal_receiver(db_session):
+    from sqlalchemy import select
+
+    from m8flow_core import api
+    from m8flow_core.models.signals import SignalSubscriptionModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.catalog import versions
+
+    if not hasattr(api, "reconcile_signal_start_definitions"):
+        pytest.skip("requires the core release with Parallel Multiple Signal Starts")
+
+    ensure_tenant(db_session, tenant_id="t1", slug="t1", name="t1")
+    sample = Path(__file__).resolve().parents[5] / "docs/examples/signal-starts/receive-both-signals.bpmn"
+    contents = versions.snapshot({sample.name: sample.read_bytes()}, primary=sample.name)
+    for model_id, status in (("finance/enabled", "published"), ("finance/draft", "draft")):
+        versions.initialize(
+            db_session, "t1", model_id, contents, status=status, display_name=model_id, description="",
+        )
+
+    workflow.backfill_signal_starts(db_session, tenant_id="t1")
+    workflow.backfill_signal_starts(db_session, tenant_id="t1")
+    starts = list(db_session.scalars(select(SignalSubscriptionModel).where(
+        SignalSubscriptionModel.m8f_tenant_id == "t1", SignalSubscriptionModel.active.is_(True),
+    )))
+    assert len(starts) == 2
+    assert {row.process_model_identifier for row in starts} == {"finance/enabled"}
+    assert {row.signal_name for row in starts} == {"New customer", "Customer profile ready"}
 
 
 def test_template_import_rejects_complex_gateway_and_stores_nothing(client, db_session, app, tmp_path, monkeypatch):

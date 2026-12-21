@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="receive_both_signals_definitions" targetNamespace="urn:m8flow:examples:signal-starts">
+  <bpmn:signal id="receive_both_signals_signal_A" name="New customer" />
+  <bpmn:signal id="receive_both_signals_signal_B" name="Customer profile ready" />
+  <bpmn:process id="receive_both_signals" name="Receive both signals" isExecutable="true">
+    <bpmn:startEvent id="receive_both_signals_node_0" name="Receive A and B" parallelMultiple="true">
+      <bpmn:outgoing>receive_both_signals_flow_0</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="receive_both_signals_node_0_A" signalRef="receive_both_signals_signal_A" />
+      <bpmn:signalEventDefinition id="receive_both_signals_node_0_B" signalRef="receive_both_signals_signal_B" />
+    </bpmn:startEvent>
+    <bpmn:endEvent id="receive_both_signals_node_1" name="Complete">
+      <bpmn:incoming>receive_both_signals_flow_0</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="receive_both_signals_flow_0" sourceRef="receive_both_signals_node_0" targetRef="receive_both_signals_node_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="receive_both_signals_diagram">
+    <bpmndi:BPMNPlane id="receive_both_signals_plane" bpmnElement="receive_both_signals">
+      <bpmndi:BPMNShape id="receive_both_signals_node_0_di" bpmnElement="receive_both_signals_node_0"><dc:Bounds x="120" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="receive_both_signals_node_1_di" bpmnElement="receive_both_signals_node_1"><dc:Bounds x="284" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="receive_both_signals_flow_0_di" bpmnElement="receive_both_signals_flow_0"><di:waypoint x="156" y="128" /><di:waypoint x="284" y="128" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
