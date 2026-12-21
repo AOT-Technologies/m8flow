@@ -204,6 +204,7 @@ export function fetchProcessInstanceTask(
 }
 
 export type ProcessInstanceEventRow = {
+  assignment?: import('./tasksApi').TaskAssignmentEvent;
   /** Null for rows the backend synthesized from task rows (core logs no event for them). */
   id: number | null;
   task_guid: string | null;

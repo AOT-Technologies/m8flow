@@ -7,7 +7,7 @@ import pytest
 
 from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
-from m8flow_backend.catalog.collaboration import collaboration_participants
+from m8flow_backend.catalog.collaboration import collaboration_participants, start_conditions
 from m8flow_backend.errors import ApiError
 
 
@@ -117,8 +117,9 @@ def test_collaboration_rejects_unvalidated_correlation_metadata(collaboration_xm
                 if child.tag.endswith("}messageEventDefinition"):
                     parent.remove(child)
         xml = ElementTree.tostring(root, encoding="unicode")
-    with pytest.raises(ApiError, match=f"Unsupported BPMN construct: {element}") as error:
+    with pytest.raises(ApiError) as error:
         _reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"
     assert error.value.status_code == 400
 
 
@@ -129,13 +130,28 @@ def test_ordinary_model_without_messages_rejects_correlation_metadata(element):
         f'<{element} id="unsupported"/><process id="plain" isExecutable="true"/>'
         '</definitions>'
     )
-    with pytest.raises(ApiError, match=f"Unsupported BPMN construct: {element}"):
+    with pytest.raises(ApiError) as error:
         _reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"
 
 
 def test_external_correlation_model_still_validates():
     xml = (Path(__file__).resolve().parents[2] / "fixtures/message_waiting.bpmn").read_text(encoding="utf-8")
     _reject_unsupported_constructs(xml)
+
+
+def test_collaboration_accepts_validated_correlation_and_python_expressions():
+    xml = (Path(__file__).resolve().parents[2] / "fixtures/correlated-collaboration.bpmn").read_text(encoding="utf-8")
+    _reject_unsupported_constructs(xml)
+    with pytest.raises(ApiError, match="Invalid Python correlation expression"):
+        _reject_unsupported_constructs(xml.replace("order['id']", "order["))
+
+
+def test_collaboration_correlation_stays_rejected_on_an_older_core(monkeypatch):
+    monkeypatch.setattr(catalog.api, "CorrelateMessageCommand", type("OldCommand", (), {}))
+    xml = (Path(__file__).resolve().parents[2] / "fixtures/correlated-collaboration.bpmn").read_text(encoding="utf-8")
+    with pytest.raises(ApiError, match="Unsupported BPMN construct: correlationProperty"):
+        _reject_unsupported_constructs(xml)
 
 
 @pytest.mark.parametrize("name", ["malformed", "message-event", "compensation-event"])
@@ -280,3 +296,20 @@ def test_external_correlation_rejects_event_subprocess_catch_without_correlation
     with pytest.raises(ApiError, match="correlation key") as error:
         _reject_unsupported_constructs(xml)
     assert error.value.error_code == "unsupported_bpmn"
+
+
+def test_conditional_only_pool_in_two_pool_collaboration_is_not_startable(collaboration_xml):
+    """Out of scope: two-pool collaborations cannot collect start data, so a
+    conditional-only participant stays disabled and gets no start dialog."""
+    xml = collaboration_xml.replace(
+        '<bpmn:startEvent id="OrderStart"/>',
+        '<bpmn:startEvent id="OrderStart"><bpmn:conditionalEventDefinition>'
+        '<bpmn:condition xsi:type="bpmn:tFormalExpression" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">stock_level &lt; 10</bpmn:condition>'
+        "</bpmn:conditionalEventDefinition></bpmn:startEvent>",
+    )
+    assert collaboration_participants(xml) == [
+        {"id": "Order", "name": "Order", "startable": False},
+        {"id": "Fulfilment", "name": "Fulfilment", "startable": True},
+    ]
+    assert start_conditions(xml) is None

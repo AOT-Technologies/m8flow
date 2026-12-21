@@ -41,7 +41,8 @@ GLOBAL_GROUP = "super-admin"
 # Version 8 lets tenant admins read tenant-scoped named configuration values.
 # Version 9 lets submitters read task data of their own instances.
 # Version 10 adds the tenant-admin message correlation grant.
-TENANT_PERMISSION_SEED_VERSION = 10
+# Version 11 lets tenant admins manage task assignments (task.override).
+TENANT_PERMISSION_SEED_VERSION = 11
 
 # Permission-target URI macros used in config/permissions/m8flow.yml, expanded
 # to the same wildcard targets m8flow-core seeds. Kept in sync with the

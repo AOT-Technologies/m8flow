@@ -34,6 +34,7 @@ def user_from_representation(payload: dict[str, Any]) -> User:
         username=username.strip() if isinstance(username, str) and username.strip() else None,
         email=email.strip() if isinstance(email, str) and email.strip() else None,
         display_name=display,
+        enabled=payload.get("enabled", True) is True,
     )
 
 

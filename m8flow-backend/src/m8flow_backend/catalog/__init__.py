@@ -32,6 +32,7 @@ from m8flow_backend.catalog.collaboration import (
     CollaborationParticipant,
     collaboration_participants,
     is_bpmn_event_definition,
+    start_conditions,
 )
 from m8flow_backend.observability.log_sanitize import sanitize_log_value
 from m8flow_backend import workflow
@@ -609,9 +610,8 @@ def _bpmn_processes_for_model(*, tenant_id: str, process_model_identifier: str) 
     return processes
 
 
-def model_collaboration_participants(
-    *, tenant_id: str, process_model_identifier: str
-) -> list[CollaborationParticipant] | None:
+def _startable_primary_bpmn(*, tenant_id: str, process_model_identifier: str) -> str | None:
+    """Primary BPMN of the published release (or on-disk model), or None."""
     try:
         session = versions.request_session()
         model = versions.state(session, tenant_id, process_model_identifier)
@@ -620,11 +620,23 @@ def model_collaboration_participants(
             if entry is None:
                 return None
             name = versions.primary_bpmn(entry.contents, entry.model_id)
-            return collaboration_participants(versioned.bpmn_xml(entry.contents, name)) if name else None
+            return versioned.bpmn_xml(entry.contents, name) if name else None
         primary = read_primary_bpmn(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
     except ApiError:
         return None
-    return collaboration_participants(primary[1]) if primary else None
+    return primary[1] if primary else None
+
+
+def model_collaboration_participants(
+    *, tenant_id: str, process_model_identifier: str
+) -> list[CollaborationParticipant] | None:
+    xml = _startable_primary_bpmn(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
+    return collaboration_participants(xml) if xml else None
+
+
+def model_start_conditions(*, tenant_id: str, process_model_identifier: str) -> list[str] | None:
+    xml = _startable_primary_bpmn(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
+    return start_conditions(xml) if xml else None
 
 
 def list_group_ids(*, tenant_id: str) -> list[str]:
@@ -1475,14 +1487,23 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
         raise ApiError(
             "unsupported_bpmn", "The installed core does not support external Receive Task messages", 400,
         )
+    if receive_tasks and collaboration_participants(xml):
+        raise ApiError(
+            "unsupported_bpmn", "External Receive Task messages require a single-process definition", 400,
+        )
+    has_correlation = any(next(root.iter(BPMN + name), None) is not None for name in correlation_constructs)
+    correlation_capable = hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key")
+    if has_correlation and correlation_capable:
+        try:
+            api.validate_message_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+        for name in correlation_constructs:
+            supported_messages.update(root.iter(BPMN + name))
     if receive_tasks or next(root.iter(BPMN + "messageEventDefinition"), None) is not None:
         routes_new_catches = _core_delivers_boundary_and_event_subprocess_messages()
         participants = collaboration_participants(xml)
         if participants:
-            if receive_tasks:
-                raise ApiError(
-                    "unsupported_bpmn", "External Receive Task messages require a single-process definition", 400,
-                )
             process_ids = {participant["id"] for participant in participants}
             # Core supports a single message definition on a top-level event
             # of an executable participant, or on the start of a top-level
@@ -1522,8 +1543,7 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                 if routes_new_catches or parent.tag == BPMN + "intermediateCatchEvent"
                 for definition in parent.findall(BPMN + "messageEventDefinition")
             )
-            # These elements are supported only by the external-correlation
-            # validator. Collaboration delivery has no correlation-key contract.
+            # Ordinary models also work with the older external-only validator.
             for name in correlation_constructs:
                 supported_messages.update(root.iter(BPMN + name))
     for element in root.iter():
@@ -1535,6 +1555,12 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                 and element.tag != BPMN + "compensateEventDefinition"
             ):
                 raise ApiError("unsupported_bpmn", f"Unsupported BPMN construct: {construct}", 400)
+
+    if correlation_capable and not has_correlation and collaboration_participants(xml):
+        try:
+            api.validate_message_bpmn(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
 
     return root
 

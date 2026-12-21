@@ -97,6 +97,7 @@ jobs:
               tests/integration/test_message_correlation.py \
               tests/integration/test_schema_matches_core.py \
               tests/integration/test_collaboration.py \
+              tests/integration/test_collaboration_correlation.py \
               tests/integration/test_signal_gateway.py \
               tests/integration/test_data_stores.py \
               tests/integration/test_catalog_migration.py \

@@ -3,8 +3,8 @@
 Send `POST /v2.0/m8flow/task-review/search` through the Formsflow gateway. Forward
 the reviewer's credentials and the `m8flow_selected_tenant` cookie. Use the M8Flow
 tenant row ID in `tenantId` when making a super-admin query. For a regular reviewer,
-the server derives the tenant and task visibility from the selected tenant and
-candidate assignments.
+the server derives the tenant and task visibility from the selected tenant,
+task ownership, and candidate assignments when the reviewer has the inbox read grant.
 
 ```json
 {

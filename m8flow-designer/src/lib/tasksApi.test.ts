@@ -7,10 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./api', () => ({
   apiGet: vi.fn(),
   apiFetch: vi.fn(),
+  checkPermissions: vi.fn(),
 }));
 
-import { apiFetch, apiGet } from './api';
+import { apiFetch, apiGet, checkPermissions } from './api';
 import {
+  checkTaskAssignmentActions,
   fetchTaskReviewDetail,
   fetchTaskReviewList,
   submitTaskReview,
@@ -24,6 +26,26 @@ const mockApiFetch = apiFetch as unknown as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe('checkTaskAssignmentActions', () => {
+  it.each([true, false])('only offers reassignment when assignee lookup is allowed (%s)', async (canList) => {
+    const base = '/m8flow/task-review/42';
+    vi.mocked(checkPermissions).mockResolvedValue({
+      [`${base}/assignees`]: { GET: canList },
+      [`${base}/reassign`]: { POST: true },
+      [`${base}/unclaim`]: { POST: true },
+    });
+
+    const actions = await checkTaskAssignmentActions(42);
+
+    expect(checkPermissions).toHaveBeenCalledWith(expect.objectContaining({
+      [`${base}/assignees`]: ['GET'],
+      [`${base}/reassign`]: ['POST'],
+    }));
+    expect(actions.has('reassign')).toBe(canList);
+    expect(actions.has('unclaim')).toBe(true);
+  });
 });
 
 describe('taskReviewListPath', () => {

@@ -116,7 +116,7 @@ def _guard(session, task):
     )
 
 
-def _link(session, task, *, status="pending", expires_at_in_seconds=None, tenant_id=None):
+def _link(session, task, *, status="pending", expires_at_in_seconds=None, tenant_id=None, recipient_user_id=1):
     """A secure-link row for `task`, as ExternalFormService.create_requests_for_task writes it."""
     from m8flow_backend.models.external_form_request import ExternalFormRequestModel
 
@@ -126,7 +126,7 @@ def _link(session, task, *, status="pending", expires_at_in_seconds=None, tenant
             reference_id=f"ref-{task.id}-{status}",
             process_instance_id=task.process_instance_id,
             task_guid=task.task_guid,
-            recipient_user_id=1,
+            recipient_user_id=recipient_user_id,
             email="recipient@example.test",
             external_form_url="https://forms.example/f1",
             status=status,
@@ -156,6 +156,49 @@ def test_allows_the_external_form_submission_path(app, db_session):
     with app.test_request_context("/"):
         setattr(g, EXTERNAL_FORM_COMPLETION_FLAG, True)
         _guard(db_session, task)  # must not raise
+
+
+def test_external_form_completion_guard_follows_a_recorded_task_handoff(app, db_session):
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+
+    task = _human_task(db_session, json_metadata=EXTERNAL_FORM_METADATA)
+    _link(db_session, task)
+    task.actual_owner_id = 2
+    task.claimed_at = datetime.fromtimestamp(50, timezone.utc)
+    db_session.flush()
+
+    with app.test_request_context("/"):
+        # Ordinary claims still honor the existing secure-link requirement.
+        with pytest.raises(ApiError, match="external form"):
+            _guard(db_session, task)
+
+        def record(event_type, seconds):
+            db_session.add(ProcessInstanceEventModel(
+                m8f_tenant_id=TENANT,
+                process_instance_id=task.process_instance_id,
+                task_guid=task.task_guid,
+                event_type=event_type,
+                user_id=1,
+                occurred_at=datetime.fromtimestamp(seconds, timezone.utc),
+                assignment={"work_item_id": task.id, "from_user_id": 1, "to_user_id": 2},
+            ))
+            db_session.flush()
+
+        record("task_claimed", 40)
+        # The handoff is found even when its time doesn't match claimed_at exactly.
+        record("task_reassigned", 49.9995)
+        _guard(db_session, task)
+
+        _link(db_session, task, status="notified", recipient_user_id=2)
+        with pytest.raises(ApiError, match="external form"):
+            _guard(db_session, task)
+
+        # A later ordinary claim brings back the original secure-link rule.
+        task.actual_owner_id = 3
+        record("task_unclaimed", 60)
+        record("task_claimed", 61)
+        with pytest.raises(ApiError, match="external form"):
+            _guard(db_session, task)
 
 
 def test_allows_an_ordinary_user_task(app, db_session):

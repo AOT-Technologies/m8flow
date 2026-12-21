@@ -13,8 +13,12 @@ from alembic.script import ScriptDirectory
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
 _PREVIOUS_HEAD = "b6c7d8e9f0a1"
 _SIGNAL_START_HEAD = "host_signal_start_backfill"
+_RETRY_HEAD = "core_task_retry_attempt"
 _HEAD = "task_search_variables"
-_CORE_RELEASE_REVISIONS = {"core_conditional_start_schema", "core_signal_start_progress", _SIGNAL_START_HEAD}
+_CORE_RELEASE_REVISIONS = {
+    "core_conditional_start_schema", "core_signal_start_progress", _SIGNAL_START_HEAD,
+    "task_assignment", _RETRY_HEAD,
+}
 _FINAL_REVISIONS = {
     "merge_message_run_stats", "d8e9f0a1b2c3", "merge_message_error_timestamp",
     "a3f4e5d6c7b8", "b6c7d8e9f0a1", "merge_message_runtime_schema",
@@ -226,10 +230,14 @@ def test_core_upgrade_preserves_the_installed_data_store_revision():
 def test_core_schema_is_installed_before_signal_start_backfill():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
     assert script.get_revision(_SIGNAL_START_HEAD).down_revision == "core_signal_start_progress"
-    assert _required_revisions(script, "core_signal_start_progress") == {_SIGNAL_START_HEAD, _HEAD}
+    assert _required_revisions(script, "core_signal_start_progress") == {
+        _SIGNAL_START_HEAD, "task_assignment", _RETRY_HEAD, _HEAD,
+    }
+    assert _required_revisions(script, _SIGNAL_START_HEAD) == {"task_assignment", _RETRY_HEAD, _HEAD}
+    assert script.get_revision(_RETRY_HEAD).down_revision == "task_assignment"
 
 
-def test_task_search_is_the_only_upgrade_from_the_signal_start_head():
+def test_task_search_is_the_only_upgrade_from_the_retry_head():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
-    assert script.get_revision(_HEAD).down_revision == _SIGNAL_START_HEAD
-    assert _required_revisions(script, _SIGNAL_START_HEAD) == {_HEAD}
+    assert script.get_revision(_HEAD).down_revision == _RETRY_HEAD
+    assert _required_revisions(script, _RETRY_HEAD) == {_HEAD}

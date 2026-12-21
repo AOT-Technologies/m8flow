@@ -859,9 +859,8 @@ def _not_started_instance(db_session, tenant, user):
 
 @pytest.mark.parametrize("starter_role", ["admin", "user"])
 def test_failed_start_recovery_moves_the_instance_to_error(db_session, starter_role):
-    """Core commits a new instance before running it and only moves it to Error
-    for a service-task failure; a failing script left it not_started. The
-    recovery runs on its own session, as in the app after a failed start. A
+    """Simulate a failed start that committed only the initial instance. The
+    fallback recovery runs on its own session, as in the app after a failed start. A
     starter with only the ``user`` role (start, claim, complete) gets the same
     result: recording the failure needs no rights beyond starting."""
     from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
@@ -993,9 +992,10 @@ def test_failed_start_recovery_marks_only_its_own_instance(db_session):
 
 def test_super_admin_start_failure_in_another_tenant_reaches_error(db_session, tmp_path, monkeypatch):
     """A super-admin starts in a tenant they don't belong to through a temporary
-    membership. The recovery runs in its own session after that scope ended, so
-    it must take the same membership or core rejects the Error transition."""
+    membership. The host attaches the failure message to core's committed Error
+    state without recording another failure event, and restores membership."""
     from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
     from m8flow_core.models.user import UserModel
     from m8flow_core.services.tenant_users import tenant_identifiers_for, user_belongs_to_tenant
 
@@ -1044,6 +1044,10 @@ def test_super_admin_start_failure_in_another_tenant_reaches_error(db_session, t
     assert f"Process instance {failed_id} is now in Error." in raised.value.message
     errors = workflow.list_instance_errors(db_session, tenant_id=tenant.id, process_instance_id=failed_id)
     assert len(errors) == 1 and errors[0][1].startswith("Explode: Exception:boom at start")
+    failed_events = db_session.query(ProcessInstanceEventModel).filter_by(
+        process_instance_id=failed_id, event_type="task_failed"
+    ).all()
+    assert [event.task_guid for event in failed_events] == [errors[0][0]]
     root = db_session.get(UserModel, root.id)
     assert root.external_user_id == external_user_id_before
     assert not user_belongs_to_tenant(root, tenant_identifiers_for(db_session, tenant.id))
@@ -1089,10 +1093,13 @@ def test_failed_recovery_write_rolls_back_before_restoring_temporary_membership(
     from sqlalchemy import text
 
     from m8flow_backend.authorization import HostAuthorizationPolicy
-    from m8flow_backend.errors import ApiError
-
     tenant, root = _cross_tenant_super_admin(db_session, tmp_path, monkeypatch)
     external_user_id_before = root.external_user_id
+    # Exercise the fallback when core committed the initial instance but did
+    # not independently commit its failure state.
+    instance = _not_started_instance(db_session, tenant, root)
+    instance_id = instance.id
+    db_session.commit()
 
     if failing_write == "task_failed event":
         real_execute_command = workflow.api.execute_command
@@ -1111,20 +1118,17 @@ def test_failed_recovery_write_rolls_back_before_restoring_temporary_membership(
         monkeypatch.setattr(workflow, "_record_process_instance_error", _failing_record)
 
     with workflow.api.authorization_policy_scope(HostAuthorizationPolicy()):
-        with pytest.raises(ApiError) as raised:
-            workflow.start(
-                db_session,
-                tenant_id=tenant.id,
-                user_id=root.id,
-                process_model_identifier="examples/fails-at-start",
-            )
+        assert workflow._error_instance_after_failed_start_script(
+            tenant_id=tenant.id,
+            user_id=root.id,
+            process_model_identifier="examples/fails-at-start",
+            exc=_failed_start_script_error(instance_id),
+        ) is None
 
     db_session.expire_all()
     root = db_session.get(UserModel, root.id)
     assert root.external_user_id == external_user_id_before
     assert not user_belongs_to_tenant(root, tenant_identifiers_for(db_session, tenant.id))
-    assert raised.value.status_code == 422
-    assert raised.value.process_instance_id is None
     (instance,) = db_session.query(ProcessInstanceModel).filter_by(m8f_tenant_id=tenant.id).all()
     assert instance.status == ProcessInstanceStatus.not_started.value
     assert (
@@ -1173,34 +1177,43 @@ def test_start_failure_message_is_redacted_even_without_an_instance(db_session, 
 def test_failing_to_record_a_start_failure_still_reports_the_script_error(
     db_session, tmp_path, monkeypatch
 ):
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+    from m8flow_core.models.user import UserModel
+    from m8flow_core.services.tenant_users import tenant_identifiers_for, user_belongs_to_tenant
+
+    from m8flow_backend.authorization import HostAuthorizationPolicy
     from m8flow_backend.errors import ApiError
 
-    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
-    tenant, user = _seed_actor(db_session)
-    catalog.save(
-        db_session,
-        path="examples/fails-at-start",
-        xml=FAILS_AT_START_BPMN,
-        tenant_id=tenant.id,
-        user_id=user.id,
-    )
+    tenant, user = _cross_tenant_super_admin(db_session, tmp_path, monkeypatch)
+    external_user_id_before = user.external_user_id
 
     def _broken_record(*_args, **_kwargs):
         raise RuntimeError("error table unavailable")
 
     monkeypatch.setattr(workflow, "_record_process_instance_error", _broken_record)
 
-    with pytest.raises(ApiError) as raised:
-        workflow.start(
-            db_session,
-            tenant_id=tenant.id,
-            user_id=user.id,
-            process_model_identifier="examples/fails-at-start",
-        )
+    with workflow.api.authorization_policy_scope(HostAuthorizationPolicy()):
+        with pytest.raises(ApiError) as raised:
+            workflow.start(
+                db_session,
+                tenant_id=tenant.id,
+                user_id=user.id,
+                process_model_identifier="examples/fails-at-start",
+            )
 
     assert raised.value.status_code == 422
     assert "boom at start" in raised.value.message
-    assert raised.value.process_instance_id is None
+    failed_id = raised.value.process_instance_id
+    assert failed_id is not None
+    db_session.expire_all()
+    assert db_session.get(ProcessInstanceModel, failed_id).status == "error"
+    assert db_session.query(ProcessInstanceEventModel).filter_by(
+        process_instance_id=failed_id, event_type="task_failed"
+    ).count() == 1
+    user = db_session.get(UserModel, user.id)
+    assert user.external_user_id == external_user_id_before
+    assert not user_belongs_to_tenant(user, tenant_identifiers_for(db_session, tenant.id))
 
 
 @pytest.mark.parametrize("last_attempt_fails_a_task", [True, False])

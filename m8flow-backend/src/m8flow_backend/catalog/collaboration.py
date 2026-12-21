@@ -36,6 +36,33 @@ class CollaborationParticipant(TypedDict):
     startable: bool
 
 
+def start_conditions(source: str) -> list[str] | None:
+    """Condition expressions when every start event of the executable processes is
+    conditional only, else None. Collaborations with two or more executable pools
+    return None: they start through the participant picker. A single pool takes
+    the ordinary start path, so its conditions are returned."""
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    try:
+        root = etree.fromstring(source.encode("utf-8"), parser)
+    except etree.XMLSyntaxError:
+        return None
+    if root.find(BPMN + "collaboration") is not None and collaboration_participants(source) is not None:
+        return None
+    starts = [
+        event
+        for process in root.findall(BPMN + "process")
+        if process.get("isExecutable") in {"true", "1"}
+        for event in process.findall(BPMN + "startEvent")
+    ]
+    conditions = []
+    for event in starts:
+        definitions = [child for child in event if is_bpmn_event_definition(child.tag)]
+        if len(definitions) != 1 or definitions[0].tag != BPMN + "conditionalEventDefinition":
+            return None
+        conditions.append(definitions[0].findtext(BPMN + "condition", "").strip())
+    return conditions or None
+
+
 def collaboration_participants(
     source: str, *, strict: bool = False
 ) -> list[CollaborationParticipant] | None:

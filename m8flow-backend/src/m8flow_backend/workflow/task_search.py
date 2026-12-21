@@ -61,7 +61,7 @@ def _date(value: str, field: str) -> datetime:
     raise _invalid(field, "Expected an ISO-8601 timestamp with an offset")
 
 
-def _search_source(tenant_id: str, candidate_id: int | None):
+def _search_source(tenant_id: str, candidate_id: int | None, include_candidates: bool):
     statement = (
         select(Item)
         .join(
@@ -88,13 +88,14 @@ def _search_source(tenant_id: str, candidate_id: int | None):
         .where(Item.m8f_tenant_id == tenant_id)
     )
     if candidate_id is not None:
-        statement = statement.where(
-            exists().where(
+        visibility = Item.actual_owner_id == candidate_id
+        if include_candidates:
+            visibility = or_(visibility, exists().where(
                 WorkItemUserModel.m8f_tenant_id == Item.m8f_tenant_id,
                 WorkItemUserModel.work_item_id == Item.id,
                 WorkItemUserModel.user_id == candidate_id,
-            )
-        )
+            ))
+        statement = statement.where(visibility)
     return statement
 
 
@@ -228,10 +229,11 @@ def _count(session, statement) -> int:
 
 
 def search_tasks(
-    session, *, tenant_id: str, candidate_id: int | None, actor_id: int, body: dict
+    session, *, tenant_id: str, candidate_id: int | None, actor_id: int,
+    include_candidates: bool, body: dict,
 ):
     """Return a page, total and options inside the same authorized task scope."""
-    source = _search_source(tenant_id, candidate_id)
+    source = _search_source(tenant_id, candidate_id, include_candidates)
     filters = body.get("filters", {})
     statement = _apply_filters(source, filters, actor_id)
     sort = body.get("sort", {"by": "created_at", "dir": "desc"})
@@ -291,10 +293,11 @@ def search_tasks(
 
 
 def count_tasks(
-    session, *, tenant_id: str, candidate_id: int | None, actor_id: int, queries: list
+    session, *, tenant_id: str, candidate_id: int | None, actor_id: int,
+    include_candidates: bool, queries: list,
 ) -> list[dict]:
     """Count each query in the caller's authorized scope, in request order."""
-    source = _search_source(tenant_id, candidate_id)
+    source = _search_source(tenant_id, candidate_id, include_candidates)
     index, enabled = _variable_search(tenant_id)
     fields = None
     counts = []
