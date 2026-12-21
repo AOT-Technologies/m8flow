@@ -25,6 +25,7 @@ def require_permission(
     empty_response: object = None,
     forbidden_message: str | None = None,
     group_fallback: bool = True,
+    allow_claim_conflict: bool = False,
 ):
     """Route decorator that authorizes the current request through the same
     `allow_uri` policy every controller already calls inline. Authentication
@@ -55,6 +56,9 @@ def require_permission(
     YAML must be the only non-super-admin grant — tenant registry reads are
     super-admin-only, and the editor/tenant-admin identifier fallback would
     otherwise allow those roles through.
+
+    `allow_claim_conflict` lets the task claim endpoint report a conflict for
+    an otherwise authorized claimant. Capability checks retain the default.
 
     Where a controller already uses `@handle_api_errors`, apply it *outside*
     `@require_permission` so the ApiError raised on deny is still converted
@@ -91,6 +95,7 @@ def require_permission(
                 resolved_uri,
                 session=session,
                 group_fallback=group_fallback,
+                allow_claim_conflict=allow_claim_conflict,
             ):
                 return view(*args, **kwargs)
             return _deny(on_deny, forbidden_message, empty_response)

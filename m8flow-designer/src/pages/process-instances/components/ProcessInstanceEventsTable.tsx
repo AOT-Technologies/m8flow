@@ -166,6 +166,20 @@ export function ProcessInstanceEventsTable({
             <span className="min-w-0 break-all">{event.event_type}</span>
           </Pill>
         );
+        if (event.assignment) {
+          return (
+            <div className="space-y-1">
+              {pill}
+              <p className="break-words text-xs text-muted-foreground">
+                {t('taskReview.assignment.transition', {
+                  from: event.assignment.from_name ?? t('taskReview.assignment.unassigned'),
+                  to: event.assignment.to_name ?? t('taskReview.assignment.unassigned'),
+                })}
+                {event.assignment.comment ? ` · ${event.assignment.comment}` : ''}
+              </p>
+            </div>
+          );
+        }
         if (!failed) return pill;
         return (
           <button

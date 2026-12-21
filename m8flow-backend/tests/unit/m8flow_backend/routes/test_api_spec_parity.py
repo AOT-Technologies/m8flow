@@ -19,12 +19,11 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # documentation-only fields and deployment/version metadata. Keep this fixed
 # so V1 cannot silently drift when V1 and V2 are edited together.
 # Approved V1 changes: additive ExternalFormNotification response fields
-# (effective_status, stuck_sending, resendable, task_name, task_title) and the
-# optional manual_start_available property on process model responses, plus the
-# optional collaborationCorrelationKey request field on POST /messages/correlate;
-# optional process-start ``variables``, the process-model ``start_conditions``
-# field, and the start route's 422 (start_condition_not_met) response.
-_LEGACY_V1_CONTRACT_SHA256 = "1c3a6cd50ac7e5e6fa78a3a9edbcf4966afbe8b467a0ff0adb4f4c3f0cffc556"
+# (effective_status, stuck_sending, resendable, task_name, task_title), optional
+# manual_start_available and collaborationCorrelationKey, task assignment
+# filters, response fields and assignees/assignment-action routes, optional
+# process-start variables, start_conditions, and the start route's 422 response.
+_LEGACY_V1_CONTRACT_SHA256 = "0d20f7f41384555641c167ed67531dc8b565d980d7f160e82e88da563cfa31a8"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

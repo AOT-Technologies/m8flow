@@ -16,6 +16,7 @@ import { backendFetch } from './helpers/backendApi';
 import { KEYCLOAK_BASE_URL, SHARED_REALM } from './helpers/fixtures';
 import { createMockModel, setModelStatus } from './helpers/mockCatalog';
 import {
+  claimInUi,
   completeTask,
   completeTaskInUi,
   hasTaskFor,
@@ -245,6 +246,7 @@ test.describe('Process flow: ways to create and run a process', { tag: ['@workfl
         const instanceId = await startFromModelPage(sub, route);
         const task = await waitForTask(sub, instanceId, 'Submit WFH Request');
         await sub.goto(`/task-review/${task.id}`);
+        await claimInUi(sub);
         await sub.getByLabel('WFH Date').fill('2026-12-01');
         await sub.getByLabel('Reason for WFH').fill(`E2E reason for working from home ${flow.stamp}`);
         await sub.getByRole('button', { name: 'Submit', exact: true }).click();
@@ -255,6 +257,7 @@ test.describe('Process flow: ways to create and run a process', { tag: ['@workfl
       await withPage(browser, reviewerCredentials(), async (rev) => {
         const task = await waitForTask(rev, id, 'Review WFH Request');
         await rev.goto(`/task-review/${task.id}`);
+        await claimInUi(rev);
         await rev.getByRole('combobox', { name: /^Decision/ }).click();
         await rev.getByRole('option').filter({ hasText: path.option }).first().click();
         await rev.getByRole('button', { name: 'Submit', exact: true }).click();
@@ -674,6 +677,7 @@ test.describe('Process flow: ways to create and run a process', { tag: ['@workfl
     await page.goto(`/task-review/${task.id}`);
     await expect(page.getByRole('heading', { level: 1, name: taskTitle(task), exact: true })).toBeVisible();
 
+    await claimInUi(page);
     await expect(page.getByLabel('Request title')).toHaveAttribute('type', 'text');
     await expect(page.getByLabel('Amount')).toHaveAttribute('type', 'number');
     await expect(page.getByLabel('Due date')).toHaveAttribute('type', 'date');
@@ -712,6 +716,7 @@ test.describe('Process flow: ways to create and run a process', { tag: ['@workfl
     const task = await waitForTask(page, id);
     await page.goto(`/task-review/${task.id}`);
     await expect(page.getByRole('heading', { name: 'Task Form', exact: true })).toBeVisible();
+    await claimInUi(page);
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page).toHaveURL(urlPathEndsWith('/task-review'));

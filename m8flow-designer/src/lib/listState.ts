@@ -16,7 +16,7 @@ const PREFIX = 'm8flow_list_state:';
 export const LIST_QUERY_KEYS = {
   '/processes': ['search', 'status', 'sort', 'owner', 'group', 'groupTenantId', 'page', 'perPage'],
   '/process-instances': ['search', 'status', 'completed', 'startedBy', 'scope', 'sort', 'page', 'perPage'],
-  '/task-review': ['page', 'perPage', 'sort'],
+  '/task-review': ['page', 'perPage', 'sort', 'assignment'],
   '/templates': ['search', 'visibility', 'order', 'page', 'view'],
   '/tenants': ['search', 'field', 'status', 'sort', 'dir'],
   '/tenant-management': ['tab', 'search', 'page'],
