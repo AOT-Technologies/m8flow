@@ -3638,10 +3638,6 @@ def test_start_variables_keep_their_types(start_invoice, client, db_session, tmp
     assert stored == {"stock_level": "5", "reference": "'123'", "urgent": "true", "note": '"it\'s"'}
 
 
-@pytest.mark.skipif(
-    not hasattr(__import__("m8flow_core.errors").errors, "StartConditionNotMetError"),
-    reason="core checks conditional starts from the release that adds StartConditionNotMetError",
-)
 @pytest.mark.parametrize("variables", [None, {"stock_level": 50}, {"other": 1}])
 def test_unmet_start_condition_starts_nothing(start_invoice, client, db_session, tmp_path, monkeypatch, variables):
     from sqlalchemy import func, select

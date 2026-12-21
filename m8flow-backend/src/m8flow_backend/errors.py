@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import m8flow_core.errors as core_errors
 from m8flow_core import api
 from m8flow_core.errors import (
     AuthorizationError,
@@ -14,12 +13,9 @@ from m8flow_core.errors import (
     InvalidStateError,
     NotFoundError,
     ServiceTaskExecutionError,
+    StartConditionNotMetError,
     ValidationError,
 )
-
-# Raised by core releases that check conditional start events before creating
-# an instance; absent from older releases, which never raise it.
-_START_CONDITION_NOT_MET = getattr(core_errors, "StartConditionNotMetError", ())
 
 
 class ApiError(Exception):
@@ -75,7 +71,7 @@ def map_bpmn_error(exc: BpmnCoreError) -> ApiError:
         return ApiError("not_found", str(exc), 404)
     if isinstance(exc, InvalidStateError):
         return ApiError("invalid_state", str(exc), 409)
-    if isinstance(exc, _START_CONDITION_NOT_MET):
+    if isinstance(exc, StartConditionNotMetError):
         return ApiError("start_condition_not_met", str(exc), 422)
     if isinstance(exc, ValidationError):
         return ApiError("validation_error", str(exc), 400)
