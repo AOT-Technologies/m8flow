@@ -38,6 +38,10 @@ _LIFECYCLE_COMMAND_KEYS = frozenset(
 )
 _PROCESS_START_COMMAND = "process.start"
 MESSAGE_CORRELATION_PATH = "/m8flow/messages/correlate"
+# Read-only inbox queries sent as POST bodies; they reuse the inbox read grant.
+_TASK_REVIEW_READ_POSTS = frozenset(
+    {"/m8flow/task-review-access/search", "/m8flow/task-review-access/count"}
+)
 _TASK_COMMAND_KEYS = frozenset({"task.claim", "task.complete"})
 # Lifecycle routes are POSTs that authorize as ``execute`` on the instance. Map
 # their paths the same way here, or permissions-check reads POST as ``create`` and
@@ -395,7 +399,7 @@ def allow_uri(
             db_session, user, _method_to_action(method), "tenant", path
         )
     action = _method_to_action(method)
-    if path == "/m8flow/task-review-access/search" and action == "create":
+    if path in _TASK_REVIEW_READ_POSTS and action == "create":
         action, path = "read", "/m8flow/task-review-access"
     if path == MESSAGE_CORRELATION_PATH and action == "create":
         action = "execute"

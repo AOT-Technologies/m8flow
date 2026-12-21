@@ -25,11 +25,15 @@ candidate assignments.
 }
 ```
 
-The response has `results` and `pagination.total`. Variable values are keyed by
-scope and name, for example `variables.process.amount`. An absent value has no
-key. With `include_filter_options`, the response also includes the authorized
-process, task, lane group, and variable choices. Task choices use BPMN IDs and
-include their process model identifiers. For form filters, Formsflow resolves
+The response has `results` and `pagination.total`. Each row has the work item
+`id`, `task_guid`, `process_model_identifier`, `task_name` (the BPMN task ID),
+`assignee_id` with the `assignee` name, and `lane_group` (`{id, name}` or null).
+Formsflow resolves a row's form from `process_model_identifier` and `task_name`.
+Variable values are keyed by scope and name, for example
+`variables.process.amount`. An absent value has no key. With
+`include_filter_options`, the response also includes the authorized process,
+task, lane group, and variable choices. Task choices use BPMN IDs and include
+their process model identifiers. For form filters, Formsflow resolves
 its form to the linked process and task IDs.
 
 Save the search criteria and column settings in Formsflow. Replay them as the
@@ -49,9 +53,61 @@ Use the V2 OpenAPI specification for the full schema.
 escape them with a backslash to search for them literally. Missing values match
 none of the operators. Variable dates accept an ISO date or a timestamp with an
 offset. Dates are normalized to UTC. An ISO date starts at midnight UTC.
+Sort `by` accepts `created_at`, `completed_at`, `task_title`, `process_model`,
+and `assignee` (by name). Rows without a sort value come last.
 To sort by a variable, use `{"by":"variable","scope":"process","name":"amount","type":"number","dir":"desc"}`.
 Completed work uses values captured at completion. Historical rows predating the
 index can have missing values.
+
+## Count tasks for saved filters
+
+Send `POST /v2.0/m8flow/task-review/count` to get the number of matching tasks
+without the tasks themselves, for example for the badge next to each saved
+filter. A request holds 1 to 50 queries. Each query has an `id` of your choice,
+plus optional `filters` and `variables` in the same form as a search. Super-admins
+add `tenantId`, as for search.
+
+```json
+{
+  "queries": [
+    {"id": "all-tasks"},
+    {"id": "finance-over-5000",
+     "filters": {"process_model_identifiers": ["finance/approval"]},
+     "variables": [{"scope": "process", "name": "amount", "type": "number", "operator": "gt", "value": 5000}]}
+  ]
+}
+```
+
+The response lists the counts in request order:
+`{"counts": [{"id": "all-tasks", "count": 42}, {"id": "finance-over-5000", "count": 7}]}`.
+Each count equals `pagination.total` for a search with the same criteria. An
+invalid criterion fails the whole request, and the error names its field, such as
+`queries.1.filters.created_from`. A variable predicate returns `503` while
+variable search is off for the tenant.
+
+## Map Camunda task queries
+
+Formsflow keeps its saved filters. To run one, translate the stored Camunda
+criteria and send them to search or count. When a filter has attribute
+sub-filters, combine the parent and child criteria first: m8flow combines every
+criterion with AND.
+
+| Camunda task query | m8flow |
+| --- | --- |
+| `processDefinitionKey`, `processDefinitionKeyIn` | `filters.process_model_identifiers` |
+| `taskDefinitionKey`, `taskDefinitionKeyIn` | `filters.task_identifiers` |
+| `candidateGroup`, `candidateGroups` | `filters.lane_group_ids` |
+| `assignee`, `assigneeExpression: ${currentUser()}` | `filters.assignee`: a user ID or `me` |
+| `unassigned: true` | `filters.assignee: "unassigned"` |
+| `nameLike` | `filters.task_title_contains` |
+| `createdAfter`, `createdBefore` | `filters.created_from`, `filters.created_to` |
+| `processVariables`, `taskVariables` | `variables` with `scope` `process` or `task` |
+| `sorting[0]` | `sort` |
+| `orQueries` of assignee or `${currentUserGroups()}` | No filter: the reviewer's candidate scope already applies |
+| `firstResult`, `maxResults` | `page`, `per_page` |
+
+m8flow has no equivalent for due date, follow-up date, priority, description,
+business key, or general `orQueries`, and it sorts by one key.
 
 ## Enable variable search for a tenant
 

@@ -181,7 +181,15 @@ def test_connexion_v1_and_v2_match_except_for_v2_task_search(client):
     assert search["post"]["requestBody"]["content"]["application/json"]["schema"] == (
         v2_document["components"]["schemas"]["TaskReviewSearch"]
     )
-    for name in ("TaskReviewSearch", "TaskReviewSearchRow", "TaskReviewFilterOption"):
+    count_path = "/task-review/count"
+    assert count_path not in v1_document["paths"]
+    count = v2_document["paths"].pop(count_path)
+    assert set(count) == {"post"}
+    assert count["post"]["operationId"] == "m8flow_backend.routes.task_review_controller.count_task_review"
+    for name in (
+        "TaskReviewSearch", "TaskReviewSearchRow", "TaskReviewFilterOption", "TaskReviewCount",
+        "TaskReviewFilters", "TaskReviewVariablePredicate",
+    ):
         assert name not in v1_document["components"]["schemas"]
         del v2_document["components"]["schemas"][name]
     assert v1_document == v2_document

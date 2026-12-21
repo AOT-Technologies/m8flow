@@ -25,7 +25,7 @@ from m8flow_backend.auth.tenant_context import (
     tenant_id_from_selected_cookie,
     tenant_override_for_super_admin,
 )
-from m8flow_backend.workflow.task_search import search_tasks
+from m8flow_backend.workflow.task_search import count_tasks, search_tasks
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.tenant import M8flowTenantModel
 from m8flow_core.models.user import UserModel
@@ -193,24 +193,40 @@ def list_task_review():
     )
 
 
-@handle_api_errors
-@require_permission(group_fallback=False)
-def search_task_review(body: dict):
-    user = require_current_user()
-    session = g.db_session
-    super_admin = actor_is_super_admin(user)
-    if super_admin:
+def _search_scope(session: Any, user: UserModel, body: dict) -> tuple[str, int | None]:
+    """Return the search tenant and candidate. Super-admins name the tenant explicitly."""
+    if actor_is_super_admin(user):
         tenant_id = body.get("tenantId")
         if not tenant_id:
             raise ApiError("tenant_required", "tenantId is required for task search", 400)
         if session.get(M8flowTenantModel, tenant_id) is None:
             raise ApiError("not_found", "Tenant not found", 404)
         g.m8flow_tenant_id = tenant_id
-    else:
-        tenant_id = require_selected_tenant_id()
+        return tenant_id, None
+    return require_selected_tenant_id(), user.id
 
+
+@handle_api_errors
+@require_permission(group_fallback=False)
+def count_task_review(body: dict):
+    user = require_current_user()
+    session = g.db_session
+    tenant_id, candidate_id = _search_scope(session, user, body)
+    counts = count_tasks(
+        session, tenant_id=tenant_id, candidate_id=candidate_id,
+        actor_id=user.id, queries=body["queries"],
+    )
+    return success_response({"counts": counts})
+
+
+@handle_api_errors
+@require_permission(group_fallback=False)
+def search_task_review(body: dict):
+    user = require_current_user()
+    session = g.db_session
+    tenant_id, candidate_id = _search_scope(session, user, body)
     rows, total, values, options = search_tasks(
-        session, tenant_id=tenant_id, candidate_id=None if super_admin else user.id,
+        session, tenant_id=tenant_id, candidate_id=candidate_id,
         actor_id=user.id, body=body,
     )
     initiators = _initiator_name_by_instance(session, {row.process_instance_id for row in rows})
@@ -219,10 +235,14 @@ def search_task_review(body: dict):
     for row in rows:
         completed = row.completed and row.task_status == "COMPLETED"
         completer = row.completed_by_user if completed else None
+        owner = row.actual_owner
+        lane = row.lane_assignment
         results.append({
             "id": row.id,
+            "task_guid": row.task_guid,
             "task_title": row.task_title,
             "task_name": row.task_name,
+            "process_model_identifier": row.process_instance.process_model_identifier,
             "process_model_display_name": row.process_model_display_name,
             "process_instance_id": row.process_instance_id,
             "submitted_by": initiators.get(row.process_instance_id),
@@ -230,6 +250,8 @@ def search_task_review(body: dict):
             "created_at": _iso_datetime(row.created_at),
             "tenant_name": tenant_names.get(tenant_id) or tenant_id,
             "assignee_id": row.actual_owner_id,
+            "assignee": (owner.display_name or owner.username) if owner else None,
+            "lane_group": {"id": lane.id, "name": lane.name} if lane else None,
             "completed_at": _iso_datetime(row.updated_at) if completed else None,
             "completed_by_user_id": row.completed_by_user_id if completed else None,
             "completed_by": (completer.display_name or completer.username) if completer else None,

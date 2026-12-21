@@ -1584,3 +1584,143 @@ def test_v2_search_projects_scoped_variables_and_hides_private_fields(client, db
     response = client.post(path, headers=headers, json={"columns": [{"scope": "task", "name": "private_note"}]})
     assert response.status_code == 400
     assert "columns.0" in response.get_json()["errors"]
+
+
+def test_v2_count_matches_search_totals_per_query_in_request_order(client, db_session, monkeypatch):
+    user, token = _login_user(
+        client, db_session, username="count-reviewer", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    other, _ = _login_user(
+        client, db_session, username="count-other", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    instance = _seed_instance(db_session, tenant_id="t1", initiator_id=user.id)
+    mine = _seed_pending_task(
+        db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=user.id,
+        task_name="mine",
+    )
+    _seed_pending_task(
+        db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=user.id,
+        task_name="unclaimed",
+    )
+    done = _seed_pending_task(
+        db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=user.id,
+        task_name="done",
+    )
+    _seed_pending_task(
+        db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=other.id,
+        task_name="private",
+    )
+    mine.actual_owner_id = user.id
+    done.completed = True
+    done.task_status = "COMPLETED"
+    db_session.commit()
+    monkeypatch.delenv("M8FLOW_TASK_VARIABLE_SEARCH_TENANTS", raising=False)
+
+    headers = {"Authorization": f"Bearer {token}"}
+    queries = [
+        {"id": "open", "filters": {"state": "open"}},
+        {"id": "mine", "filters": {"assignee": "me"}},
+        {"id": "unassigned", "filters": {"assignee": "unassigned"}},
+        {"id": "all", "filters": {"state": "all"}},
+        {"id": "default"},
+        {"id": "other-model", "filters": {"process_model_identifiers": ["other/model"]}},
+    ]
+    response = client.post("/v2.0/m8flow/task-review/count", headers=headers, json={"queries": queries})
+    assert response.status_code == 200, response.get_json()
+    counts = response.get_json()["counts"]
+    assert counts == [
+        {"id": "open", "count": 2}, {"id": "mine", "count": 1}, {"id": "unassigned", "count": 1},
+        {"id": "all", "count": 3}, {"id": "default", "count": 2}, {"id": "other-model", "count": 0},
+    ]
+    for query, count in zip(queries, counts):
+        search = client.post(
+            "/v2.0/m8flow/task-review/search", headers=headers, json={"filters": query.get("filters", {})}
+        )
+        assert search.get_json()["pagination"]["total"] == count["count"], query
+
+    response = client.post("/v2.0/m8flow/task-review/count", headers=headers, json={"queries": [
+        {"id": "ok"}, {"id": "bad", "filters": {"created_from": "2026-12-16"}},
+    ]})
+    assert response.status_code == 400
+    assert response.get_json()["errors"] == {
+        "queries.1.filters.created_from": "Expected an ISO-8601 timestamp with an offset"
+    }
+    predicate = {"scope": "process", "name": "amount", "type": "number", "operator": "gt", "value": 1}
+    response = client.post("/v2.0/m8flow/task-review/count", headers=headers, json={
+        "queries": [{"id": "standard"}, {"id": "variable", "variables": [predicate]}],
+    })
+    assert response.status_code == 503
+    assert response.get_json()["error_code"] == "task_variable_search_unavailable"
+    too_many = {"queries": [{"id": str(i)} for i in range(51)]}
+    assert client.post("/v2.0/m8flow/task-review/count", headers=headers, json=too_many).status_code == 400
+    assert client.post("/v2.0/m8flow/task-review/count", headers=headers, json={"queries": []}).status_code == 400
+
+
+def test_v2_count_reuses_inbox_permission_and_admin_tenant_rules(client, db_session):
+    reviewer, _ = _login_user(
+        client, db_session, username="count-scope-reviewer", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    other, _ = _login_user(
+        client, db_session, username="count-scope-other", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    instance = _seed_instance(db_session, tenant_id="t1", initiator_id=reviewer.id)
+    for user in (reviewer, other):
+        _seed_pending_task(
+            db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=user.id,
+            task_name=f"task-{user.id}",
+        )
+    db_session.commit()
+    _, editor_token = _login_user(
+        client, db_session, username="count-editor", groups=["t1:editor"], tenant_id="t1"
+    )
+    path = "/v2.0/m8flow/task-review/count"
+    body = {"queries": [{"id": "open"}]}
+    assert client.post(path, headers={"Authorization": f"Bearer {editor_token}"}, json=body).status_code == 403
+    _, admin_token = _login_user(
+        client, db_session, username="count-admin", groups=["super-admin"], tenant_id="t1"
+    )
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    assert client.post(path, headers=headers, json=body).get_json()["error_code"] == "tenant_required"
+    assert client.post(path, headers=headers, json={**body, "tenantId": "missing"}).status_code == 404
+    response = client.post(path, headers=headers, json={**body, "tenantId": "t1"})
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["counts"] == [{"id": "open", "count": 2}]
+    assert client.post(path.replace("v2.0", "v1.0"), headers=headers, json=body).status_code == 404
+
+
+def test_v2_search_rows_identify_form_owner_and_lane_and_sort_by_assignee(client, db_session):
+    from m8flow_core.models.group import GroupModel
+
+    amy, _ = _login_user(client, db_session, username="amy-reviewer", groups=["t1:reviewer"], tenant_id="t1")
+    zed, _ = _login_user(client, db_session, username="zed-reviewer", groups=["t1:reviewer"], tenant_id="t1")
+    _, admin_token = _login_user(
+        client, db_session, username="sort-admin", groups=["super-admin"], tenant_id="t1"
+    )
+    instance = _seed_instance(db_session, tenant_id="t1", initiator_id=amy.id)
+    lane = GroupModel(name="Finance reviewers", identifier="t1:finance-reviewers")
+    db_session.add(lane)
+    db_session.flush()
+    tasks = {}
+    for name, owner in (("by-zed", zed), ("unowned", None), ("by-amy", amy)):
+        tasks[name] = _seed_pending_task(
+            db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=amy.id,
+            task_name=name,
+        )
+        tasks[name].actual_owner_id = owner.id if owner else None
+    tasks["by-amy"].lane_assignment_id = lane.id
+    db_session.commit()
+
+    response = client.post(
+        "/v2.0/m8flow/task-review/search",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"tenantId": "t1", "sort": {"by": "assignee", "dir": "asc"}},
+    )
+    assert response.status_code == 200, response.get_json()
+    rows = response.get_json()["results"]
+    assert [row["task_name"] for row in rows] == ["by-amy", "by-zed", "unowned"]
+    first = rows[0]
+    assert first["assignee"] == "amy-reviewer"
+    assert first["lane_group"] == {"id": lane.id, "name": "Finance reviewers"}
+    assert first["process_model_identifier"] == "finance/approval"
+    assert first["task_guid"] == tasks["by-amy"].task_guid
+    assert rows[2]["assignee"] is None and rows[2]["lane_group"] is None

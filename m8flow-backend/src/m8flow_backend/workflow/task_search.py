@@ -19,6 +19,7 @@ from m8flow_core.models.group import GroupModel
 from m8flow_core.models.process_instance import ProcessInstanceModel
 from m8flow_core.models.task import TaskModel
 from m8flow_core.models.task_definition import TaskDefinitionModel
+from m8flow_core.models.user import UserModel
 from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
 
@@ -38,6 +39,9 @@ _SORTS = {
     "completed_at": case((_COMPLETED, Item.updated_at)),
     "task_title": Definition.bpmn_name,
     "process_model": Instance.process_model_identifier,
+    "assignee": select(func.coalesce(UserModel.display_name, UserModel.username))
+    .where(UserModel.id == Item.actual_owner_id)
+    .scalar_subquery(),
 }
 
 
@@ -94,7 +98,7 @@ def _search_source(tenant_id: str, candidate_id: int | None):
     return statement
 
 
-def _apply_filters(statement, filters: dict, actor_id: int):
+def _apply_filters(statement, filters: dict, actor_id: int, path: str = "filters"):
     state = filters.get("state", "open")
     statement = statement.where(
         {"open": _OPEN, "completed": _COMPLETED, "all": or_(_OPEN, _COMPLETED)}[state]
@@ -124,11 +128,11 @@ def _apply_filters(statement, filters: dict, actor_id: int):
         ("completed", Item.updated_at),
     ):
         start, end = (f"{prefix}_{suffix}" for suffix in ("from", "to"))
-        lower = _date(filters[start], f"filters.{start}") if start in filters else None
-        upper = _date(filters[end], f"filters.{end}") if end in filters else None
+        lower = _date(filters[start], f"{path}.{start}") if start in filters else None
+        upper = _date(filters[end], f"{path}.{end}") if end in filters else None
         if lower is not None and upper is not None and lower >= upper:
             raise _invalid(
-                f"filters.{end}", "The upper bound must be after the lower bound"
+                f"{path}.{end}", "The upper bound must be after the lower bound"
             )
         if lower is not None:
             statement = statement.where(column >= lower)
@@ -188,6 +192,41 @@ def _options(session, statement) -> dict:
     return options
 
 
+def _variable_search(tenant_id: str):
+    """Return the core index and whether this tenant may use variable search."""
+    index = getattr(api, "task_variable_search", None)
+    enabled = index is not None and tenant_id in {
+        value.strip()
+        for value in os.getenv("M8FLOW_TASK_VARIABLE_SEARCH_TENANTS", "").split(",")
+    }
+    return index, enabled
+
+
+def _unavailable() -> ApiError:
+    return ApiError(
+        "task_variable_search_unavailable",
+        "Variable search is unavailable for this tenant",
+        503,
+    )
+
+
+def _validate(index, fields: list[dict], items: list, path: str, *, predicate: bool):
+    for i, item in enumerate(items):
+        try:
+            index.validate_search_field(item, fields, predicate=predicate)
+        except ValidationError as exc:
+            raise _invalid(path if path == "sort" else f"{path}.{i}", str(exc)) from exc
+
+
+def _count(session, statement) -> int:
+    return int(
+        session.scalar(
+            statement.with_only_columns(func.count(), maintain_column_froms=True)
+        )
+        or 0
+    )
+
+
 def search_tasks(
     session, *, tenant_id: str, candidate_id: int | None, actor_id: int, body: dict
 ):
@@ -201,41 +240,21 @@ def search_tasks(
     columns = body.get("columns", [])
     variable_sort = by == "variable"
     include_options = body.get("include_filter_options", False)
-    index = getattr(api, "task_variable_search", None)
-    enabled = index is not None and tenant_id in {
-        value.strip()
-        for value in os.getenv("M8FLOW_TASK_VARIABLE_SEARCH_TENANTS", "").split(",")
-    }
+    index, enabled = _variable_search(tenant_id)
     if not enabled and (predicates or columns or variable_sort):
-        raise ApiError(
-            "task_variable_search_unavailable",
-            "Variable search is unavailable for this tenant",
-            503,
-        )
+        raise _unavailable()
     fields = []
     if enabled and (include_options or predicates or columns or variable_sort):
         fields = _fields(
             session, index, source.where(or_(_OPEN, _COMPLETED)), tenant_id
         )
     if enabled:
-        for key, items in (
-            ("variables", predicates),
-            ("columns", columns),
-            ("sort", [sort] if variable_sort else []),
-        ):
-            for i, item in enumerate(items):
-                try:
-                    index.validate_search_field(
-                        item, fields, predicate=key == "variables"
-                    )
-                except ValidationError as exc:
-                    path = f"{key}.{i}" if key != "sort" else key
-                    raise _invalid(path, str(exc)) from exc
+        _validate(index, fields, predicates, "variables", predicate=True)
+        _validate(index, fields, columns, "columns", predicate=False)
+        _validate(index, fields, [sort] if variable_sort else [], "sort", predicate=False)
     if predicates:
         statement = statement.where(*index.conditions(predicates))
-    total = session.scalar(
-        statement.with_only_columns(func.count(), maintain_column_froms=True)
-    )
+    total = _count(session, statement)
     order = index.sort_value(sort) if variable_sort else _SORTS[by]
     ascending = sort.get("dir", "desc") == "asc"
     order_by = (
@@ -248,6 +267,8 @@ def search_tasks(
                 contains_eager(Item.process_instance),
                 contains_eager(Item.task_model).contains_eager(Task.task_definition),
                 joinedload(Item.completed_by_user),
+                joinedload(Item.actual_owner),
+                joinedload(Item.lane_assignment),
             )
             .order_by(order_by[0].nulls_last(), order_by[1])
             .limit(per_page)
@@ -267,3 +288,29 @@ def search_tasks(
         )
         options.update(variables=fields, variables_available=enabled)
     return rows, total, variable_values, options
+
+
+def count_tasks(
+    session, *, tenant_id: str, candidate_id: int | None, actor_id: int, queries: list
+) -> list[dict]:
+    """Count each query in the caller's authorized scope, in request order."""
+    source = _search_source(tenant_id, candidate_id)
+    index, enabled = _variable_search(tenant_id)
+    fields = None
+    counts = []
+    for i, query in enumerate(queries):
+        path = f"queries.{i}"
+        statement = _apply_filters(
+            source, query.get("filters", {}), actor_id, f"{path}.filters"
+        )
+        if predicates := query.get("variables", []):
+            if not enabled:
+                raise _unavailable()
+            if fields is None:
+                fields = _fields(
+                    session, index, source.where(or_(_OPEN, _COMPLETED)), tenant_id
+                )
+            _validate(index, fields, predicates, f"{path}.variables", predicate=True)
+            statement = statement.where(*index.conditions(predicates))
+        counts.append({"id": query["id"], "count": _count(session, statement)})
+    return counts
