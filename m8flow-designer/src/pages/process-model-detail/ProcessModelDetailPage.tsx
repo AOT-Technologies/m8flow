@@ -62,7 +62,8 @@ export default function ProcessModelDetailPage() {
 
   const [detail, setDetail] = useState<ProcessModelDetail | null>(null);
   const versionPermissions = useProcessModelVersionPermissions(modifiedId, tenantId, Boolean(detail?.working_revision));
-  const canStart = (detail?.working_revision ? versionPermissions?.start : canStartProcesses) && !needsTenantToWrite;
+  const canStart = (detail?.working_revision ? versionPermissions?.start : canStartProcesses)
+    && detail?.manual_start_available !== false && !needsTenantToWrite;
   const [loading, setLoading] = useState(Boolean(modifiedId));
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);

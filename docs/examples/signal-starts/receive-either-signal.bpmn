@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="receive_either_signal_definitions" targetNamespace="urn:m8flow:examples:signal-starts">
+  <bpmn:signal id="receive_either_signal_signal_A" name="New customer" />
+  <bpmn:signal id="receive_either_signal_signal_B" name="Customer profile ready" />
+  <bpmn:process id="receive_either_signal" name="Receive either signal" isExecutable="true">
+    <bpmn:startEvent id="receive_either_signal_node_0" name="Receive A or B">
+      <bpmn:outgoing>receive_either_signal_flow_0</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="receive_either_signal_node_0_A" signalRef="receive_either_signal_signal_A" />
+      <bpmn:signalEventDefinition id="receive_either_signal_node_0_B" signalRef="receive_either_signal_signal_B" />
+    </bpmn:startEvent>
+    <bpmn:endEvent id="receive_either_signal_node_1" name="Complete">
+      <bpmn:incoming>receive_either_signal_flow_0</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="receive_either_signal_flow_0" sourceRef="receive_either_signal_node_0" targetRef="receive_either_signal_node_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="receive_either_signal_diagram">
+    <bpmndi:BPMNPlane id="receive_either_signal_plane" bpmnElement="receive_either_signal">
+      <bpmndi:BPMNShape id="receive_either_signal_node_0_di" bpmnElement="receive_either_signal_node_0"><dc:Bounds x="120" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="receive_either_signal_node_1_di" bpmnElement="receive_either_signal_node_1"><dc:Bounds x="284" y="110" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="receive_either_signal_flow_0_di" bpmnElement="receive_either_signal_flow_0"><di:waypoint x="156" y="128" /><di:waypoint x="284" y="128" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
