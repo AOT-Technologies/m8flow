@@ -40,7 +40,8 @@ jobs:
   backend:
     name: Backend (Python ${{ matrix.python }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The full unit suite and PostgreSQL integration suite share this budget.
+    timeout-minutes: 60
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
