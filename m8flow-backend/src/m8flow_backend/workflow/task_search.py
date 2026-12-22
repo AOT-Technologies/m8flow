@@ -27,7 +27,8 @@ Item = WorkItemModel
 Instance = ProcessInstanceModel
 Task = TaskModel
 Definition = TaskDefinitionModel
-# The serialized definition ID may be synthetic for subprocess tasks.
+# Match WorkItemModel.task_name in core beta 14: the persisted definition ID
+# may be qualified for subprocess tasks, while the source BPMN ID is stable.
 _TASK_ID = func.coalesce(
     Definition.properties_json["__m8f_task_identifier"].as_string(),
     Definition.bpmn_identifier,

@@ -1709,6 +1709,61 @@ def test_v2_search_candidate_scope_states_and_options(client, db_session):
     assert [row["id"] for row in response.get_json()["results"]] == [finished.id]
 
 
+def test_v2_search_and_count_use_subprocess_bpmn_task_id(client, db_session, tmp_path, monkeypatch):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    user, token = _login_user(
+        client, db_session, username="subprocess-reviewer", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    xml = """<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+        targetNamespace="http://m8flow.example/bpmn">
+      <bpmn:process id="approval" isExecutable="true">
+        <bpmn:startEvent id="start"/>
+        <bpmn:subProcess id="review_subprocess">
+          <bpmn:startEvent id="sub_start"/>
+          <bpmn:userTask id="review_invoice" name="Review invoice"/>
+          <bpmn:endEvent id="sub_end"/>
+          <bpmn:sequenceFlow id="sub_flow1" sourceRef="sub_start" targetRef="review_invoice"/>
+          <bpmn:sequenceFlow id="sub_flow2" sourceRef="review_invoice" targetRef="sub_end"/>
+        </bpmn:subProcess>
+        <bpmn:endEvent id="end"/>
+        <bpmn:sequenceFlow id="flow1" sourceRef="start" targetRef="review_subprocess"/>
+        <bpmn:sequenceFlow id="flow2" sourceRef="review_subprocess" targetRef="end"/>
+      </bpmn:process>
+    </bpmn:definitions>"""
+    _, task = _start_real_instance(db_session, tenant_id="t1", user=user, xml=xml)
+    definition = task.task_model.task_definition
+    assert definition.bpmn_identifier != "review_invoice"
+    assert definition.properties_json["__m8f_task_identifier"] == "review_invoice"
+    db_session.commit()
+
+    headers = {"Authorization": f"Bearer {token}"}
+    search_path = "/v2.0/m8flow/task-review/search"
+    response = client.post(search_path, headers=headers, json={"include_filter_options": True})
+    assert response.status_code == 200, response.get_json()
+    body = response.get_json()
+    row, = body["results"]
+    assert row["id"] == task.id
+    assert row["task_name"] == "review_invoice"
+    assert row["process_model_identifier"] == "invoices/approval"
+    assert body["filter_options"]["tasks"] == [{
+        "id": row["task_name"], "label": "Review invoice", "process_model": row["process_model_identifier"],
+    }]
+
+    filters = {
+        "task_identifiers": [row["task_name"]],
+        "process_model_identifiers": [row["process_model_identifier"]],
+    }
+    response = client.post(search_path, headers=headers, json={"filters": filters})
+    assert response.status_code == 200, response.get_json()
+    assert [result["id"] for result in response.get_json()["results"]] == [task.id]
+    response = client.post(
+        "/v2.0/m8flow/task-review/count", headers=headers,
+        json={"queries": [{"id": "subprocess", "filters": filters}]},
+    )
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["counts"] == [{"id": "subprocess", "count": 1}]
+
+
 @pytest.mark.parametrize("value", ["invalid-date", "2026-12-16T12:00:00", "0001-01-01T00:00:00+01:00"])
 def test_v2_search_returns_a_field_error_for_invalid_dates(client, db_session, value):
     _, token = _login_user(
