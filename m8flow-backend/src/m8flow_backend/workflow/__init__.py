@@ -1084,7 +1084,15 @@ def _call_activity_resolver(
                 resolved_releases[context.called_element] = release
             if record_resolved_releases and context.parent_process_instance_id is not None:
                 key = (context.tenant_id, context.parent_process_instance_id)
-                record = session.get(ProcessInstanceCalledReleases, key)
+                # Autoflush is disabled, so a release snapshot added by an
+                # earlier call may still be pending in this delivery's savepoint.
+                record = next((
+                    pending for pending in session.new
+                    if isinstance(pending, ProcessInstanceCalledReleases)
+                    and (pending.m8f_tenant_id, pending.process_instance_id) == key
+                ), None)
+                if record is None:
+                    record = session.get(ProcessInstanceCalledReleases, key)
                 if record is None:
                     session.add(ProcessInstanceCalledReleases(
                         m8f_tenant_id=context.tenant_id,

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Signal Start publishing and upgrade with an external called process."""
+"""Signal Start publishing and upgrade with external called processes."""
 
 from pathlib import Path
 
@@ -31,11 +31,13 @@ PARENT = """\
   <process id="signal_parent" isExecutable="true">
     <startEvent id="start"><signalEventDefinition signalRef="notice"/></startEvent>
     <callActivity id="call" calledElement="signal_child"/>
-    <scriptTask id="check" scriptFormat="python"><script>assert child_called</script></scriptTask>
+    <callActivity id="call_second" calledElement="signal_second_child"/>
+    <scriptTask id="check" scriptFormat="python"><script>assert child_called and second_child_called</script></scriptTask>
     <endEvent id="end"/>
     <sequenceFlow id="f1" sourceRef="start" targetRef="call"/>
-    <sequenceFlow id="f2" sourceRef="call" targetRef="check"/>
+    <sequenceFlow id="f2" sourceRef="call" targetRef="call_second"/>
     <sequenceFlow id="f3" sourceRef="check" targetRef="end"/>
+    <sequenceFlow id="f4" sourceRef="call_second" targetRef="check"/>
   </process>
 </definitions>
 """
@@ -85,6 +87,10 @@ def test_signal_call_activity_publish_and_existing_release_upgrade(host_db, monk
         # Signal metadata can be imported before an external child is deployed.
         _publish(session, tenant_id, user, fresh_model, PARENT)
         _publish(session, tenant_id, user, "signals/child", CHILD)
+        _publish(
+            session, tenant_id, user, "signals/second-child",
+            CHILD.replace("signal_child", "signal_second_child").replace("child_called", "second_child_called"),
+        )
         _publish(session, tenant_id, user, sender_model, SENDER)
         # Simulate a published catalog release that predates Signal Start
         # deployment. The backfill must import it, not merely reconcile IDs.
@@ -139,11 +145,18 @@ def test_signal_call_activity_publish_and_existing_release_upgrade(host_db, monk
         assert len(instances) == 2 and all(row.status == "complete" for row in instances)
         child = versions.state(session, tenant_id, "signals/child")
         child_release = versions.release(session, child, child.latest_version)
+        second_child = versions.state(session, tenant_id, "signals/second-child")
+        second_child_release = versions.release(session, second_child, second_child.latest_version)
         for instance in instances:
             assert session.get(ProcessInstanceCalledReleases, (tenant_id, instance.id)).releases == {
                 "signal_child": {
                     "model_id": "signals/child",
                     "reference": versions.definition_reference(child_release),
+                    "file_name": "model.bpmn",
+                },
+                "signal_second_child": {
+                    "model_id": "signals/second-child",
+                    "reference": versions.definition_reference(second_child_release),
                     "file_name": "model.bpmn",
                 },
             }
