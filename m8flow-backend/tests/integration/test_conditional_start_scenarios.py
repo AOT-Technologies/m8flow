@@ -620,6 +620,23 @@ def test_publishing_a_broken_conditional_start_is_refused(expression, options, m
     assert message in response.json()["message"]
 
 
+def test_publishing_a_conditional_start_with_a_call_activity_is_refused():
+    lab = Lab("calls")
+    model = "lab/parent"
+    # A draft saves; the scheduler could never start the published version.
+    lab.create(model, definitions(
+        '<bpmn:process id="Parent" isExecutable="true">' + condition_start("Watch", "stock_level &lt; 5")
+        + '<bpmn:callActivity id="Call" calledElement="Kid" /><bpmn:endEvent id="Done" />'
+        + flow("F1", "Watch", "Call") + flow("F2", "Call", "Done") + "</bpmn:process>",
+        "Parent",
+    ), publish=False)
+    response = lab.publish(model)
+    assert response.status_code == 400, response.text
+    assert response.json()["error_code"] == "unsupported_bpmn"
+    assert "Call Activity 'Call'" in response.json()["message"]
+    assert lab.starts(model) == []
+
+
 def test_every_bpmn_file_of_a_release_watches_its_conditional_starts():
     from m8flow_backend.catalog import versioned
 

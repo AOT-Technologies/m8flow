@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from m8flow_backend import catalog
+from m8flow_backend import catalog, workflow
 from m8flow_backend.catalog import versioned
+from m8flow_backend.errors import ApiError
 
 CONDITION = (
     '<bpmn:conditionalEventDefinition><bpmn:condition xsi:type="bpmn:tFormalExpression">'
@@ -65,3 +66,25 @@ def test_conditional_start_on_a_process_is_accepted(xml, validate):
 @pytest.mark.parametrize("validate", [catalog._reject_unsupported_constructs, versioned.validate_bpmn])
 def test_other_process_starts_are_accepted(validate):
     validate(_bpmn(_process(f'<bpmn:startEvent id="Manual" /><bpmn:startEvent id="Daily">{TIMER}</bpmn:startEvent>')))
+
+
+CALL = '<bpmn:callActivity id="Call" calledElement="Kid" />'
+
+
+@pytest.mark.parametrize("call", [CALL, f'<bpmn:subProcess id="Sub">{CALL}</bpmn:subProcess>'])
+def test_a_conditional_start_with_a_call_activity_is_refused(call):
+    root = versioned.validate_bpmn(_bpmn(_process(CONDITIONAL_START + call)))  # A draft still saves.
+    with pytest.raises(ApiError, match="'StockLow' can't start process 'Reorder'.*Call Activity 'Call'") as refused:
+        workflow._reject_conditional_start_calls(root)
+    assert refused.value.error_code == "unsupported_bpmn"
+
+
+@pytest.mark.parametrize("body", [
+    pytest.param(_process('<bpmn:startEvent id="Manual" />' + CALL), id="no-conditional-start"),
+    pytest.param(
+        _process(CONDITIONAL_START) + _process('<bpmn:startEvent id="Manual" />' + CALL, "Other"),
+        id="another-pool-calls",
+    ),
+])
+def test_other_call_activities_are_not_refused(body):
+    workflow._reject_conditional_start_calls(versioned.validate_bpmn(_bpmn(body)))

@@ -30,6 +30,7 @@ from .signal_broadcast_support import (
     exercise_start_across_published_models,
     exercise_start_delivery_retry,
     exercise_start_lifecycle,
+    exercise_start_with_call_activity,
     exercise_tenant_poll_rotation,
     exercise_unresolved_catalog_signal_upgrade,
     publish_model,
@@ -53,6 +54,10 @@ def test_celery_poller_drains_durable_broadcast_in_bounded_batches():
 
 def test_signal_throw_starts_two_published_models_exactly_once():
     exercise_start_across_published_models()
+
+
+def test_signal_start_runs_its_call_activity():
+    exercise_start_with_call_activity()
 
 
 def test_failed_signal_start_delivery_retries_exactly_once():

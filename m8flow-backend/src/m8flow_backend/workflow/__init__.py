@@ -759,7 +759,10 @@ def deploy_release(
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
         # A start's bootstrap deploys an existing release; publish and resume are authoring.
-        versioned.validate_bpmn(xml, authoring=resume or not bootstrap)
+        authoring = resume or not bootstrap
+        root = versioned.validate_bpmn(xml, authoring=authoring)
+        if authoring:
+            _reject_conditional_start_calls(root)
         dmn = versioned.dmn_xml(entry.contents, xml)
         digest = versions.definition_digest(entry, name)
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
@@ -807,6 +810,29 @@ def deploy_release(
     api.reconcile_conditional_starts(
         session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=sorted(current_ids),
     )
+
+
+def _reject_conditional_start_calls(root) -> None:
+    """Refuse a conditional start on a process that contains a Call Activity.
+
+    Core's scheduler starts these instances without a Call Activity resolver,
+    so every start would fail.
+    ponytail: drop once core's scheduler run accepts a resolver.
+    """
+    bpmn = f"{{{_BPMN_MODEL_NS}}}"
+    for process in root.iter(f"{bpmn}process"):
+        call = next(process.iter(f"{bpmn}callActivity"), None)
+        if call is None:
+            continue
+        for start in process.findall(f"{bpmn}startEvent"):
+            if start.find(f"{bpmn}conditionalEventDefinition") is not None:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Conditional start event '{start.get('id')}' can't start process '{process.get('id')}' "
+                    f"because it contains Call Activity '{call.get('id')}'. "
+                    "Conditional starts don't support Call Activities yet.",
+                    400,
+                )
 
 
 def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
@@ -4602,7 +4628,10 @@ def _run_due_bounded(
                 signal_limit = min(signal_limit, queue_limit)
             processed += len(api.execute_command(
                 session,
-                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=signal_limit),
+                api.RunSignalDeliveriesCommand(
+                    tenant_id=tenant_id, now=now, limit=signal_limit,
+                    call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+                ),
             ))
         # Reuse the signal reservation when it was not needed, but do not
         # repoll a scheduler queue that already returned an underfilled batch.

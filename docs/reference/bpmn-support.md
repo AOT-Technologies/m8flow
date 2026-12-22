@@ -224,6 +224,10 @@ only start events are conditional refuses a manual start with 422
 `start_condition_not_met`, unless the `variables` supplied with it meet the
 condition.
 
+A process with a conditional start can't contain a
+[call activity](#call-activities) yet. Publishing or resuming it fails with
+`unsupported_bpmn`.
+
 A paused model starts nothing, but it still stores new facts and its fact
 sources keep polling, so resuming uses current values. Deleting a model removes
 its fact sources, facts and start results. A new model at the same path starts
