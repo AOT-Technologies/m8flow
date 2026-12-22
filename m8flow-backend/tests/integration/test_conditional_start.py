@@ -62,9 +62,9 @@ def test_pushed_facts_start_one_instance_per_true_edge_within_the_tenant():
 
     with create_app().test_client() as client:
         client.cookies.set(SELECTED_TENANT_COOKIE_NAME, tenant)
-        # A manual start is refused: only the condition starts this model.
+        # A manual start is refused: it supplies no variables that meet the condition.
         manual = client.post("/v1.0/m8flow/process-models/inventory:reorder/start", headers=bearer("editor"))
-        assert manual.status_code == 400, manual.text
+        assert manual.status_code == 422, manual.text
 
         assert client.post(FACTS, headers=bearer("viewer"), json={"facts": {"stock_level": 10}, "key": "A1"}).status_code == 403
         missing_key = client.post(FACTS, headers=bearer("editor"), json={"facts": {"stock_level": 10}})

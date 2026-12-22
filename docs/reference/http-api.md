@@ -277,5 +277,7 @@ sources needs permission to change the model.
 - GET .../fact-sources lists sources with their last run and error.
 - DELETE .../fact-sources/{fact name} stops and removes a source.
 
-A failing source waits twice as long before each retry, up to an hour.
+A failing source waits twice as long before each retry, up to an hour. Sources
+keep polling while the model is a draft or paused; set `enabled` to `false` to
+stop one without removing it. Deleting the model removes its sources and facts.
 

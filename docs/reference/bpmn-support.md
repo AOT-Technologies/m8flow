@@ -220,7 +220,14 @@ do. A draft with an invalid condition or option still saves; publishing it
 fails with the reason.
 When you publish, every key whose condition is already true starts one
 instance; a new version remembers the previous one's results. A process whose
-only start events are conditional cannot be started by hand.
+only start events are conditional refuses a manual start with 422
+`start_condition_not_met`, unless the `variables` supplied with it meet the
+condition.
+
+A paused model starts nothing, but it still stores new facts and its fact
+sources keep polling, so resuming uses current values. Deleting a model removes
+its fact sources, facts and start results. A new model at the same path starts
+without them.
 
 In a script, `set_fact("inventory/reorder", "stock_level", 40, key="A1")`
 writes a fact of any model in the same tenant. A chain of ten starts that feed

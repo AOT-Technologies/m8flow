@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -756,7 +756,6 @@ def deploy_release(
     existing = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
     jobs = _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in existing})
     current_ids = set()
-    ids_by_name: dict[str, int] = {}
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
         # A start's bootstrap deploys an existing release; publish and resume are authoring.
@@ -766,7 +765,6 @@ def deploy_release(
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
         if previous is not None and not resume:
             current_ids.add(previous.id)
-            ids_by_name[name] = previous.id
             continue
         legacy = next((
             row for row in existing
@@ -787,7 +785,6 @@ def deploy_release(
                 raise ApiError("invalid_process_model", f"This process model cannot be published: {exc}", 422) from exc
             raise
         current_ids.add(definition.id)
-        ids_by_name[name] = definition.id
         if legacy is not None:
             old_jobs = {
                 job.job_key.partition("|q:")[2]: job for job in jobs
@@ -832,6 +829,35 @@ def disable_model_start_events(session: Session, *, tenant_id: str, model_id: st
     # A paused or deleted model stops watching facts and drops queued starts.
     api.reconcile_conditional_starts(
         session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=[],
+    )
+
+
+def forget_model_facts(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Drop a deleted model's fact sources, facts and start memory.
+
+    Otherwise its sources keep polling, and a new model at the same path
+    inherits facts and results it never had. The fact log stays as history,
+    without delivery ids, so a sender can use them again for the new model.
+    Call after ``disable_model_start_events``: it finds queued starts by their
+    start memory.
+    """
+    from m8flow_core.models.conditional_starts import (
+        ConditionalStartStateModel,
+        ProcessModelFactLogModel,
+        ProcessModelFactModel,
+    )
+
+    for source in list_fact_sources(session, tenant_id=tenant_id, process_model_identifier=model_id):
+        delete_fact_source(session, tenant_id=tenant_id, process_model_identifier=model_id, name=source.name)
+    for row in (ProcessModelFactModel, ConditionalStartStateModel):
+        session.execute(delete(row).where(row.m8f_tenant_id == tenant_id, row.process_model_identifier == model_id))
+    session.execute(
+        update(ProcessModelFactLogModel)
+        .where(
+            ProcessModelFactLogModel.m8f_tenant_id == tenant_id,
+            ProcessModelFactLogModel.process_model_identifier == model_id,
+        )
+        .values(delivery_id=None)
     )
 
 

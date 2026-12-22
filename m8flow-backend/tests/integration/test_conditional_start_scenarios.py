@@ -34,6 +34,9 @@ NS = (
 
 
 LANE = "Operations"
+# Sources outlive their test, and the Celery tests poll every tenant in the
+# shared database. A daily source never comes due again during the run.
+DAILY = 86_400
 
 
 def _in_lane(match: re.Match) -> str:
@@ -462,7 +465,7 @@ def test_audit_multiple_start_fires_on_discrepancy():
     ]
 
 
-def test_manual_and_conditional_starts_coexist_but_conditional_only_refuses_manual():
+def test_conditional_only_manual_start_needs_variables_that_meet_the_condition():
     lab = Lab("triage")
     lab.create("support/triage", TRIAGE)
     manual = lab.client.post(f"{route('support/triage')}/start", headers=lab.headers("submitter"))
@@ -472,10 +475,15 @@ def test_manual_and_conditional_starts_coexist_but_conditional_only_refuses_manu
     assert len(lab.instances("support/triage")) == 2
 
     lab.create("finance/overdraft", OVERDRAFT)
-    refused = lab.client.post(f"{route('finance/overdraft')}/start", headers=lab.headers("submitter"))
-    assert refused.status_code == 400, refused.text
-    assert "condition" in refused.json()["message"].lower()
+    start = f"{route('finance/overdraft')}/start"
+    for body in (None, {"variables": {"balance": 10, "overdraft_approved": False}}):
+        refused = lab.client.post(start, json=body, headers=lab.headers("submitter"))
+        assert refused.status_code == 422, refused.text
+        assert "condition" in refused.json()["message"].lower()
     assert lab.instances("finance/overdraft") == []
+    met = lab.client.post(start, json={"variables": {"balance": -5, "overdraft_approved": False}},
+                          headers=lab.headers("submitter"))
+    assert met.status_code == 201, met.text
 
 
 # ---------------------------------------------------------------------------
@@ -515,6 +523,8 @@ def test_lifecycle_draft_publish_pause_resume_and_new_version():
     assert start["condition"] == "stock_level < reorder_level + 5"
     # C3 sits between the old and new thresholds: only the new version starts it.
     assert lab.actions(model, {"stock_level": 22, "reorder_level": 20}, key="C3") == ["queued"]
+    lab.run()
+    assert sorted(_visible(data)["sku"] for _id, _name, data in lab.tasks(model)) == ["A1", "B2", "C3"]
 
 
 def test_pausing_drops_a_queued_start_before_the_scheduler_runs():
@@ -545,6 +555,50 @@ def test_a_queued_start_survives_a_restart_and_deleting_drops_one():
     assert deleted.status_code == 200, deleted.text
     assert lab.run() == 0
     assert lab.instances(model) == []
+
+
+def test_deleting_a_model_forgets_its_facts_sources_and_start_memory():
+    from m8flow_core.models.scheduler_job import SchedulerJobModel
+
+    lab = Lab("forget")
+    model, other = "finance/overdraft", "finance/other"
+    overdrawn = {"balance": -5, "overdraft_approved": False}
+    source = {"connector": "bank/Balance", "valuePath": "balance", "intervalSeconds": DAILY}
+
+    def polls() -> int:
+        with tenant_session(lab.tenant) as session:
+            return len(session.scalars(sa.select(SchedulerJobModel).where(
+                SchedulerJobModel.job_type == "fact_source_poll",
+            )).all())
+
+    def read(name: str, path: str) -> list:
+        return lab.client.get(f"{route(name)}/{path}", headers=lab.headers("viewer")).json()
+
+    for name in (model, other):
+        lab.create(name, OVERDRAFT)
+        assert lab.actions(name, overdrawn, delivery="bank-1") == ["queued"]
+        saved = lab.client.put(f"{route(name)}/fact-sources/balance", json=source, headers=lab.headers("editor"))
+        assert saved.status_code == 200, saved.text
+    assert polls() == 2
+
+    deleted = lab.client.delete(route(model), headers=lab.headers("tenant-admin"))
+    assert deleted.status_code == 200, deleted.text
+    assert polls() == 1
+
+    # A new model at the same path starts clean: the old facts start nothing.
+    lab.create(model, OVERDRAFT)
+    assert read(model, "facts") == []
+    assert read(model, "fact-sources") == []
+    assert lab.starts(model)[0]["keys"] == []
+    # Nor do the old start memory or delivery id hold back its first start.
+    assert lab.actions(model, overdrawn, delivery="bank-1") == ["queued"]
+    assert lab.run() == 2
+    assert len(lab.instances(model)) == 1
+
+    # The other model kept its facts, source and queued start.
+    assert len(read(other, "facts")) == 2
+    assert len(read(other, "fact-sources")) == 1
+    assert len(lab.instances(other)) == 1
 
 
 @pytest.mark.parametrize(("expression", "options", "message"), [
@@ -625,14 +679,14 @@ def test_a_fact_source_pulls_stock_through_the_connector_proxy(monkeypatch):
         source = lab.client.put(
             f"{route(model)}/fact-sources/stock_level", headers=lab.headers("editor"),
             json={"connector": "erp/StockLevels", "itemsPath": "items", "keyPath": "sku",
-                  "valuePath": "qty", "intervalSeconds": 300},
+                  "valuePath": "qty", "intervalSeconds": DAILY},
         )
         assert source.status_code == 200, source.text
-        lab.run(minutes=6)
+        lab.run(minutes=DAILY / 60 + 1)
         sources = lab.client.get(f"{route(model)}/fact-sources", headers=lab.headers("viewer")).json()
         assert calls, sources
         assert sources[0]["lastError"] is None, sources
-        lab.run(minutes=6)
+        lab.run(minutes=DAILY / 60 + 1)
         assert [_visible(data)["sku"] for _id, _name, data in lab.tasks(model)] == ["A1"]
         facts = lab.client.get(f"{route(model)}/facts", headers=lab.headers("viewer")).json()
         assert {(row["key"], row["name"]): row["value"] for row in facts}[("D4", "stock_level")] == 70

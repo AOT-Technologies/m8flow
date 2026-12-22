@@ -289,6 +289,7 @@ def history(session: Session, tenant_id: str, model_id: str) -> dict[str, Any]:
 
 def delete_model(session: Session, model: ProcessModelState) -> None:
     workflow.disable_model_start_events(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
+    workflow.forget_model_facts(session, tenant_id=model.m8f_tenant_id, model_id=model.model_id)
     model.deleted = True
     model.working = versions.snapshot({})
     versions.touch(model)
