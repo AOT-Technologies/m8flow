@@ -77,6 +77,17 @@ To upgrade, follow these steps:
 4. If the changelog says the Keycloak realm changed, re-import it as the
    changelog describes.
 
+## Upgrade from core `1.1.0b6` to `1.1.0b9`
+
+Stop the backend, Celery worker, and Celery beat before taking the backup. Apply
+the host migrations before starting the beta 9 services. Existing queued Signal
+Starts retain their captured releases, including releases that were paused,
+unpublished, or deleted after the signal was queued.
+
+To roll back after beta 9 has processed signals, restore the pre-upgrade backup
+before restarting beta 6. Beta 6 rejects the signal registry version that
+beta 9 writes. Restoring the backup also rolls back writes made since the backup.
+
 ## Message and compensation migration names
 
 The core migration revisions are now `message_correlation` and
@@ -125,12 +136,26 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b14
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Run the
+host migrations through `task_search_variables` with the beta 14 backend
+installed before restarting the services. This adds the tenant-scoped task
+search configuration and variable projection tables. To enable variable search
+for a tenant, follow [Search M8Flow tasks from Formsflow](search-tasks-from-formsflow.md#enable-variable-search-for-a-tenant).
+
+For rollback to beta 12, downgrading to `catalog_managed_signal_starts` removes
+the task-search tables created by the migration, including configuration and
+projected values. Back up that data before downgrading.
+
 ## Upgrade to m8flow-core 1.1.0b12
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
-host migrations through `core_task_retry_attempt` with the beta 12 backend
+host migrations through `catalog_managed_signal_starts` with the beta 12 backend
 installed before restarting the services. The migrations add the task claim
 timestamp, assignment event details, and tenant-scoped task retry journal.
+The final migration reconciles existing Signal Start subscriptions with the
+published releases in the catalog while preserving captured deliveries.
 
 For a rollback to beta 9, restore the pre-upgrade database backup. Downgrading
 the schema to `host_signal_start_backfill` drops the assignment columns and

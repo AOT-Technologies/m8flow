@@ -29,20 +29,23 @@ def _flow(source: str, target: str) -> str:
     return f'<sequenceFlow id="{source}_{target}" sourceRef="{source}" targetRef="{target}" />'
 
 
-def signal_model(interrupting: str | None, *, nested: bool) -> str:
-    body = '<startEvent id="start" />' + _flow("start", "split") + '<parallelGateway id="split" />'
-    body += _flow("split", "main") + '<userTask id="main" />'
+def signal_model(interrupting: str | None, *, nested: bool, local_throws: bool = True) -> str:
+    body = '<startEvent id="start" />'
+    if local_throws:
+        body += _flow("start", "split") + '<parallelGateway id="split" />'
+    body += _flow("split" if local_throws else "start", "main") + '<userTask id="main" />'
     body += _flow("main", "main_end") + '<endEvent id="main_end" />'
-    body += _flow("split", "emit1")
-    for number in range(1, 4):
-        gate, throw = f"emit{number}", f"throw{number}"
-        target = f"emit{number + 1}" if number < 3 else "emit_end"
-        body += f'<userTask id="{gate}" />' + _flow(gate, throw)
-        body += (
-            f'<intermediateThrowEvent id="{throw}"><signalEventDefinition signalRef="notice" />'
-            '</intermediateThrowEvent>' + _flow(throw, target)
-        )
-    body += '<endEvent id="emit_end" />'
+    if local_throws:
+        body += _flow("split", "emit1")
+        for number in range(1, 4):
+            gate, throw = f"emit{number}", f"throw{number}"
+            target = f"emit{number + 1}" if number < 3 else "emit_end"
+            body += f'<userTask id="{gate}" />' + _flow(gate, throw)
+            body += (
+                f'<intermediateThrowEvent id="{throw}"><signalEventDefinition signalRef="notice" />'
+                '</intermediateThrowEvent>' + _flow(throw, target)
+            )
+        body += '<endEvent id="emit_end" />'
     flag = "" if interrupting is None else f' isInterrupting="{interrupting}"'
     body += (
         '<subProcess id="handler" triggeredByEvent="true">'

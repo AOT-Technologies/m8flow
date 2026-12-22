@@ -51,6 +51,36 @@ through `7` for Saturday. The optional year field supports years 1970 through
 subset, so unsupported expressions are rejected when the model is published
 with a validation error.
 
+### Signal publication and broadcast
+
+Signal throws publish one occurrence to every eligible waiting signal catch,
+boundary, event-subprocess start and top-level Signal Start in the same tenant.
+Matching uses the resolved signal name, including case, rather than the XML ID.
+The throwing instance does not need a local catcher. Intermediate and end
+throws are supported, including catches after an event-based gateway.
+
+Local catchers react during the throwing transition. Other instances and
+top-level Signal Starts receive deliveries through Celery scheduler polls. Run the
+worker and beat scheduler (`m8flow_backend.scheduler.poll_due_task`). The
+default poll interval is 10 seconds (`M8FLOW_SCHEDULER_POLL_SECONDS`). NATS is
+not required: core persists publications, subscription snapshots and delivery
+receipts in the application database. A failed attempt remains retryable, and
+committed delivery does not consume the same occurrence twice. Later catchers
+do not receive old occurrences. The host has no external signal publication endpoint.
+
+The scheduler rotates which active tenant goes first in each poll, so a tenant
+with a sustained backlog cannot indefinitely delay another tenant. Within a
+tenant's batch, the scheduler reserves capacity for signal deliveries even when
+the timer or message queue is full. Unused capacity is available to the other
+queue. A custom positive batch limit of one permits one item from each queue,
+up to two total across tenants. Larger limits keep their total batch cap.
+
+Publishing or resuming a model enables its current release's Signal Starts.
+Pausing, unpublishing or deleting the model stops later signals from matching its
+Signal Starts. The scheduler still attempts deliveries queued before that change
+and starts instances from the release captured when the signal was thrown.
+Existing running instances keep their own subscriptions. Signals never cross tenants.
+
 ### Signal races after event-based gateways
 
 Each event-based gateway supports at most one timer catch branch; saving a model
@@ -70,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b13`, which includes the
+M8Flow uses `m8flow-core==1.1.0b14`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
@@ -93,10 +123,6 @@ signal can start another handler while the enclosing scope remains active,
 including while previous handlers are still running. Handler human tasks can
 be claimed and completed normally.
 
-Signals thrown within the same process instance are delivered immediately.
-The scheduler delivers signals to other instances and deployed Signal Starts
-on its next poll. The host has no external signal publication endpoint.
-
 ### Top-level Signal Starts
 
 An Intermediate Signal Throw or Signal End Event broadcasts within the tenant.
@@ -109,8 +135,10 @@ all listed signals again.
 
 The Designer offers **Start process** for a model with a None Start, including
 models with both None and Signal Starts. Draft and paused models receive no
-new Signal Starts. Pausing, unpublishing, or replacing a release retires its
-queued starts and clears its unfinished Parallel Multiple cycles.
+new Signal Starts. Pausing, unpublishing, or replacing a release disables future
+matching for that release. Captured signal deliveries remain eligible, including
+Parallel Multiple Start progress for the same release. A replacement release
+begins its own cycle.
 
 See [Verify Signal Start Events](../examples/signal-starts/README.md) for importable examples and expected results.
 
