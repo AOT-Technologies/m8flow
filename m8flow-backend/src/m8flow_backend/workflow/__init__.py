@@ -378,61 +378,10 @@ def import_definition(
             )
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
-    except ValueError as exc:
-        # Some timer-cycle parse failures currently escape core's import path
-        # as Python ValueErrors instead of BpmnCoreError ValidationErrors. Keep
-        # invalid timer input actionable at the API boundary.
-        if _is_unhandled_timer_cycle_value_error(exc, source_bpmn_xml):
-            raise ApiError(
-                "validation_error",
-                "Invalid timer cycle. Use a valid ISO 8601 cycle or supported cron expression.",
-                400,
-            ) from exc
-        raise
 
-
-def _bpmn_contains_timer_cycle(source_bpmn_xml: str) -> bool:
-    from defusedxml import ElementTree as SafeElementTree
-    from defusedxml.ElementTree import ParseError as DefusedXmlParseError
-    from defusedxml.common import DefusedXmlException
-
-    try:
-        root = SafeElementTree.fromstring(source_bpmn_xml)
-    except (DefusedXmlParseError, DefusedXmlException):
-        return False
-    for element in root.iter():
-        if not isinstance(element.tag, str) or element.tag.rsplit("}", 1)[-1] != "timerEventDefinition":
-            continue
-        if any(
-            isinstance(child.tag, str) and child.tag.rsplit("}", 1)[-1] == "timeCycle"
-            for child in element
-        ):
-            return True
-    return False
-
-
-def _is_unhandled_timer_cycle_value_error(exc: ValueError, source_bpmn_xml: str) -> bool:
-    if not _bpmn_contains_timer_cycle(source_bpmn_xml):
-        return False
-
-    traceback = exc.__traceback__
-    while traceback is not None:
-        frame = traceback.tb_frame
-        module_name = frame.f_globals.get("__name__", "")
-        if (
-            module_name == "SpiffWorkflow.bpmn.specs.event_definitions.timer"
-            and frame.f_code.co_name == "parse_iso_recurring_interval"
-        ):
-            return True
-        traceback = traceback.tb_next
-    return False
-
-
-# ``timer_start_occurrence`` is present in the core development version used by
-# the timer-start integration, but not in the currently pinned b3 release.
-# Keep this cleanup query compatible with both: the host may encounter these
-# occurrence rows after upgrading core, and importing the host must still work
-# against the pinned release.
+# ``timer_start_occurrence`` is a newer scheduler job type. Keep cleanup
+# compatible with core releases that do not define it and with persisted rows
+# created by releases that do.
 _TIMER_START_OCCURRENCE_JOB_TYPE = getattr(
     SchedulerJobType, "timer_start_occurrence", None
 )

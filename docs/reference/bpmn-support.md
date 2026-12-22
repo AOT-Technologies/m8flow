@@ -37,6 +37,19 @@ The engine runs the following elements:
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
 
+### Timer start cycles
+
+Timer start events accept standard BPMN ISO 8601 cycle values and supported
+Camunda-style cron cycles. For example, `R/PT5M` is a repeating ISO 8601 cycle
+with a five-minute interval. Cron values use six required fields—seconds,
+minutes, hours, day of month, month, and day of week—with an optional seventh
+year field. For example, `0 0/5 * * * ?` runs every five minutes. Exactly one
+of day of month or day of week must be `?`; numeric weekdays use `1` for Sunday
+through `7` for Saturday. The optional year field supports years 1970 through
+2199. Cron schedules are calculated in UTC. Core supports a Camunda-style
+subset, so unsupported expressions are rejected when the model is published
+with a validation error.
+
 ### Signal event subprocesses
 
 A signal start must reference a BPMN signal through `signalRef`, or have a

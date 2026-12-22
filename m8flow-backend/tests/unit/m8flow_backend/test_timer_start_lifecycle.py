@@ -306,10 +306,9 @@ def _poll_celery_twice(expected_jobs: int = 1) -> None:
     from m8flow_backend.scheduler import poll_due_task
 
     assert poll_due_task.apply().get() == expected_jobs
-    # Newer core versions may persist a separate immediately-due occurrence
-    # job after processing the recurring schedule. The pinned b3 release
-    # handles the occurrence in the first job. In both cases, assert the
-    # resulting instances below and drain any immediate follow-up work.
+    # Core may persist a separate immediately-due occurrence job after
+    # processing the recurring schedule. Assert resulting instances below and
+    # drain any immediate follow-up work.
     assert poll_due_task.apply().get() in (0, expected_jobs)
     assert poll_due_task.apply().get() == 0
 
@@ -886,15 +885,60 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     assert _timer_jobs(db_session, tenant_id, model_id) == []
 
 
+def test_cron_timer_start_with_optional_year_is_scheduled(db_session, monkeypatch, tmp_path):
+    tenant_id = "timer-cron-year-tenant"
+    model_id = "timers/cron-year"
+    year = datetime.now(timezone.utc).year + 1
+    fixture_path = (
+        Path(__file__).parents[2]
+        / "fixtures"
+        / "timer_start"
+        / "row06-timer-start-cron.bpmn"
+    )
+    bpmn = fixture_path.read_text(encoding="utf-8").replace(
+        "'0 0/5 * * * ?'", f"'0 0/5 * * * ? {year}'"
+    )
+    user = _seed_model(
+        db_session,
+        monkeypatch,
+        tmp_path,
+        tenant_id=tenant_id,
+        model_id=model_id,
+        bpmn=bpmn,
+    )
+    identity = catalog.update_process_model_metadata(
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+        status=catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+    )
+    workflow.reconcile_process_model_timer_starts(
+        db_session,
+        tenant_id=tenant_id,
+        process_model_identifier=model_id,
+        status=identity["status"],
+        user_id=user.id,
+    )
+
+    jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert len(jobs) == 1
+    assert jobs[0].run_at.year == year
+    assert jobs[0].payload_json["timer_task"]["event_value"]["cron"] == (
+        f"0 0/5 * * * ? {year}"
+    )
+
+
 @pytest.mark.parametrize(
     ("invalid_cycle", "expected_message"),
     [
+        ("'0 0/5 * * *'", "six required fields"),
         ("'0 0/5 * * * 99'", "day-of-month"),
+        ("'0 0/5 * * * ? 2200'", "1970 and 2199"),
         ("'not a cron expression'", "iso 8601"),
     ],
 )
-def test_invalid_cron_timer_start_publish_returns_validation_error(
-    client, db_session, monkeypatch, tmp_path, invalid_cycle, expected_message
+@pytest.mark.parametrize("api_version", ("v1.0", "v2.0"))
+def test_invalid_timer_start_publish_returns_validation_error(
+    client, db_session, monkeypatch, tmp_path, api_version, invalid_cycle, expected_message
 ):
     tenant_id = "timer-invalid-cron-tenant"
     model_id = "timers/invalid-cron"
@@ -925,7 +969,7 @@ def test_invalid_cron_timer_start_publish_returns_validation_error(
     db_session.commit()
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
     headers = {"Authorization": f"Bearer {encode_auth_token(user=user)}"}
-    model_url = f"/v1.0/m8flow/process-models/{model_id.replace('/', ':')}"
+    model_url = f"/{api_version}/m8flow/process-models/{model_id.replace('/', ':')}"
 
     invalid_bpmn = valid_bpmn.replace("'0 0/5 * * * ?'", invalid_cycle)
     saved = client.put(
@@ -975,33 +1019,6 @@ def test_invalid_cron_timer_start_publish_returns_validation_error(
         )
     ).all()
     assert definition_state_after_publish == definition_state_before_publish
-
-
-@pytest.mark.parametrize(
-    "error_message",
-    [
-        "unrelated BPMN import failure",
-        "invalid literal for int() with base 10: 'NOT A CRON EXPRESSION'",
-    ],
-)
-def test_unrelated_import_value_error_is_not_reported_as_timer_validation(
-    db_session, monkeypatch, error_message
-):
-    def raise_unrelated_value_error(*_args, **_kwargs):
-        raise ValueError(error_message)
-
-    monkeypatch.setattr(workflow.api, "execute_command", raise_unrelated_value_error)
-
-    with pytest.raises(ValueError) as exc_info:
-        workflow.import_definition(
-            db_session,
-            tenant_id="timer-import-error-tenant",
-            user_id=1,
-            bpmn_identifier="timers/import-error",
-            source_bpmn_xml=TIMER_START_BPMN,
-            membership_already_scoped=True,
-        )
-    assert str(exc_info.value) == error_message
 
 
 def test_failed_timer_started_instance_does_not_stop_later_occurrences(
