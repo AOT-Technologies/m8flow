@@ -23,4 +23,4 @@ Run M8Flow with a core build containing the Signal Start changes. Apply the M8Fl
 
 Sender A uses an Intermediate Signal Throw. Sender B uses a Signal End Event. The single receiver listens for A. The Multiple receiver listens for A or B. The Parallel Multiple receiver waits for A and B.
 
-To test a deployed release change, pause the Parallel Multiple receiver after one signal of a new cycle. Resume it and throw only the other signal. Its count stays the same until the first signal is thrown again.
+To test pausing, publish one signal for the Parallel Multiple receiver, pause it, and then resume it. Throw the other signal to complete the captured cycle. A newly published replacement release starts a fresh cycle.

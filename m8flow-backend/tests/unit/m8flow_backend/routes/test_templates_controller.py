@@ -1307,7 +1307,7 @@ def test_signal_start_samples_through_template_import_and_scheduler(
 
     from m8flow_core import api
 
-    from m8flow_backend.scheduler import poll_signal_deliveries_task
+    from m8flow_backend.scheduler import poll_due_task
 
     if not hasattr(api, "reconcile_signal_start_definitions"):
         pytest.skip("requires the core release with Parallel Multiple Signal Starts")
@@ -1379,8 +1379,8 @@ def test_signal_start_samples_through_template_import_and_scheduler(
         response = client.post(f"{path}/start", headers=headers, json={})
         assert response.status_code == 201, response.json
         if poll:
-            assert poll_signal_deliveries_task.apply().get() >= 1
-            assert poll_signal_deliveries_task.apply().get() == 0
+            assert poll_due_task.apply().get() >= 1
+            assert poll_due_task.apply().get() == 0
 
     def counts():
         response = client.get("/v1.0/m8flow/process-instances?per_page=100", headers=admin_headers)
@@ -1407,12 +1407,12 @@ def test_signal_start_samples_through_template_import_and_scheduler(
     assert paused.status_code == 200, paused.json
     resumed = client.put(parallel_path, headers=revision(paused), json={"status": "published"})
     assert resumed.status_code == 200, resumed.json
-    assert poll_signal_deliveries_task.apply().get() >= 1
-    assert counts()["finance/receive-both-signals"] == 2
-    throw("b")
-    assert counts()["finance/receive-both-signals"] == 2
-    throw("a")
+    assert poll_due_task.apply().get() >= 1
     assert counts()["finance/receive-both-signals"] == 3
+    throw("b")
+    assert counts()["finance/receive-both-signals"] == 3
+    throw("a")
+    assert counts()["finance/receive-both-signals"] == 4
 
     # A draft edit leaves the active release's progress intact, but deploying
     # the replacement starts a new cycle even when the signal names match.
@@ -1428,14 +1428,14 @@ def test_signal_start_samples_through_template_import_and_scheduler(
     assert saved.status_code == 200, saved.json
     assert saved.json["has_unpublished_changes"] is True
     throw("b")
-    assert counts()["finance/receive-both-signals"] == 4
+    assert counts()["finance/receive-both-signals"] == 5
     throw("a")
     replaced = client.post(f"{parallel_path}/publish", headers=revision(saved))
     assert replaced.status_code == 200, replaced.json
     throw("b")
-    assert counts()["finance/receive-both-signals"] == 4
-    throw("a")
     assert counts()["finance/receive-both-signals"] == 5
+    throw("a")
+    assert counts()["finance/receive-both-signals"] == 6
 
 
 def test_backfill_deploys_existing_published_signal_receiver(db_session):
