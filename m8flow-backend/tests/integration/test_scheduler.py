@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 import sqlalchemy as sa
@@ -48,6 +50,26 @@ def _wait_for_due_timer(poll: Callable[[], int], *, timeout_seconds: float = 15.
         time.sleep(min(0.05, remaining))
 
 
+def test_concurrent_celery_polls_reserve_distinct_starting_tenants(monkeypatch):
+    from m8flow_backend import scheduler, workflow
+
+    tenant_ids = ["concurrent-a", "concurrent-b"]
+    monkeypatch.setattr(scheduler, "_active_tenant_ids", lambda session: tenant_ids)
+    processing = Barrier(2, timeout=10)
+    first_tenants = []
+
+    def process_batch(session, *, tenant_id, limit, **kwargs):
+        first_tenants.append(tenant_id)
+        processing.wait()
+        return limit
+
+    monkeypatch.setattr(workflow, "_run_due_bounded", process_batch)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        polls = [workers.submit(scheduler.poll_due_jobs, limit=2) for _ in tenant_ids]
+        assert [poll.result() for poll in polls] == [2, 2]
+    assert sorted(first_tenants) == tenant_ids
+
+
 def test_intermediate_timer_waits_until_due_then_releases_the_user_task():
     from m8flow_core.models.process_instance import ProcessInstanceModel
     from m8flow_core.models.scheduler_job import SchedulerJobModel
@@ -56,6 +78,8 @@ def test_intermediate_timer_waits_until_due_then_releases_the_user_task():
 
     tenant_id = new_tenant_id("timer")
     other_tenant = new_tenant_id("timer-other")
+    with tenant_session(other_tenant) as session:
+        provision_member(session, tenant_id=other_tenant, role="editor")
     with tenant_session(tenant_id) as session:
         editor = provision_member(session, tenant_id=tenant_id, role="editor")
         save_model(session, tenant_id=tenant_id, user_id=editor.id, path=MODEL, fixture="timer_then_approval.bpmn")
@@ -142,7 +166,7 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
 
     tenant_ids = [new_tenant_id("celery-multi-a"), new_tenant_id("celery-multi-b")]
     instances: dict[str, tuple[int, int]] = {}
-    due_times = []
+    due_times: list[datetime] = []
 
     for tenant_id in tenant_ids:
         with tenant_session(tenant_id) as session:
@@ -163,8 +187,8 @@ def test_celery_poll_task_processes_due_timers_for_multiple_tenants_isolated():
             )
             instances[tenant_id] = (instance.id, editor.id)
 
-        # Keep each job's actual due time. Advancing only the persisted job
-        # would leave the engine's wall-clock timer waiting on a fast runner.
+        # The engine evaluates its persisted BPMN timer against the wall clock;
+        # backdating only the scheduler job does not make that timer expire.
         with tenant_session(tenant_id) as session:
             (job,) = session.scalars(
                 sa.select(SchedulerJobModel).where(
@@ -206,7 +230,7 @@ def test_celery_signal_poll_starts_only_the_publishing_tenant_receiver():
 
     from m8flow_backend import workflow
     from m8flow_backend.catalog import versioned, versions
-    from m8flow_backend.scheduler import poll_signal_deliveries_task
+    from m8flow_backend.scheduler import poll_due_task
 
     samples = Path(__file__).resolve().parents[3] / "docs/examples/signal-starts"
     receiver = "signals/receiver"
@@ -239,6 +263,6 @@ def test_celery_signal_poll_starts_only_the_publishing_tenant_receiver():
                 session, tenant_id=tenant_id, user_id=editors[tenant_id], process_model_identifier=sender,
             )
             assert instance.status == "complete"
-        assert poll_signal_deliveries_task.apply().get() >= 1
-        assert poll_signal_deliveries_task.apply().get() == 0
+        assert poll_due_task.apply().get() >= 1
+        assert poll_due_task.apply().get() == 0
         assert tuple(receiver_count(tenant) for tenant in tenants) == expected

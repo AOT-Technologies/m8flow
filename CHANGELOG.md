@@ -16,7 +16,7 @@ after you upgrade.
 
 ### Added
 
-* Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Variable criteria need a core release with task variable search and the tenant listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS`; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
+* Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
 
 ### Changed
 
@@ -27,6 +27,8 @@ after you upgrade.
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed
+
+* The host scheduler now drains durable BPMN signal deliveries, so one throw reaches eligible catches and boundaries across process instances and starts matching Signal Start processes within its tenant. Signal Starts follow the published model lifecycle, including releases with multiple BPMN files.
 
 * With `m8flow-core` `1.1.0b9`, collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings. Internal messages select the matching receiver within the shared collaboration group. External delivery accepts `collaborationCorrelationKey`, and Designer preserves qualified correlation references on XML import and export. See [the beta 9 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b9).
 

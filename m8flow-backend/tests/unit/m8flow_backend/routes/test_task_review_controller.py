@@ -1782,8 +1782,6 @@ def test_v2_search_requires_selected_tenant_and_reports_unavailable_projection(c
 def test_v2_search_projects_scoped_variables_and_hides_private_fields(client, db_session, monkeypatch):
     from m8flow_core import api
 
-    if not hasattr(api, "task_variable_search"):
-        pytest.skip("Requires a core release with task variable search")
     from m8flow_core.models.task_search_variable import TaskSearchVariableModel
 
     search = api.task_variable_search

@@ -27,6 +27,7 @@ _CORE_RELEASE_TABLES = {
     "conditional_start", "conditional_start_state", "process_model_fact",
     "process_model_fact_log", "process_model_fact_source", "signal_start_progress", "task_retry_attempt",
 }
+_TASK_SEARCH_TABLES = {"task_search_configuration", "task_search_variable"}
 
 # Known, reviewed differences between core's ORM and the host-migrated schema.
 # (kind, table, columns). Anything else on a core table fails the test.
@@ -75,7 +76,7 @@ def test_migrated_postgres_schema_matches_core_orm(admin_engine):
 
     alembic_target_metadata()  # registers every core model on CoreBase.metadata
     core_tables = set(CoreBase.metadata.tables)
-    assert {"process_instance", "work_item", "task", "scheduler_job"} <= core_tables
+    assert {"process_instance", "work_item", "task", "scheduler_job", *_TASK_SEARCH_TABLES} <= core_tables
 
     with admin_engine.connect() as conn:
         context = MigrationContext.configure(conn, opts={"compare_type": True})
@@ -137,6 +138,7 @@ def test_runtime_role_cannot_bypass_rls(migrated_database):
         "process_instance", "work_item", "work_item_user", "task", "scheduler_job", "json_data",
         "signal_subscription", "compensation_record", "message_subscription", "message_delivery_receipt",
         *_CORE_RELEASE_TABLES,
+        *_TASK_SEARCH_TABLES,
     } <= rls_tables
 
 
@@ -206,6 +208,7 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
     try:
         command.upgrade(cfg, "persistent_data_stores")
         with Session(engine) as session, session.begin():
+            assert _TASK_SEARCH_TABLES.isdisjoint(sa.inspect(session.connection()).get_table_names())
             # The squashed root uses current metadata. Restore the old layout
             # before exercising the forward revisions on this database.
             for name in sorted(_CORE_RELEASE_TABLES):
@@ -232,7 +235,7 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         assert sorted(active_starts()) == expected_starts
         with engine.begin() as connection:
             inspector = sa.inspect(connection)
-            assert _CORE_RELEASE_TABLES <= set(inspector.get_table_names())
+            assert _CORE_RELEASE_TABLES | _TASK_SEARCH_TABLES <= set(inspector.get_table_names())
             assert connection.scalars(stamp).all() == ["task_search_variables"]
             assert "claimed_at" in {column["name"] for column in inspector.get_columns("work_item")}
             assert "assignment" in {column["name"] for column in inspector.get_columns("process_instance_event")}
@@ -263,7 +266,7 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         with engine.connect() as connection:
             assert connection.scalars(stamp).all() == ["persistent_data_stores"]
             inspector = sa.inspect(connection)
-            assert _CORE_RELEASE_TABLES.isdisjoint(inspector.get_table_names())
+            assert (_CORE_RELEASE_TABLES | _TASK_SEARCH_TABLES).isdisjoint(inspector.get_table_names())
             assert "claimed_at" not in {column["name"] for column in inspector.get_columns("work_item")}
             assert "assignment" not in {column["name"] for column in inspector.get_columns("process_instance_event")}
             assert dict(connection.execute(sa.select(stores.c.m8f_tenant_id, stores.c.document)).tuples().all()) == {
