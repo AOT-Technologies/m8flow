@@ -44,6 +44,38 @@ def test_recurring_timer_verification_template_has_reviewer_pool():
     assert lane.findtext("bpmn:flowNodeRef", namespaces=ns) == "Task_inspect_occurrence"
 
 
+def test_cron_timer_start_template_is_standalone_and_contains_cron_cycle():
+    import xml.etree.ElementTree as ET
+    import zipfile
+    from pathlib import Path
+
+    sample_dir = Path(loader._SAMPLE_TEMPLATES_DIR)
+    bpmn_name = "Cron Timer Start.bpmn"
+    zip_name = "Cron Timer Start.zip"
+    bpmn_source = (sample_dir / bpmn_name).read_bytes()
+    with zipfile.ZipFile(sample_dir / zip_name) as archive:
+        packaged_bpmn = archive.read(bpmn_name)
+
+    assert loader._derive_template_key(zip_name) == "cron-timer-start"
+    assert loader._template_version("cron-timer-start") == loader.VERSION
+    assert packaged_bpmn == bpmn_source
+    root = ET.fromstring(packaged_bpmn)
+    ns = {"bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL"}
+    processes = root.findall("bpmn:process", ns)
+    timer_cycle = root.findtext(".//bpmn:timeCycle", namespaces=ns)
+    reviewer_lane = root.find(".//bpmn:lane[@name='reviewer']", ns)
+
+    assert len(processes) == 1
+    assert processes[0].get("id") == "Process_cron_timer_start"
+    assert root.find("bpmn:collaboration", ns) is None
+    assert timer_cycle is not None
+    assert timer_cycle.strip("'\"") == "0 0/1 * * * ?"
+    assert reviewer_lane is not None
+    assert reviewer_lane.findtext("bpmn:flowNodeRef", namespaces=ns) == (
+        "Task_inspect_cron_occurrence"
+    )
+
+
 def test_call_activity_mapping_templates_use_a_separate_child_model_without_collaboration():
     import xml.etree.ElementTree as ET
     import zipfile
