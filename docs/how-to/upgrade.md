@@ -136,6 +136,18 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b14
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Run the
+host migrations through `task_search_variables` with the beta 14 backend
+installed before restarting the services. This adds the tenant-scoped task
+search configuration and variable projection tables. To enable variable search
+for a tenant, follow [Search M8Flow tasks from Formsflow](search-tasks-from-formsflow.md#enable-variable-search-for-a-tenant).
+
+For rollback to beta 12, downgrading to `catalog_managed_signal_starts` removes
+the task-search tables created by the migration, including configuration and
+projected values. Back up that data before downgrading.
+
 ## Upgrade to m8flow-core 1.1.0b12
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the

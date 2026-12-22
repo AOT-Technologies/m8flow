@@ -14,6 +14,10 @@ after you upgrade.
 
 * Saving, importing or publishing a BPMN file that contains Conversation or Choreography elements now fails with `unsupported_bpmn` and a message naming the construct. These modeling-only elements used to be accepted and then ignored. Versions that are already published keep starting instances, but you must remove these elements before you save, publish or resume the model again. See [BPMN support](docs/reference/bpmn-support.md#rejected-constructs).
 
+### Added
+
+* Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
+
 ### Changed
 
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.

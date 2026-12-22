@@ -247,6 +247,19 @@ def require_tenant_id(user, *, allow_super_admin_override: bool = True) -> str:
     return tenant_id
 
 
+def require_selected_tenant_id() -> str:
+    """Require the selected cookie to match the tenant authorized during binding."""
+    from m8flow_backend.auth.canonicalize import current_tenant_id_or_none
+
+    cookie = _cookie_tenant()
+    if not cookie:
+        raise ApiError("tenant_required", "m8flow_selected_tenant cookie is required", 400)
+    active_tenant = current_tenant_id_or_none()
+    if not active_tenant or _canonical(cookie) != active_tenant:
+        raise ApiError("tenant_override_forbidden", "Select an authorized tenant before searching tasks", 400)
+    return active_tenant
+
+
 def resolve_read_tenant_id(user) -> str | None:
     """Read-side sibling of `require_tenant_id`: returns None ("all tenants") for a
     super-admin who selected no concrete tenant, instead of raising tenant_required.

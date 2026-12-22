@@ -142,6 +142,7 @@ def alembic_target_metadata() -> list[MetaData]:
 _COMPENSATION_JOURNAL_TABLES = frozenset(
     {"compensation_scope", "compensation_run", "compensation_record"}
 )
+_LATER_CORE_TABLES = frozenset({"task_search_configuration", "task_search_variable"})
 
 
 def combined_model_metadata(*, legacy_compensation_foreign_keys: bool = True) -> MetaData:
@@ -164,6 +165,9 @@ def combined_model_metadata(*, legacy_compensation_foreign_keys: bool = True) ->
     combined = MetaData()
     for metadata in alembic_target_metadata():
         for table in metadata.tables.values():
+            # The forward host revision owns these tables, including their RLS policies.
+            if legacy_compensation_foreign_keys and table.name in _LATER_CORE_TABLES:
+                continue
             table.to_metadata(combined)
     if legacy_compensation_foreign_keys:
         _use_legacy_compensation_foreign_keys(combined)
