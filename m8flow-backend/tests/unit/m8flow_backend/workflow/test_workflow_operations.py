@@ -4063,3 +4063,74 @@ def test_cancel_instance_cancels_open_external_form_links(db_session, tmp_path, 
     db_session.expire_all()
     assert db_session.get(ExternalFormRequestModel, row.id).status == "cancelled"
     assert workflow.latest_cancel_reason(db_session, tenant_id=tenant.id, process_instance_id=instance.id) == "withdrawn"
+
+
+_HUMAN_REFUND_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" targetNamespace="http://x">
+  <bpmn:process id="human_refund" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:scriptTask id="charge"><bpmn:script>paid = True</bpmn:script></bpmn:scriptTask>
+    <bpmn:boundaryEvent id="charge_undo" attachedToRef="charge" cancelActivity="false"><bpmn:compensateEventDefinition /></bpmn:boundaryEvent>
+    <bpmn:userTask id="refund" isForCompensation="true"><bpmn:extensionElements>
+      <spiffworkflow:postScript>assert refund_ref == "R-1"</spiffworkflow:postScript>
+    </bpmn:extensionElements></bpmn:userTask>
+    <bpmn:association id="undo_link" associationDirection="One" sourceRef="charge_undo" targetRef="refund" />
+    <bpmn:userTask id="review" />
+    <bpmn:endEvent id="end" />
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="charge" />
+    <bpmn:sequenceFlow id="f2" sourceRef="charge" targetRef="review" />
+    <bpmn:sequenceFlow id="f3" sourceRef="review" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>"""
+
+
+def test_repeated_cancel_keeps_the_undo_tasks_link_and_reports_the_end_once(db_session, tmp_path, monkeypatch):
+    from m8flow_backend.models.external_form_request import ExternalFormRequestModel
+
+    ended = []
+    monkeypatch.setattr(workflow, "record_process_instance_terminal", lambda _tenant, *, outcome: ended.append(outcome))
+    tenant, user, instance, _ = _start_first_task(db_session, tmp_path, monkeypatch, _HUMAN_REFUND_BPMN)
+    actor = {"tenant_id": tenant.id, "user_id": user.id}
+    assert workflow.cancel_instance(db_session, **actor, process_instance_id=instance.id).status == "cancelling"
+    (undo,) = workflow.list_pending_tasks(db_session, **actor)
+    link = ExternalFormRequestModel(
+        m8f_tenant_id=tenant.id, reference_id="ref-undo", process_instance_id=instance.id, task_guid=undo.task_guid,
+        recipient_user_id=user.id, email="r@example.test", external_form_url="https://forms.example/f",
+        status="notified", attempts=1,
+    )
+    db_session.add(link)
+    db_session.commit()
+
+    assert workflow.cancel_instance(db_session, **actor, process_instance_id=instance.id).status == "cancelling"
+    db_session.expire_all()
+    assert db_session.get(ExternalFormRequestModel, link.id).status == "notified"
+
+    workflow.claim(db_session, **actor, work_item_id=undo.id)
+    workflow.complete(db_session, **actor, work_item_id=undo.id, task_payload={"refund_ref": "R-1"})
+    assert workflow.cancel_instance(db_session, **actor, process_instance_id=instance.id).status == "cancelled"
+    assert ended == ["cancelled"]
+
+
+def test_failed_script_of_a_human_undo_task_can_be_retried(db_session, tmp_path, monkeypatch):
+    tenant, user, instance, _ = _start_first_task(db_session, tmp_path, monkeypatch, _HUMAN_REFUND_BPMN)
+    actor = {"tenant_id": tenant.id, "user_id": user.id}
+    workflow.cancel_instance(db_session, **actor, process_instance_id=instance.id)
+
+    def submit(reference):
+        (undo,) = workflow.list_pending_tasks(db_session, **actor)
+        workflow.claim(db_session, **actor, work_item_id=undo.id)
+        return workflow.complete(db_session, **actor, work_item_id=undo.id, task_payload={"refund_ref": reference})
+
+    with pytest.raises(ApiError) as failure:
+        submit("?")
+    assert failure.value.error_code == "compensation_failed"
+    db_session.rollback()  # the failed request ends; the recovery point is already committed
+    assert workflow.get_instance_detail_for_designer(
+        db_session, tenant_id=tenant.id, process_instance_id=instance.id
+    )["has_failed_cancel"] is True
+
+    instance_id = instance.id
+    db_session.rollback()  # a retry starts its own transaction
+    workflow.retry_instance(db_session, **actor, process_instance_id=instance_id)
+    assert submit("R-1").status == "cancelled"

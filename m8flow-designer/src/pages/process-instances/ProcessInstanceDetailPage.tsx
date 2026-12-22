@@ -236,6 +236,9 @@ export default function ProcessInstanceDetailPage() {
       setDetail(next);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('processInstances.detail.updateError'));
+      // A failed undo step answers with an error after moving the instance to `error`.
+      await fetchProcessInstanceDetail(parsedId, scopedTenantId, toTaskGuid, calledProcessId)
+        .then(setDetail, () => undefined);
     } finally {
       setActionBusy(false);
     }

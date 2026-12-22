@@ -222,7 +222,7 @@ def register_process_instance_tools(mcp: FastMCP) -> None:
     @mcp.tool(
         name="delete_process_instance",
         description=(
-            "Permanently delete a finished (complete/terminated/error) process instance and its run "
+            "Permanently delete a finished (complete/terminated/cancelled/error) process instance and its run "
             "history; terminate=True cancels a running one first"
         ),
         tags={"process-instances"},

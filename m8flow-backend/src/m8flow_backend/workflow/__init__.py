@@ -2472,9 +2472,9 @@ def cancel_instance(
             400,
         )
 
-    def store_reason() -> None:
+    def store_reason() -> bool:
         if _was_cancelled(session, tenant_id=tenant_id, process_instance_id=process_instance_id):
-            return
+            return False
         session.add(
             ProcessInstanceCancellationModel(
                 m8f_tenant_id=tenant_id,
@@ -2484,6 +2484,7 @@ def cancel_instance(
             )
         )
         session.flush()
+        return True
 
     try:
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
@@ -2500,7 +2501,8 @@ def cancel_instance(
             store_reason()
             _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
         raise _map_execution_error(session, exc) from exc
-    store_reason()
+    if not store_reason():
+        return instance  # a repeated cancel: keep the undo tasks' links, report nothing twice
     # Retire the stopped flow's links first, then issue links for human undo tasks.
     _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)

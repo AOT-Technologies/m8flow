@@ -545,6 +545,33 @@ describe('ProcessInstanceDetailPage', () => {
     await waitFor(() => expect(pendingCalls()).toBeGreaterThan(before));
   });
 
+  it('shows the error status and Retry compensation after an undo step fails', async () => {
+    let failed = false;
+    const base = stubFetches(mockDetail());
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET').toUpperCase() === 'POST') {
+        failed = true;
+        return Promise.resolve({ ok: false, status: 500, json: async () => ({}) });
+      }
+      if (failed && /process-instances\/7(\?|$)/.test(String(url))) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => mockDetail({ status: 'error', has_failed_compensation: true }),
+        });
+      }
+      return base(url, init);
+    }));
+
+    renderWithOutlet({ ...editorCtx, canRetryProcessInstances: true });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel instance' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel instance' }));
+
+    expect(await screen.findByRole('button', { name: 'Retry compensation' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel instance' })).not.toBeInTheDocument();
+    expect(screen.getByText(/500/)).toBeInTheDocument();
+  });
+
   it('hides cancel without the cancel permission', async () => {
     vi.stubGlobal('fetch', stubFetches(mockDetail()));
 
