@@ -115,7 +115,7 @@ active tenant.
 | `GET /v1.0/m8flow/process-models` | List process models |
 | `POST /v1.0/m8flow/process-models/<model-id>/start` | Start a process instance |
 | `POST /v1.0/process-instances` | Start a process instance by model identifier in the request body |
-| `GET /v1.0/m8flow/process-instances` | List process instances |
+| `GET /v1.0/m8flow/process-instances` | List process instances. `has_failed_cancel=true` keeps those whose cancel is incomplete because an undo step failed. |
 | `GET /v1.0/m8flow/process-instances/<instance-id>` | One process instance |
 | `POST /v1.0/m8flow/process-instances/<instance-id>/suspend` | Suspend an instance. `resume` and `terminate` work the same way. |
 | `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` | Undo the instance's completed work, then end it as `cancelled`. Optional JSON body `{"reason": "..."}`. |

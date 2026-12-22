@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text, update
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, not_, or_, select, table, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -2526,6 +2526,22 @@ def _was_cancelled(session: Session, *, tenant_id: str, process_instance_id: int
     )
 
 
+def _has_failed_cancel() -> Any:
+    """SQL condition: in error because an undo step of its cancel failed.
+
+    Once a cancel starts, only a failed undo step can put the instance in error.
+    """
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return and_(
+        ProcessInstanceModel.status == ProcessInstanceStatus.error.value,
+        exists().where(
+            ProcessInstanceCancellationModel.m8f_tenant_id == ProcessInstanceModel.m8f_tenant_id,
+            ProcessInstanceCancellationModel.process_instance_id == ProcessInstanceModel.id,
+        ),
+    )
+
+
 def latest_cancel_reason(session: Session, *, tenant_id: str, process_instance_id: int) -> str | None:
     from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
 
@@ -3199,6 +3215,7 @@ def list_instances_for_designer(
     scope: str | None = None,
     user_id: int | None = None,
     completed_today: bool = False,
+    has_failed_cancel: bool | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Process Instances page (m8flow-designer). Real filters/pagination —
     NOT a wrapper around `list_instances`/`ListProcessInstancesQuery`
@@ -3249,6 +3266,8 @@ def list_instances_for_designer(
             stmt = stmt.where(ProcessInstanceModel.status == status)
         if completed_today:
             stmt = stmt.where(_completed_today_clause())
+        if has_failed_cancel is not None:
+            stmt = stmt.where(_has_failed_cancel() if has_failed_cancel else not_(_has_failed_cancel()))
         if started_by:
             from m8flow_backend.identity import TIMER_SYSTEM_USERNAME
 
@@ -3276,7 +3295,7 @@ def list_instances_for_designer(
     relation = (
         (_started_by(user_id), _assigned_to(user_id)) if user_id is not None else (sa_false(), sa_false())
     )
-    stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation))
+    stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation, _has_failed_cancel()))
     order_by = _INSTANCE_SORTS.get(sort or "", _INSTANCE_SORTS["newest"])()
     stmt = stmt.order_by(*order_by).limit(capped_per_page).offset(
         (capped_page - 1) * capped_per_page
@@ -3284,7 +3303,7 @@ def list_instances_for_designer(
 
     rows: list[dict[str, Any]] = []
     display_names: dict[tuple[str, str], str] = {}
-    for instance, username, started_by_me, assigned_to_me in session.execute(stmt):
+    for instance, username, started_by_me, assigned_to_me, failed_cancel in session.execute(stmt):
         rows.append(
             {
                 "id": instance.id,
@@ -3292,6 +3311,7 @@ def list_instances_for_designer(
                 "process_model_identifier": instance.process_model_identifier,
                 "process_model_display_name": _display_name_for_row(instance, display_names),
                 "status": instance.status,
+                "has_failed_cancel": bool(failed_cancel),
                 "started_by": _started_by_display_name(username),
                 "started_at": _iso_datetime(instance.started_at),
                 "ended_at": _iso_datetime(instance.ended_at),
@@ -3789,8 +3809,8 @@ def get_instance_detail_for_designer(
         has_failed_compensation = _has_failed_compensation(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
         )
-        has_failed_cancel = has_failed_compensation and _was_cancelled(
-            session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
+        has_failed_cancel = bool(
+            session.scalar(select(_has_failed_cancel()).where(ProcessInstanceModel.id == process_instance_id))
         )
         error_message = _unhandled_error_message(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id

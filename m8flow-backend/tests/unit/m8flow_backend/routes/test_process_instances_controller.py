@@ -3183,11 +3183,11 @@ def test_cancelled_instance_can_be_deleted_with_its_reason(client, db_session):
     assert db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance.id).count() == 0
 
 
-_UNDO_ALWAYS_FAILS = """<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs"
+_UNDO_NEEDS_GATEWAY = """<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs"
  targetNamespace="urn:m8flow:test"><process id="stuck_refund" isExecutable="true">
 <startEvent id="Opened"/><scriptTask id="Charge"><script>paid = True</script></scriptTask>
 <boundaryEvent id="ChargeUndo" attachedToRef="Charge" cancelActivity="false"><compensateEventDefinition/></boundaryEvent>
-<scriptTask id="Refund" isForCompensation="true"><script>missing_gateway</script></scriptTask>
+<scriptTask id="Refund" isForCompensation="true"><script>refunded = gateway_ready</script></scriptTask>
 <association id="ChargeLink" associationDirection="One" sourceRef="ChargeUndo" targetRef="Refund"/>
 <manualTask id="Approve"/><endEvent id="Closed"/>
 <sequenceFlow id="f1" sourceRef="Opened" targetRef="Charge"/>
@@ -3206,7 +3206,7 @@ def test_failed_undo_reports_an_incomplete_cancel_and_keeps_the_reason(client, d
     )
     definition = workflow.import_definition(
         db_session, tenant_id="t1", user_id=editor.id,
-        bpmn_identifier="orders/stuck-refund", source_bpmn_xml=_UNDO_ALWAYS_FAILS,
+        bpmn_identifier="orders/stuck-refund", source_bpmn_xml=_UNDO_NEEDS_GATEWAY,
     )
     instance_id = api.execute_command(db_session, api.InitializeProcessInstanceFromDefinitionCommand(
         tenant_id="t1", bpmn_process_definition_id=definition.id, process_initiator_id=editor.id,
@@ -3226,3 +3226,37 @@ def test_failed_undo_reports_an_incomplete_cancel_and_keeps_the_reason(client, d
 
     # Retry compensation is the way to finish it; terminate stays refused.
     assert client.post(f"{path}/terminate", headers=headers).status_code == 409
+
+    # The list and its filter tell it apart from any other errored instance.
+    other = _seed_instance(
+        db_session, tenant_id="t1", initiator_id=editor.id,
+        process_model_identifier="finance/other", start=int(time.time()), status="error",
+    )
+    db_session.commit()
+
+    def listed(**filters):
+        response = client.get(
+            "/v1.0/m8flow/process-instances", headers=headers, query_string={"status": "error", **filters}
+        )
+        assert response.status_code == 200, response.get_json()
+        body = response.get_json()
+        assert body["pagination"]["total"] == len(body["results"])
+        return {row["id"]: row["has_failed_cancel"] for row in body["results"]}
+
+    assert listed() == {instance_id: True, other.id: False}
+    assert listed(has_failed_cancel="true") == {instance_id: True}
+    assert listed(has_failed_cancel="false") == {other.id: False}
+    bad = client.get("/v1.0/m8flow/process-instances?has_failed_cancel=maybe", headers=headers)
+    assert bad.status_code == 400
+
+    # A retry that finishes the cancel clears the flag everywhere.
+    api.execute_command(db_session, api.UpsertProcessInstanceMetadataCommand(
+        "t1", instance_id, "gateway_ready", "true", datetime.now(UTC),
+    ))
+    db_session.commit()
+    retried = client.post(f"{path}/retry", headers=headers)
+    assert retried.status_code == 200, retried.get_json()
+    db_session.expire_all()
+    detail = client.get(path, headers=headers).get_json()
+    assert (detail["status"], detail["has_failed_cancel"]) == ("cancelled", False)
+    assert listed(has_failed_cancel="true") == {}

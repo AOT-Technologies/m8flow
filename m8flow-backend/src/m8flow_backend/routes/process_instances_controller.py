@@ -103,6 +103,9 @@ def list_process_instances():
     completed = request.args.get("completed") or None
     if completed is not None and completed != "today":
         raise ApiError("invalid_completed", "completed must be 'today'", 400)
+    has_failed_cancel = request.args.get("has_failed_cancel") or None
+    if has_failed_cancel not in (None, "true", "false"):
+        raise ApiError("invalid_has_failed_cancel", "has_failed_cancel must be true or false", 400)
     sort = request.args.get("sort") or None
     try:
         page = max(1, int(request.args.get("page", 1)))
@@ -128,6 +131,7 @@ def list_process_instances():
         scope=scope,
         user_id=user.id,
         completed_today=completed == "today",
+        has_failed_cancel=None if has_failed_cancel is None else has_failed_cancel == "true",
     )
     if tenant_id is None:
         _attach_tenant_names(session, rows)
