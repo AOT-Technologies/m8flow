@@ -76,13 +76,27 @@ const EVENT_LABELS: Record<string, ParseKeys> = {
   human_task_completed: 'taskReview.detail.events.humanTaskCompleted',
 };
 
+/** A prefilled value in its field's type: an external form page or an event may
+ * have sent a number or boolean as text. */
+function typedValue(field: JsonSchema, value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  if (field.type === 'number' || field.type === 'integer') {
+    return text !== '' && Number.isFinite(Number(text)) ? Number(text) : value;
+  }
+  if (field.type === 'boolean' && /^(true|false)$/i.test(text)) return text.toLowerCase() === 'true';
+  return value;
+}
+
 /** Seed form state from the task's values, applying each property `default`
  * only where the key isn't already present in the provided values. */
 function initialFormValues(schema: JsonSchema, values: Record<string, unknown>): Record<string, unknown> {
   const next: Record<string, unknown> = { ...values };
   const props = schema.properties ?? {};
   for (const key of Object.keys(props)) {
-    if (!(key in next) && props[key].default !== undefined) {
+    if (key in next) {
+      next[key] = typedValue(props[key], next[key]);
+    } else if (props[key].default !== undefined) {
       next[key] = props[key].default;
     }
   }
@@ -344,8 +358,13 @@ export default function TaskReviewDetailPage() {
     }
     setErrors({});
 
+    // Only the form's own fields: posting other process values back could undo a
+    // newer value from a parallel branch.
+    const fields = (detail.form.schema as JsonSchema).properties ?? {};
     const payload: SubmitTaskReviewPayload = {
-      ...(isFormlessManualTask(detail.task.task_type, detail.form.schema as JsonSchema) ? {} : formValues),
+      ...Object.fromEntries(
+        Object.keys(fields).filter((key) => key in formValues).map((key) => [key, formValues[key]]),
+      ),
       ...(outcome !== undefined ? { outcome } : {}),
     };
 

@@ -2979,21 +2979,6 @@ def test_catalog_malformed_bpmn_has_consistent_error(db_session, tmp_path, monke
     assert error.value.message == "BPMN XML is malformed"
 
 
-def test_metadata_values_are_truncated_to_the_column_width():
-    """`process_instance_metadata.value` is a bounded varchar: PostgreSQL raises
-    StringDataRightTruncation rather than trimming, so one long form field used to fail
-    the INSERT and take the whole task completion down with it."""
-    from m8flow_backend.workflow import _METADATA_VALUE_MAX_LENGTH, _stringify_metadata_value
-
-    assert len(_stringify_metadata_value("x" * 5000)) == _METADATA_VALUE_MAX_LENGTH
-    assert len(_stringify_metadata_value({f"k{i}": "v" * 50 for i in range(50)})) == (
-        _METADATA_VALUE_MAX_LENGTH
-    )
-    # Ordinary values are untouched.
-    assert _stringify_metadata_value("sonal") == "sonal"
-    assert _stringify_metadata_value(42) == "42"
-
-
 def _start_invoice_instance(
     db_session, tmp_path, monkeypatch, display_name: str | None = None, *, tenant_id: str = "tenant-a"
 ):
@@ -4134,3 +4119,128 @@ def test_failed_script_of_a_human_undo_task_can_be_retried(db_session, tmp_path,
     db_session.rollback()  # a retry starts its own transaction
     workflow.retry_instance(db_session, **actor, process_instance_id=instance_id)
     assert submit("R-1").status == "cancelled"
+
+
+_SUBMITTED_VALUES_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="http://x">
+  <bpmn:process id="submitted_values" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:userTask id="ask" />
+    <bpmn:scriptTask id="discount"><bpmn:script>amount = 80</bpmn:script></bpmn:scriptTask>
+    <bpmn:userTask id="review" />
+    <bpmn:scriptTask id="check"><bpmn:script>seen = amount</bpmn:script></bpmn:scriptTask>
+    <bpmn:userTask id="last" />
+    <bpmn:endEvent id="end" />
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="ask" />
+    <bpmn:sequenceFlow id="f2" sourceRef="ask" targetRef="discount" />
+    <bpmn:sequenceFlow id="f3" sourceRef="discount" targetRef="review" />
+    <bpmn:sequenceFlow id="f4" sourceRef="review" targetRef="check" />
+    <bpmn:sequenceFlow id="f5" sourceRef="check" targetRef="last" />
+    <bpmn:sequenceFlow id="f6" sourceRef="last" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>"""
+
+
+def _submit_pending_task(db_session, tenant, user, payload):
+    (task,) = workflow.list_pending_tasks(db_session, tenant_id=tenant.id, user_id=user.id)
+    workflow.claim(db_session, tenant_id=tenant.id, work_item_id=task.id, user_id=user.id)
+    workflow.complete(
+        db_session, tenant_id=tenant.id, work_item_id=task.id, user_id=user.id, task_payload=payload
+    )
+    db_session.expire_all()
+
+
+def test_script_change_to_a_submitted_value_survives_later_forms(db_session, tmp_path, monkeypatch):
+    """Every completion used to write all submitted values back, so the review
+    form undid the discount."""
+    tenant, user, instance, _task = _start_first_task(db_session, tmp_path, monkeypatch, _SUBMITTED_VALUES_BPMN)
+
+    _submit_pending_task(db_session, tenant, user, {"amount": 100})
+    _submit_pending_task(db_session, tenant, user, {"note": "ok"})
+
+    (task,) = workflow.list_pending_tasks(db_session, tenant_id=tenant.id, user_id=user.id)
+    data = _pending_form_values(db_session, tenant, task)
+    assert (data["seen"], data["amount"]) == (80, 80)
+
+
+def _pending_form_values(db_session, tenant, task):
+    from m8flow_core.models.work_item import WorkItemModel
+
+    from m8flow_backend import human_task
+
+    return human_task.form_schema_for_task(
+        db_session, tenant_id=tenant.id, work_item=db_session.get(WorkItemModel, task.id)
+    )["values"]
+
+
+def test_submitted_values_keep_their_type_and_length(db_session, tmp_path, monkeypatch):
+    """Values used to pass through 255 characters of text: "123" came back as a
+    number, and a long list as a cut string."""
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+
+    form = {
+        "reference": "123",
+        "flag": "True",
+        "blank": None,
+        "agreed": False,
+        "text": "x" * 5000,
+        "rows": [{"id": str(i), "ok": True} for i in range(200)],
+    }
+    tenant, user, instance, _task = _start_first_task(db_session, tmp_path, monkeypatch, _SUBMITTED_VALUES_BPMN)
+
+    _submit_pending_task(db_session, tenant, user, form)
+
+    data = workflow._process_data(db_session, tenant_id=tenant.id, process_instance_id=instance.id)
+    assert {key: data[key] for key in form} == form
+    stored = db_session.query(ProcessInstanceMetadataModel).filter_by(process_instance_id=instance.id)
+    assert max(len(row.value) for row in stored) == 255
+
+
+def test_engine_keys_in_a_form_are_dropped_and_never_shown(db_session, tmp_path, monkeypatch):
+    """Core keeps its bookkeeping in process and task data under __m8f keys. They
+    must stay out of forms and task views, and a caller must not set them."""
+    from sqlalchemy import select
+
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+    from m8flow_core.models.task import TaskModel
+
+    tenant, user, instance, _task = _start_first_task(db_session, tmp_path, monkeypatch, _SUBMITTED_VALUES_BPMN)
+
+    _submit_pending_task(db_session, tenant, user, {"a": 1, "__m8f_applied:a": "x", "__m8f_other": "y"})
+
+    stored = db_session.query(ProcessInstanceMetadataModel).filter_by(process_instance_id=instance.id)
+    assert {row.key for row in stored} == {"a"}
+    (review,) = workflow.list_pending_tasks(db_session, tenant_id=tenant.id, user_id=user.id)
+    shown = [_pending_form_values(db_session, tenant, review)] + [
+        workflow.get_instance_task_for_designer(
+            db_session, tenant_id=tenant.id, process_instance_id=instance.id, task_guid=guid
+        )["data"]
+        for guid in db_session.scalars(select(TaskModel.guid).where(TaskModel.process_instance_id == instance.id))
+    ]
+    assert any(values.get("a") == 1 for values in shown)
+    assert not [key for values in shown for key in values if key.startswith("__m8f")]
+
+
+def test_engine_keys_of_start_data_are_never_shown(db_session, tmp_path, monkeypatch):
+    """Start data sits on the start task itself, not in the serialized state."""
+    from sqlalchemy import select
+
+    from m8flow_core.models.task import TaskModel
+
+    tenant, user, _instance, _task = _start_first_task(db_session, tmp_path, monkeypatch, _SUBMITTED_VALUES_BPMN)
+    instance = workflow.start(
+        db_session,
+        tenant_id=tenant.id,
+        user_id=user.id,
+        process_model_identifier="p/task_data_round_trip",
+        submission_metadata={"note": "hi", "__m8f_other": "y"},
+    )
+
+    shown = [
+        workflow.get_instance_task_for_designer(
+            db_session, tenant_id=tenant.id, process_instance_id=instance.id, task_guid=guid
+        )["data"]
+        for guid in db_session.scalars(select(TaskModel.guid).where(TaskModel.process_instance_id == instance.id))
+    ]
+    assert any(values.get("note") == "hi" for values in shown)
+    assert not [key for values in shown for key in values if key.startswith("__m8f")]
