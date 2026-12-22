@@ -983,7 +983,7 @@ requires-dist = [
     { name = "joserfc", specifier = ">=1.7.6,<2.0" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "lxml", specifier = ">=5.3.1" },
-    { name = "m8flow-core", specifier = "==1.1.0b12" },
+    { name = "m8flow-core", specifier = "==1.1.0b14" },
     { name = "m8flow-telemetry", extras = ["flask", "asgi"], directory = "../m8flow-telemetry" },
     { name = "mcp", specifier = ">=1.9.0,<2.0.0" },
     { name = "nats-py", specifier = ">=2.6.0" },
@@ -1005,7 +1005,7 @@ dev = [
 
 [[package]]
 name = "m8flow-core"
-version = "1.1.0b12"
+version = "1.1.0b14"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1017,9 +1017,9 @@ dependencies = [
     { name = "spiffworkflow" },
     { name = "sqlalchemy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a7/86/5c8475330f6600f406b8c0ccd75f245dfde141f56e016b3037111c60c8bb/m8flow_core-1.1.0b12.tar.gz", hash = "sha256:a65a73c4aeb70703167180cf6a38592a858ef4eed25f46983e03480caf6d9dbd", size = 710387, upload-time = "2026-12-21T09:38:02.817Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/ce/c78a3d857954f1c3c09190a3e2cf12d3fcc3d7eb0f3355445b647b026aa1/m8flow_core-1.1.0b14.tar.gz", hash = "sha256:3767daaab84550cafa518595c78f6c4898b5b327e3fae0255ac3c798f4b92813", size = 730288, upload-time = "2026-12-22T09:09:40.242Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/62/2f961ff017f73bd1585adb1f600da0b7c179c936ec5106cc7aeff8c7b906/m8flow_core-1.1.0b12-py3-none-any.whl", hash = "sha256:20c2ccf969b90f15de0590623075402765eabffd06c592c9f709c4fef4c441bc", size = 236833, upload-time = "2026-12-21T09:38:01.496Z" },
+    { url = "https://files.pythonhosted.org/packages/49/87/a8f706c3bbc99868011fc377663d288059ad41bf67759dbf8a9779e9103f/m8flow_core-1.1.0b14-py3-none-any.whl", hash = "sha256:590d991c0b2495718548655aa24b68f143e460a65f2da19ffb54ff4dbe7bfbf3", size = 250016, upload-time = "2026-12-22T09:09:38.61Z" },
 ]
 
 [[package]]
