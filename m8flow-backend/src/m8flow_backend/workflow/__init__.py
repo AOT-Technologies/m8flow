@@ -87,18 +87,6 @@ _TERMINAL_INSTANCE_STATUSES = frozenset(
 )
 
 
-# Statuses core accepts a cancel from (active, not yet cancelling; a suspended
-# instance must be resumed first).
-_CANCELLABLE_STATUSES = frozenset(
-    {
-        ProcessInstanceStatus.not_started.value,
-        ProcessInstanceStatus.running.value,
-        ProcessInstanceStatus.user_input_required.value,
-        ProcessInstanceStatus.waiting.value,
-    }
-)
-
-
 def _map_execution_error(session: Session, error: BpmnCoreError) -> ApiError:
     if getattr(error, "compensation_recovery_flushed", False):
         # The HTTP error response would otherwise roll back the recovery point.
@@ -2465,7 +2453,9 @@ def cancel_instance(
     """Cancel an instance: core undoes its completed work, then ends it ``cancelled``.
 
     The reason is stored host-side (core has no column for it), only when this
-    call actually starts the cancel; repeating a cancel changes nothing. If an
+    call actually starts the cancel; repeating a cancel changes nothing. Core
+    holds the instance's row lock until commit, so of two cancels at the same
+    moment the later one finds the first one's row and adds none. If an
     undo step fails, core flushes the recovery point and ``_map_execution_error``
     commits it with the reason, so "Retry compensation" can finish the cancel.
     """
@@ -2481,12 +2471,10 @@ def cancel_instance(
             f"Cancel reason must be at most {CANCEL_REASON_MAX_LENGTH} characters",
             400,
         )
-    current = session.get(ProcessInstanceModel, process_instance_id)
-    if (
-        current is not None
-        and current.m8f_tenant_id == tenant_id
-        and _instance_status_value(current.status) in _CANCELLABLE_STATUSES
-    ):
+
+    def store_reason() -> None:
+        if _was_cancelled(session, tenant_id=tenant_id, process_instance_id=process_instance_id):
+            return
         session.add(
             ProcessInstanceCancellationModel(
                 m8f_tenant_id=tenant_id,
@@ -2495,6 +2483,8 @@ def cancel_instance(
                 reason=reason,
             )
         )
+        session.flush()
+
     try:
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
             instance = api.execute_command(
@@ -2507,14 +2497,33 @@ def cancel_instance(
             )
     except BpmnCoreError as exc:
         if getattr(exc, "compensation_recovery_flushed", False):
+            store_reason()
             _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
         raise _map_execution_error(session, exc) from exc
+    store_reason()
     # Retire the stopped flow's links first, then issue links for human undo tasks.
     _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     if _emit_process_instance_terminal_log(session, tenant_id=tenant_id, process_instance_id=instance.id) == "cancelled":
         record_process_instance_terminal(tenant_id, outcome="cancelled")
     return instance
+
+
+def _was_cancelled(session: Session, *, tenant_id: str, process_instance_id: int) -> bool:
+    """Whether a cancel started: ``cancel_instance`` stores one row, even without a reason."""
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return (
+        session.scalar(
+            select(ProcessInstanceCancellationModel.id)
+            .where(
+                ProcessInstanceCancellationModel.m8f_tenant_id == tenant_id,
+                ProcessInstanceCancellationModel.process_instance_id == process_instance_id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def latest_cancel_reason(session: Session, *, tenant_id: str, process_instance_id: int) -> str | None:
@@ -3775,8 +3784,12 @@ def get_instance_detail_for_designer(
 
     error_message = None
     has_failed_compensation = False
+    has_failed_cancel = False
     if instance.status == ProcessInstanceStatus.error.value:
         has_failed_compensation = _has_failed_compensation(
+            session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
+        )
+        has_failed_cancel = has_failed_compensation and _was_cancelled(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
         )
         error_message = _unhandled_error_message(
@@ -3801,6 +3814,7 @@ def get_instance_detail_for_designer(
         "called_process": called_process,
         "error_message": error_message,
         "has_failed_compensation": has_failed_compensation and _compensation_only_retry_command() is not None,
+        "has_failed_cancel": has_failed_cancel,
     }
 
 

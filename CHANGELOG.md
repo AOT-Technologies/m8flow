@@ -12,7 +12,7 @@ after you upgrade.
 
 ### Added
 
-* Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. Needs an `m8flow-core` release with `CancelProcessInstanceCommand`. Terminate is unchanged.
+* Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail reports a cancel that is incomplete because a handler failed. Needs an `m8flow-core` release with `CancelProcessInstanceCommand`.
 
 ### Breaking
 

@@ -1805,6 +1805,8 @@ def test_retry_transaction_preserves_checkpoint_after_http_error(client, db_sess
     assert not tasks()
     detail = client.get(detail_uri, headers=headers)
     assert detail.get_json()["has_failed_compensation"] is True
+    # The model compensated on its own; nobody cancelled this instance.
+    assert detail.get_json()["has_failed_cancel"] is False
     denied = client.post(detail_uri + "/retry", headers={"Authorization": f"Bearer {viewer_token}"})
     assert denied.status_code == 403
 
@@ -3179,3 +3181,48 @@ def test_cancelled_instance_can_be_deleted_with_its_reason(client, db_session):
 
     assert response.status_code == 200
     assert db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance.id).count() == 0
+
+
+_UNDO_ALWAYS_FAILS = """<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs"
+ targetNamespace="urn:m8flow:test"><process id="stuck_refund" isExecutable="true">
+<startEvent id="Opened"/><scriptTask id="Charge"><script>paid = True</script></scriptTask>
+<boundaryEvent id="ChargeUndo" attachedToRef="Charge" cancelActivity="false"><compensateEventDefinition/></boundaryEvent>
+<scriptTask id="Refund" isForCompensation="true"><script>missing_gateway</script></scriptTask>
+<association id="ChargeLink" associationDirection="One" sourceRef="ChargeUndo" targetRef="Refund"/>
+<manualTask id="Approve"/><endEvent id="Closed"/>
+<sequenceFlow id="f1" sourceRef="Opened" targetRef="Charge"/>
+<sequenceFlow id="f2" sourceRef="Charge" targetRef="Approve"/>
+<sequenceFlow id="f3" sourceRef="Approve" targetRef="Closed"/></process></definitions>"""
+
+
+def test_failed_undo_reports_an_incomplete_cancel_and_keeps_the_reason(client, db_session):
+    from m8flow_core import api
+
+    from m8flow_backend import workflow
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    editor, token = _login_user(
+        client, db_session, username="editor-stuck-cancel", groups=["t1:editor"], tenant_id="t1"
+    )
+    definition = workflow.import_definition(
+        db_session, tenant_id="t1", user_id=editor.id,
+        bpmn_identifier="orders/stuck-refund", source_bpmn_xml=_UNDO_ALWAYS_FAILS,
+    )
+    instance_id = api.execute_command(db_session, api.InitializeProcessInstanceFromDefinitionCommand(
+        tenant_id="t1", bpmn_process_definition_id=definition.id, process_initiator_id=editor.id,
+    )).id
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+    path = f"/v1.0/m8flow/process-instances/{instance_id}"
+
+    failed = _cancel(client, token, instance_id, {"reason": "customer withdrew"})
+    assert failed.status_code == 500
+    assert failed.get_json()["error_code"] == "compensation_failed"
+    db_session.expire_all()
+    rows = db_session.query(ProcessInstanceCancellationModel).filter_by(process_instance_id=instance_id).all()
+    assert [row.reason for row in rows] == ["customer withdrew"]
+    detail = client.get(path, headers=headers).get_json()
+    assert (detail["status"], detail["has_failed_cancel"]) == ("error", True)
+
+    # Retry compensation is the way to finish it; terminate stays refused.
+    assert client.post(f"{path}/terminate", headers=headers).status_code == 409

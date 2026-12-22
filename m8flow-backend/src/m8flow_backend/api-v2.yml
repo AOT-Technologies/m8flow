@@ -7904,6 +7904,11 @@ components:
         has_failed_compensation:
           type: boolean
           description: Whether the instance has a failed compensation handler eligible for retry.
+        has_failed_cancel:
+          type: boolean
+          description: >-
+            Whether the instance is in error because an undo step of its cancel
+            failed, so the cancel is incomplete until a retry finishes it.
         error_message:
           type: string
           nullable: true
