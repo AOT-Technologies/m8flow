@@ -41,10 +41,11 @@ def _active_definition_ids(model, release, definitions):
             return ids
 
         if release.published_at is not None:
-            raise RuntimeError(
-                f"Cannot resolve Signal Start definitions for published release {reference} "
-                f"of {model.model_id} in tenant {model.m8f_tenant_id}"
+            _LOGGER.warning(
+                "Preserving existing Signal Starts: cannot resolve definitions for published release %s of %s in tenant %s",
+                reference, model.model_id, model.m8f_tenant_id,
             )
+            return None
 
     # Imported legacy releases may predate release-specific definition metadata.
     # Preserve their existing active set until the catalog next deploys them.

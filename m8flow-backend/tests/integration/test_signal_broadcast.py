@@ -31,6 +31,7 @@ from .signal_broadcast_support import (
     exercise_start_delivery_retry,
     exercise_start_lifecycle,
     exercise_tenant_poll_rotation,
+    exercise_unresolved_catalog_signal_upgrade,
     publish_model,
     signal_model,
 )
@@ -148,6 +149,18 @@ def test_upgrade_from_main_reconciles_catalog_signal_starts(host_db, monkeypatch
             command.upgrade(cfg, "head")
 
     exercise_catalog_signal_upgrade(migrate)
+
+
+def test_upgrade_preserves_unresolved_catalog_signal_starts(host_db, monkeypatch, caplog):
+    def migrate():
+        cfg = Config()
+        cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "migrations"))
+        with monkeypatch.context() as mp:
+            mp.setenv("M8FLOW_BACKEND_DATABASE_URI", host_db.admin_uri)
+            command.downgrade(cfg, "core_task_retry_attempt")
+            command.upgrade(cfg, "head")
+
+    exercise_unresolved_catalog_signal_upgrade(migrate, caplog)
 
 
 @pytest.mark.parametrize("interrupting", [True, False], ids=["interrupting", "non-interrupting"])

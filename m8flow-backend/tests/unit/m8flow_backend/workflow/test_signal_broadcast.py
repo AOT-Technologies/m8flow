@@ -23,6 +23,7 @@ from integration.signal_broadcast_support import (
     exercise_start_delivery_retry,
     exercise_start_lifecycle,
     exercise_tenant_poll_rotation,
+    exercise_unresolved_catalog_signal_upgrade,
 )
 
 
@@ -57,6 +58,16 @@ def test_catalog_signal_start_upgrade_preserves_captured_deliveries(db_engine):
             revision.upgrade()
 
     exercise_catalog_signal_upgrade(migrate)
+
+
+def test_catalog_signal_start_upgrade_preserves_unresolved_releases(db_engine, caplog):
+    def migrate():
+        scripts = ScriptDirectory(str(Path(__file__).resolve().parents[4] / "migrations"))
+        revision = scripts.get_revision("catalog_managed_signal_starts").module
+        with db_engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+            revision.upgrade()
+
+    exercise_unresolved_catalog_signal_upgrade(migrate, caplog)
 
 
 @pytest.mark.parametrize("interrupting", [True, False], ids=["interrupting", "non-interrupting"])

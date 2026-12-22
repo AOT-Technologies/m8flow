@@ -581,6 +581,68 @@ def exercise_catalog_signal_upgrade(migrate):
             assert workflow.run_due(session, tenant_id=tenant_id) == 0
 
 
+def exercise_unresolved_catalog_signal_upgrade(migrate, caplog):
+    model_id = "signals/published"
+    unresolved_tenant = new_tenant_id("unresolved-signals")
+    valid_tenant = new_tenant_id("valid-signals")
+    original = {}
+    current_definition = {}
+    for tenant_id in (unresolved_tenant, valid_tenant):
+        with tenant_session(tenant_id) as session:
+            user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+            model = publish_model(session, tenant_id, user_id, model_id, signal_model("start"))
+            versioned.write_file(model, "signal.bpmn", signal_model("start", signal="NewNotice").encode())
+            versioned.publish(session, model, user_id=user_id, username="editor")
+            release = versions.release(session, model, model.latest_version)
+            definitions = session.scalars(select(BpmnProcessDefinitionModel).where(
+                BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            )).all()
+            current_definition[tenant_id] = next(
+                row.id for row in definitions
+                if row.process_xml_digest == versions.definition_digest(release, "signal.bpmn")
+            )
+            for definition in definitions:
+                definition.properties_json = {
+                    key: value for key, value in definition.properties_json.items()
+                    if key != "__m8f_managed_signal_starts"
+                }
+                if tenant_id == unresolved_tenant:
+                    definition.process_xml_digest = f"unresolved-{definition.id}"
+                    definition.bpmn_version_control_identifier = None
+            subscriptions = session.scalars(select(SignalSubscriptionModel).where(
+                SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+                SignalSubscriptionModel.kind == "start",
+            )).all()
+            assert len(subscriptions) == 2
+            # Keep only the older definition active, as an earlier host might have done.
+            for row in subscriptions:
+                row.active = row.definition_id != current_definition[tenant_id]
+            original[tenant_id] = {row.id: row.active for row in subscriptions}
+
+    migrate()
+
+    assert "cannot resolve definitions for published release" in caplog.text
+    assert unresolved_tenant in caplog.text
+    assert model_id in caplog.text
+    for tenant_id in (unresolved_tenant, valid_tenant):
+        with tenant_session(tenant_id) as session:
+            subscriptions = session.scalars(select(SignalSubscriptionModel).where(
+                SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+                SignalSubscriptionModel.kind == "start",
+            )).all()
+            assert {row.id for row in subscriptions} == set(original[tenant_id])
+            if tenant_id == unresolved_tenant:
+                assert {row.id: row.active for row in subscriptions} == original[tenant_id]
+            else:
+                assert {row.definition_id for row in subscriptions if row.active} == {
+                    current_definition[tenant_id],
+                }
+            assert all(
+                session.get(BpmnProcessDefinitionModel, row.definition_id).properties_json["__m8f_managed_signal_starts"]
+                for row in subscriptions
+            )
+
+
 def exercise_multifile_start_release():
     tenant_id = new_tenant_id("signal-start-release")
     with tenant_session(tenant_id) as session:
