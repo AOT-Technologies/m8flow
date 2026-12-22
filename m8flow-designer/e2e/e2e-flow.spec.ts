@@ -6,6 +6,7 @@ import { expect, test, type Browser } from '@playwright/test';
 
 import { editorCredentials, reviewerCredentials, submitterCredentials, useSession } from './helpers/auth';
 import {
+  claimInUi,
   completeTask,
   completeTaskInUi,
   gotoHome,
@@ -130,6 +131,7 @@ test.describe('Start a process and complete its task', { tag: ['@smoke', '@workf
     await expect(page.getByRole('heading', { level: 1, name: taskTitle(task), exact: true })).toBeVisible();
     await expect(page.getByText('Awaiting your review', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Task Form', exact: true })).toBeVisible();
+    await claimInUi(page);
 
     // The required field blocks an empty submit.
     const submit = page.getByRole('button', { name: 'Submit', exact: true });

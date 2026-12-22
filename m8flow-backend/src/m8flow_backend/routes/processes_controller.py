@@ -684,6 +684,13 @@ def get_process_model(modified_process_model_identifier: str):
                 if identity["status"] == catalog.PROCESS_MODEL_STATUS_PUBLISHED
                 else None
             ),
+            "start_conditions": (
+                catalog.model_start_conditions(
+                    tenant_id=tenant_id, process_model_identifier=process_model_identifier
+                )
+                if identity["status"] == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+                else None
+            ),
         },
         200,
     )
@@ -841,6 +848,7 @@ def start_process_instance(modified_process_model_identifier: str, body: dict | 
         tenant_id=tenant_id,
         user_id=user.id,
         process_model_identifier=process_model_identifier,
+        submission_metadata=workflow.start_variables(options.get("variables")),
         bpmn_process_id=options.get("bpmn_process_id"),
         collaboration_correlation_key=options.get("collaboration_correlation_key"),
     )

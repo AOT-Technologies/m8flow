@@ -6,12 +6,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from m8flow_core import api
 from m8flow_core.errors import (
     AuthorizationError,
     BpmnCoreError,
     InvalidStateError,
     NotFoundError,
     ServiceTaskExecutionError,
+    StartConditionNotMetError,
     ValidationError,
 )
 
@@ -59,12 +61,18 @@ class ApiError(Exception):
 
 
 def map_bpmn_error(exc: BpmnCoreError) -> ApiError:
+    if isinstance(exc, api.DataStoreConflictError):
+        return ApiError("data_store_conflict", str(exc), 409)
+    if isinstance(exc, api.DataStoreExecutionError):
+        return ApiError("data_store_error", str(exc), 500)
     if isinstance(exc, AuthorizationError):
         return ApiError("permission_denied", str(exc), 403)
     if isinstance(exc, NotFoundError):
         return ApiError("not_found", str(exc), 404)
     if isinstance(exc, InvalidStateError):
         return ApiError("invalid_state", str(exc), 409)
+    if isinstance(exc, StartConditionNotMetError):
+        return ApiError("start_condition_not_met", str(exc), 422)
     if isinstance(exc, ValidationError):
         return ApiError("validation_error", str(exc), 400)
     if isinstance(exc, ServiceTaskExecutionError):

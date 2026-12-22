@@ -340,21 +340,32 @@ def submit_external_form(
     # After claim, so unassigned / completed tasks get claim's 403/404/409 and never
     # learn the form's field names. A 400 here rolls the claim back with the request.
     if require_fields:
-        missing = missing_required_fields(
-            tenant_id=tenant_id, work_item=work_item, payload=task_payload or {}
+        return submit_claimed_form(
+            session, work_item=work_item, user_id=user_id, task_payload=task_payload
         )
-        if missing:
-            raise ApiError(
-                "missing_required_fields",
-                f"Missing required form fields: {', '.join(missing)}",
-                400,
-            )
     return workflow.complete(
         session,
         tenant_id=tenant_id,
         work_item_id=work_item_id,
         user_id=user_id,
         task_payload=task_payload,
+    )
+
+
+def submit_claimed_form(
+    session: Session, *, work_item: WorkItemModel, user_id: int, task_payload: dict[str, Any] | None
+) -> workflow.TaskCompletionResult:
+    tenant_id = work_item.m8f_tenant_id
+    missing = missing_required_fields(
+        tenant_id=tenant_id, work_item=work_item, payload=task_payload or {}
+    )
+    if missing:
+        raise ApiError(
+            "missing_required_fields", f"Missing required form fields: {', '.join(missing)}", 400,
+        )
+    return workflow.complete(
+        session, tenant_id=tenant_id, work_item_id=work_item.id,
+        user_id=user_id, task_payload=task_payload,
     )
 
 

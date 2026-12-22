@@ -11,11 +11,12 @@ file contains one of the following constructs, the save fails with the
 
 | Construct | BPMN element |
 |---|---|
-| Other Message Event forms | Message starts, throws, boundaries, and event-subprocess starts |
-| Compensation start events | `startEvent` with `compensateEventDefinition` |
+| Unsupported Message Event forms | Message events outside the supported collaboration routes and externally correlated catches described below |
+| Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
+| Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
+| Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
-| Signals behind event-based gateways | `eventBasedGateway` followed by a signal catch; use ordinary signal catches inside an interruptible waiting subprocess instead. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have exactly one definition: error, escalation, signal, or timer with `isInterrupting="false"`. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the correlation and routing requirements below, or an inline compensation handler as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
 start from an error, escalation or signal event, and non-interrupting timer event
@@ -33,7 +34,7 @@ The engine runs the following elements:
 | Events | Start event, end event, intermediate catch and throw events, boundary events |
 | Event definitions | Timer, signal, escalation, error, link |
 | Tasks | Task, user task, manual task, script task, service task, business rule task, sequential and parallel multi-instance activities |
-| Gateways | Exclusive, parallel, inclusive |
+| Gateways | Exclusive, parallel, inclusive, exclusive event-based |
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
 
@@ -50,6 +51,34 @@ through `7` for Saturday. The optional year field supports years 1970 through
 subset, so unsupported expressions are rejected when the model is published
 with a validation error.
 
+### Signal races after event-based gateways
+
+Each event-based gateway supports at most one timer catch branch; saving a model
+with multiple timer branches on the same gateway is rejected with
+`unsupported_bpmn` (HTTP 400). Versioned drafts are revalidated on publication.
+Separate gateways may each have their own timer.
+
+An exclusive event-based gateway can wait for a signal and a timer, or a signal
+and a modeled cross-pool message. The first event consumed by the runtime wins.
+The losing branch cannot execute: signal listeners are retired and gateway timer
+jobs are removed. A queued signal is consumed when delivered, rather than when
+published. External message correlation after these gateways remains unsupported.
+
+If timer processing is delayed, a signal published after the timer deadline can
+still win when delivered before the runtime consumes the timer. An overdue
+deadline alone does not select the timer branch. If the timer is consumed first,
+later signal delivery cannot change the winner. Scheduler and signal delivery
+processing order therefore determines which outcome appears in the task inbox.
+
+M8Flow uses `m8flow-core==1.1.0b13`, which includes the
+[event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
+
+Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
+to test both winner orders. It contains the BPMN diagram, task forms and a README
+with import and test instructions. Start one instance at a time; complete Publish
+signal within 60 seconds for the signal outcome, or let the timer fire first and
+then publish the signal late to verify that only the timer outcome remains.
+
 ### Signal event subprocesses
 
 A signal start must reference a BPMN signal through `signalRef`, or have a
@@ -65,8 +94,25 @@ including while previous handlers are still running. Handler human tasks can
 be claimed and completed normally.
 
 Signals thrown within the same process instance are delivered immediately.
-The host does not currently run a signal delivery loop for other instances or
-provide an external signal publication endpoint.
+The scheduler delivers signals to other instances and deployed Signal Starts
+on its next poll. The host has no external signal publication endpoint.
+
+### Top-level Signal Starts
+
+An Intermediate Signal Throw or Signal End Event broadcasts within the tenant.
+Each matching Start Event in a published process creates a new instance.
+Multiple Starts with signal triggers create an instance for each occurrence of
+any listed signal. Parallel Multiple Starts require each listed signal, in any
+order, before an instance is created. Repeating the same signal before the other
+signals arrive still counts once. After an instance starts, a new cycle requires
+all listed signals again.
+
+The Designer offers **Start process** for a model with a None Start, including
+models with both None and Signal Starts. Draft and paused models receive no
+new Signal Starts. Pausing, unpublishing, or replacing a release retires its
+queued starts and clears its unfinished Parallel Multiple cycles.
+
+See [Verify Signal Start Events](../examples/signal-starts/README.md) for importable examples and expected results.
 
 ### Intermediate Message Catch Events
 
@@ -74,6 +120,39 @@ Use a named BPMN message and a complete correlation key with retrieval paths
 for the incoming JSON and bindings for the waiting workflow. The same key can
 contain several properties. Each accepted delivery advances one matching wait.
 See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
+
+### Collaboration correlation
+
+With `m8flow-core==1.1.0b9`, collaboration models accept `correlationKey`,
+`correlationProperty`, `correlationSubscription`, and `correlationPropertyBinding`.
+Declare properties at definitions level, keys in the collaboration, and complete
+bindings on the receiving process. Each receiver requires one complete applicable
+key; separate retrieval declarations can address different messages.
+
+The shared collaboration key bounds the group. Internal delivery also matches
+the tenant, deployment, BPMN version and modeled destination before comparing
+the receiver's bound property values. Zero or multiple recipients leave the
+message pending. Internal delivery can create a participant at a process-level
+message start event, inheriting the sender's group and modeled payload through
+`messageVariable`. Internal and external delivery both support active waits at
+top-level intermediate message catches, message boundary events, and message
+starts in top-level event subprocesses. External callers must select a
+collaboration group or an existing process instance, as described in the
+[HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
+
+Relative slash-separated paths remain supported. Mark `messagePath` or
+`dataPath` with `language="python"`, or inherit `expressionLanguage="python"`
+from definitions, to use expressions such as `order['id']`. Retrieval expressions
+see incoming JSON fields; bindings see the receiving task/scope data. Missing or
+non-scalar results cannot match. Values match exactly, including type and case.
+Each retrieval still contains one `messagePath`; arbitrary XPath is unsupported.
+
+Internal throws evaluate their modeled payload once, defaulting to `{}`. Core
+persists the payload and evaluated correlation digest across scheduler retries.
+Designer preserves these constructs through XML import and export; no additional
+visual authoring controls are introduced.
+
+Correlation data uses the existing workflow and message subscription schema.
 
 ### Call activities
 
@@ -122,6 +201,18 @@ demonstrates a renamed input, a mapped output, and data that remains private to
 each process.
 
 ### Transaction cancellation and compensation
+
+With `m8flow-core` 1.1.0b9, a regular embedded subprocess can contain an inline
+undo handler defined as a `subProcess` with `triggeredByEvent="true"` and one
+compensation start event. The handler runs only when compensation selects its
+completed containing subprocess. It reads that occurrence's completion snapshot,
+and values written by the handler remain local to its saved data. Active or
+cancelled parents cannot be compensated. Inline handlers stay
+outside normal sequence flow and replace default child compensation.
+
+The catalog delegates this validation to the public core API for both ordinary
+saves and creation from templates. Root-process inline handlers and recursive
+compensation inside inline handlers return `unsupported_bpmn`.
 
 Add a Cancel End Event directly inside a Transaction and attach one
 interrupting Cancel Boundary Event to the Transaction. Use a compensation

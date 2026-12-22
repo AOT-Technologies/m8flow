@@ -9,7 +9,42 @@
 
 const LOOP_DATA_REF_PROPS = new Set(['bpmn:loopDataInputRef', 'bpmn:loopDataOutputRef']);
 
+/** bpmn-moddle resolves IDs, while BPMN XML permits local QName references. */
+export function normalizeLocalMessageReferences(xml: string): string {
+  const document = new DOMParser().parseFromString(xml, 'application/xml');
+  const root = document.documentElement;
+  const bpmn = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
+  const namespace = root.getAttribute('targetNamespace');
+  if (!namespace || document.getElementsByTagName('parsererror').length) return xml;
+  let changed = false;
+  const localId = (node: Element, value: string): string => {
+    const match = /^([^:\s]+):([^:\s]+)$/.exec(value.trim());
+    return match && node.lookupNamespaceURI(match[1]) === namespace ? match[2] : value;
+  };
+  for (const node of Array.from(document.getElementsByTagNameNS(bpmn, '*'))) {
+    for (const attribute of ['processRef', 'messageRef', 'correlationKeyRef', 'correlationPropertyRef']) {
+      const value = node.getAttribute(attribute);
+      if (value === null) continue;
+      const resolved = localId(node, value);
+      if (resolved !== value) {
+        node.setAttribute(attribute, resolved);
+        changed = true;
+      }
+    }
+    if (node.localName === 'correlationPropertyRef') {
+      const value = node.textContent ?? '';
+      const resolved = localId(node, value);
+      if (resolved !== value) {
+        node.textContent = resolved;
+        changed = true;
+      }
+    }
+  }
+  return changed ? new XMLSerializer().serializeToString(document) : xml;
+}
+
 export function fixUnresolvedReferences(modeler: any) {
+  modeler.on('import.parse.start', (event: any) => normalizeLocalMessageReferences(event.xml));
   modeler.on('import.parse.complete', (event: any) => {
     const dangling = (event.references ?? []).filter((ref: any) => LOOP_DATA_REF_PROPS.has(ref.property));
     if (dangling.length === 0) return;

@@ -1535,6 +1535,15 @@ paths:
             enum: [newest, oldest]
             default: newest
           description: Order by created time. newest (default) puts the latest task first.
+        - name: assignment
+          in: query
+          schema:
+            type: string
+            enum: [all, unassigned, mine, team]
+            default: all
+          description: >-
+            Filter by assignment. `team` lists every open task in the selected
+            tenant and requires task assignment management (tenant-admin or super-admin).
       responses:
         "200":
           description: Pending task-review rows retrieved successfully
@@ -1547,6 +1556,11 @@ paths:
                     type: array
                     items:
                       type: object
+                      properties:
+                        assigned_to: {type: string, nullable: true}
+                        assigned_to_me: {type: boolean}
+                        claimed_at: {type: string, format: date-time, nullable: true}
+                  can_manage_assignments: {type: boolean}
                   pagination:
                     type: object
                     properties:
@@ -1599,6 +1613,10 @@ paths:
                 properties:
                   task:
                     type: object
+                    properties:
+                      assigned_to: {type: string, nullable: true}
+                      assigned_to_me: {type: boolean}
+                      claimed_at: {type: string, format: date-time, nullable: true}
                   form:
                     type: object
                   instructions:
@@ -1699,6 +1717,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+
+  /task-review/{work_item_id}/assignees:
+    get:
+      summary: Search active users eligible for a task handoff
+      operationId: m8flow_backend.routes.task_review_controller.list_task_assignees
+      tags: [TaskReview]
+      parameters:
+        - {name: work_item_id, in: path, required: true, schema: {type: integer}}
+        - {name: group, in: query, schema: {type: string}}
+        - {name: query, in: query, schema: {type: string}}
+      responses:
+        "200": {description: Available groups and matching users}
+        "403": {description: Task reassignment permission denied}
+        "503": {description: Tenant directory unavailable}
+
+  /task-review/{work_item_id}/{assignment_action}:
+    post:
+      summary: Update task assignment or submit a claimed task
+      operationId: m8flow_backend.routes.task_review_controller.change_task_assignment
+      tags: [TaskReview]
+      parameters:
+        - {name: work_item_id, in: path, required: true, schema: {type: integer}}
+        - name: assignment_action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [claim, unclaim, reassign, take-over, submit-claimed]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object, nullable: true, additionalProperties: true}
+      responses:
+        "200": {description: Assignment updated or task completed}
+        "400": {description: Invalid action payload or required form data missing}
+        "403": {description: Task assignment permission denied}
+        "409": {description: Task state changed or action conflicts with current state}
+        "503": {description: Tenant directory unavailable}
 
   /capabilities:
     get:
@@ -2674,6 +2732,11 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 2147483647
+                collaborationCorrelationKey:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: Exact collaboration group key. Collaboration waits require this or processInstanceId.
       responses:
         "200":
           description: Committed delivery receipt, including identical retries
@@ -3195,6 +3258,21 @@ paths:
                   description: >-
                     Case-sensitive key for related collaboration instances. Leading and trailing
                     whitespace is preserved. Generated for collaborations when omitted.
+                variables:
+                  type: object
+                  maxProperties: 50
+                  additionalProperties:
+                    oneOf:
+                      - type: string
+                        maxLength: 253
+                      - type: number
+                      - type: boolean
+                  description: >-
+                    Start data (strings, numbers, booleans), available to the process as variables with their types and
+                    stored as instance metadata (strings as quoted literals, so each stored value
+                    fits 255 characters). Keys must be Python identifiers. A process whose only
+                    start events are conditional starts only when this data meets one of its
+                    conditions.
       responses:
         "201":
           description: Process instance started
@@ -3235,10 +3313,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: >-
+            The process starts on a condition and the variables meet none of its
+            start conditions (start_condition_not_met; no instance was created), or the
+            model failed while starting (invalid_process_model).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: >-
             Model cannot start (process_model_not_startable), participant starts through a modeled event
-            (collaboration_participant_not_startable), or core lacks collaboration support
+            (collaboration_participant_not_startable), a modeled signal is required
+            (process_model_signal_start_required), or core lacks collaboration support
             (collaboration_core_upgrade_required).
           content:
             application/json:
@@ -6626,6 +6714,9 @@ components:
     ProcessModelVersionFields:
       type: object
       properties: &process_model_version_fields
+        manual_start_available:
+          type: boolean
+          description: Whether the deployed process model offers a manual Start action
         published_version:
           type: integer
           nullable: true
@@ -7018,6 +7109,14 @@ components:
           type: string
         collaboration_participants:
           $ref: "#/components/schemas/CollaborationParticipants"
+        start_conditions:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: >-
+            Condition expressions of a published process whose only start events are
+            conditional; null otherwise. Starting it needs variables that meet one.
         display_name:
           type: string
         description:

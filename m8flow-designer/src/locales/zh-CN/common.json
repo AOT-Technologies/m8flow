@@ -7,6 +7,16 @@
     "correlationKey": "关联键（可选）",
     "keyHint": "为相关实例使用相同的键，或留空以生成新键。"
   },
+  "conditionalStart": {
+    "title": "按条件启动",
+    "hint": "此流程在满足条件时启动。请输入用于检查条件的数据。",
+    "condition": "条件",
+    "name": "变量",
+    "value": "值",
+    "valueHint": "数字和 true/false 按值发送。将文本放在双引号中（例如 \"123\"）即可作为文本发送。",
+    "addVariable": "添加变量",
+    "start": "启动"
+  },
   "actions": "操作",
   "back": "返回",
   "backToTop": "返回顶部",

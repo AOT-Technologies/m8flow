@@ -203,7 +203,16 @@ def test_host_authorization_command_keys_match_core():
     from m8flow_backend import authorization
 
     assert authorization._PROCESS_START_COMMAND == api.PROCESS_START_COMMAND
-    assert authorization._TASK_COMMAND_KEYS == {api.TASK_CLAIM_COMMAND, api.TASK_COMPLETE_COMMAND}
+    assert authorization._TASK_COMMAND_KEYS == {
+        api.TASK_CLAIM_COMMAND,
+        api.TASK_COMPLETE_COMMAND,
+        api.TASK_REASSIGN_COMMAND,
+        api.TASK_UNCLAIM_COMMAND,
+    }
+    assert authorization._TASK_TENANT_COMMAND_KEYS == {
+        api.TASK_OVERRIDE_COMMAND,
+        api.TASK_CROSS_GROUP_COMMAND,
+    }
     assert authorization._LIFECYCLE_COMMAND_KEYS == {
         api.PROCESS_SUSPEND_COMMAND,
         api.PROCESS_RESUME_COMMAND,

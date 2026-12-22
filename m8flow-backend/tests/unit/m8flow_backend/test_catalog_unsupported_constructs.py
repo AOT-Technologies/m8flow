@@ -12,10 +12,11 @@ from m8flow_core.errors import ValidationError
 from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
 from m8flow_backend.errors import ApiError
+from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
 
 
 @pytest.mark.parametrize("qualified", [False, True])
-def test_signal_catch_after_event_gateway_is_rejected_before_deployment(qualified):
+def test_signal_catch_after_event_gateway_is_accepted(qualified):
     prefix = "local:" if qualified else ""
     xml = (
         '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
@@ -26,34 +27,7 @@ def test_signal_catch_after_event_gateway_is_rejected_before_deployment(qualifie
         f'<sequenceFlow id="flow" sourceRef="{prefix}wait" targetRef="{prefix}catch"/>'
         '</process></definitions>'
     )
-    with pytest.raises(ApiError, match="Signal catches after event-based gateways") as error:
-        _reject_unsupported_constructs(xml)
-    assert error.value.error_code == "unsupported_bpmn"
-    assert error.value.status_code == 400
-
-
-@pytest.mark.parametrize(("gateway", "catch", "references", "namespace", "reject"), [
-    ("wait", "catch", 'sourceRef="a:wait" targetRef="b:catch"', 'xmlns:a="urn:signals" xmlns:b="urn:signals"', True),
-    ("wait", "catch", 'sourceRef="other:wait" targetRef="other:catch"', 'xmlns:other="urn:other"', False),
-    ("wait", "catch", 'sourceRef="unknown:wait" targetRef="unknown:catch"', '', False),
-    ("literal:wait", "literal:catch", 'sourceRef="literal:wait" targetRef="literal:catch"', '', True),
-    ("wait", "catch", 'sourceRef="local:wait" targetRef="local:catch"', 'xmlns:local="urn:other"', False),
-])
-def test_signal_gateway_guard_respects_exact_ids_and_scoped_qnames(gateway, catch, references, namespace, reject):
-    xml = (
-        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
-        'xmlns:local="urn:signals" targetNamespace="urn:signals">'
-        '<process id="process" isExecutable="true">'
-        f'<eventBasedGateway id="{gateway}"/><intermediateCatchEvent id="{catch}">'
-        '<signalEventDefinition signalRef="resolved"/></intermediateCatchEvent>'
-        f'<sequenceFlow id="flow" {references} {namespace}/>'
-        '</process></definitions>'
-    )
-    if reject:
-        with pytest.raises(ApiError, match="Signal catches after event-based gateways"):
-            _reject_unsupported_constructs(xml)
-    else:
-        _reject_unsupported_constructs(xml)
+    _reject_unsupported_constructs(xml)
 
 
 @pytest.mark.parametrize(
@@ -261,16 +235,185 @@ def test_compensation_scan_skips_non_element_nodes(monkeypatch):
     assert validated == [xml]
 
 
-def test_catalog_rejects_compensation_start_before_core_validation(monkeypatch):
+def test_catalog_delegates_compensation_start_placement_to_core(monkeypatch):
     xml = (
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
         '<bpmn:process id="process"><bpmn:startEvent id="start">'
         '<bpmn:compensateEventDefinition /></bpmn:startEvent></bpmn:process></bpmn:definitions>'
     )
     validated = []
-    monkeypatch.setattr(api, "validate_compensation_bpmn", validated.append, raising=False)
 
-    with pytest.raises(ApiError, match="Compensation start events are not supported"):
+    def validate(source):
+        validated.append(source)
+        raise ValidationError("Compensation start must belong to a supported event subprocess")
+
+    monkeypatch.setattr(api, "validate_compensation_bpmn", validate, raising=False)
+
+    with pytest.raises(ApiError, match="Compensation start must belong"):
         _reject_unsupported_constructs(xml)
 
-    assert validated == []
+    assert validated == [xml]
+
+
+@pytest.mark.parametrize("qualified", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("timer_count", [0, 1, 2])
+def test_gateway_timer_limit_is_per_gateway(qualified, nested, timer_count):
+    prefix = "local:" if qualified else ""
+    body = '<eventBasedGateway id="wait"/>'
+    for index in range(timer_count):
+        body += (
+            f'<sequenceFlow id="flow_{index}" sourceRef="{prefix}wait" targetRef="{prefix}timer_{index}"/>'
+            f'<intermediateCatchEvent id="timer_{index}"><timerEventDefinition>'
+            "<timeDuration>'PT5M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+        )
+    if nested:
+        body = f'<subProcess id="sub">{body}</subProcess>'
+    # A separate gateway's timer must not count toward the first gateway's limit.
+    body += (
+        '<eventBasedGateway id="other"/><sequenceFlow id="other_flow" sourceRef="other" targetRef="other_timer"/>'
+        '<intermediateCatchEvent id="other_timer"><timerEventDefinition>'
+        "<timeDuration>'PT10M'</timeDuration></timerEventDefinition></intermediateCatchEvent>"
+    )
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        f'<process id="process">{body}</process></definitions>'
+    )
+    if timer_count > 1:
+        with pytest.raises(ApiError, match="gateway 'wait'.*at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)
+
+
+@pytest.mark.parametrize(("gateway", "timer", "source", "target", "declarations", "reject"), [
+    ("wait", "second", "wait", "second", "", True),
+    ("wait", "second", "a:wait", "b:second", 'xmlns:a="urn:test" xmlns:b="urn:test"', True),
+    ("wait", "second", "foreign:wait", "second", 'xmlns:foreign="urn:other"', False),
+    ("wait", "second", "wait", "foreign:second", 'xmlns:foreign="urn:other"', False),
+    ("wait", "second", "unknown:wait", "second", "", False),
+    ("wait", "second", "wait", "unknown:second", "", False),
+    ("wait", "second", "local:wait", "local:second", 'xmlns:local="urn:other"', False),
+    ("literal:wait", "literal:second", "literal:wait", "literal:second", "", True),
+])
+def test_gateway_timer_limit_respects_exact_ids_and_scoped_qnames(
+    gateway, timer, source, target, declarations, reject,
+):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" '
+        'xmlns:local="urn:test" targetNamespace="urn:test">'
+        '<process id="process"><subProcess id="sub">'
+        f'<eventBasedGateway id="{gateway}"/>'
+        f'<sequenceFlow id="first_flow" sourceRef="{gateway}" targetRef="first"/>'
+        '<intermediateCatchEvent id="first"><timerEventDefinition/></intermediateCatchEvent>'
+        f'<sequenceFlow id="second_flow" sourceRef="{source}" targetRef="{target}" {declarations}/>'
+        f'<intermediateCatchEvent id="{timer}"><timerEventDefinition/></intermediateCatchEvent>'
+        '</subProcess></process></definitions>'
+    )
+    if reject:
+        with pytest.raises(ApiError, match="at most one timer") as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+        assert error.value.status_code == 400
+    else:
+        _reject_unsupported_constructs(xml)
+
+
+@pytest.mark.parametrize(("construct", "message"), [
+    ("conversation", "Conversations are not supported"),
+    ("subConversation", "Conversations are not supported"),
+    ("callConversation", "Conversations are not supported"),
+    ("conversationLink", "Conversations are not supported"),
+    ("conversationAssociation", "Conversations are not supported"),
+    ("choreographyRef", "Choreographies are not supported"),
+    ("choreographyTask", "Choreographies are not supported"),
+    ("subChoreography", "Choreographies are not supported"),
+    ("callChoreography", "Choreographies are not supported"),
+])
+def test_catalog_rejects_conversation_and_choreography_collaboration_elements(construct, message):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<collaboration id="collab"><participant id="shop" processRef="process"/><{construct} id="node"/>'
+        '</collaboration><process id="process" isExecutable="true"><startEvent id="begin"/></process></definitions>'
+    )
+
+    with pytest.raises(ApiError, match=message) as error:
+        _reject_unsupported_constructs(xml)
+
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+    assert f'{construct} "node" is a modeling-only element' in error.value.message
+
+
+@pytest.mark.parametrize(("root_element", "message"), [
+    ('<globalConversation id="quote"/>', 'Conversations are not supported: globalConversation "quote"'),
+    ('<globalChoreographyTask/>', "Choreographies are not supported: globalChoreographyTask is"),
+    (
+        '<choreography id="shipping"><choreographyTask id="order"/><subChoreography id="ship"/>'
+        '<callChoreography id="pay"/></choreography>',
+        'Choreographies are not supported: choreography "shipping"',
+    ),
+])
+def test_catalog_rejects_root_level_conversation_and_choreography(root_element, message):
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'{root_element}<process id="process" isExecutable="true"><startEvent id="begin"/></process></definitions>'
+    )
+
+    with pytest.raises(ApiError, match=message):
+        _reject_unsupported_constructs(xml)
+
+
+def test_catalog_ignores_extension_elements_named_like_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:x="urn:vendor">'
+        '<process id="process" isExecutable="true"><extensionElements><x:conversation/><x:choreography/>'
+        '</extensionElements><startEvent id="begin"/></process></definitions>'
+    )
+
+    _reject_unsupported_constructs(xml)
+
+
+
+def test_catalog_ignores_unqualified_conversation_markup_in_documentation():
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:process id="process" isExecutable="true"><bpmn:documentation>'
+        '<conversation>Call supplier</conversation><choreography/></bpmn:documentation>'
+        '<bpmn:startEvent id="begin"/></bpmn:process></bpmn:definitions>'
+    )
+
+    _reject_unsupported_constructs(xml)
+
+
+def test_catalog_lets_existing_releases_with_conversations_run():
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<bpmn:globalConversation id="talk"/><bpmn:process id="process" isExecutable="true">'
+        '<bpmn:startEvent id="begin"/></bpmn:process></bpmn:definitions>'
+    )
+
+    _reject_unsupported_constructs(xml, authoring=False)
+    with pytest.raises(ApiError, match="Conversations are not supported"):
+        _reject_unsupported_constructs(xml)
+
+
+def test_catalog_still_validates_data_stores_in_existing_releases_with_conversations():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="test">'
+        '<globalConversation id="talk"/><dataStore id="shared"/>'
+        '<process id="process" isExecutable="true"><startEvent id="start"/>'
+        '<dataStoreReference id="reference" dataStoreRef="shared"/></process></definitions>'
+    )
+    with api.data_store_provider_scope(DatabaseDataStoreProvider()):
+        _reject_unsupported_constructs(xml, authoring=False)
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml)
+        assert error.value.error_code == "unsupported_bpmn"
+
+        with pytest.raises(ApiError) as error:
+            _reject_unsupported_constructs(xml.replace('dataStoreRef="shared"', 'dataStoreRef="missing"'), authoring=False)
+        assert error.value.error_code == "validation_error"

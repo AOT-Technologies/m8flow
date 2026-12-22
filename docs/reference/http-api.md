@@ -135,6 +135,35 @@ Replace the following:
 For every other endpoint and its request and response schemas, see the
 interactive API reference.
 
+## Task Review assignment
+
+The routes below are the same on `/v1.0` and `/v2.0`.
+
+List tasks with `GET /v1.0/m8flow/task-review`. The `assignment` filter accepts
+`all`, `unassigned`, `mine`, and `team`. The `team` filter lists every open
+task in the selected tenant and needs task assignment management (tenant admin
+or Super Admin). The response's `can_manage_assignments` says whether the
+caller has it. Task rows include the assignee display name, whether the caller
+owns the task, and its claim time in UTC.
+
+Use `POST /v1.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
+`unclaim`, `reassign`, `take-over`, and `submit-claimed`. Tenant Admin and
+Super Admin can assign an unclaimed task or reassign another user's claim.
+Current owners must release their own claims. Use the
+concrete URI and method with `permissions-check` to decide which actions to show.
+
+`GET /v1.0/m8flow/task-review/{work_item_id}/assignees` returns the groups
+and active users available to the caller. For a handoff, send the returned
+`group`, `username`, and `subject`, plus an optional `comment`.
+The original reviewer group remains the task's queue if the new owner releases it.
+
+The existing `/submit` route still claims and completes in one request.
+Both `/claim` and `/submit` return HTTP 409 if an eligible reviewer attempts
+to claim a task already claimed by someone else.
+The Designer uses `/submit-claimed` to submit an existing claim. Only the
+current owner can submit a claim; an admin takes the task over first. Assignment
+events appear in Task Review activity and process instance history.
+
 ## Start a process instance
 
 Send a JSON object with `process_model_identifier`, such as
@@ -160,6 +189,7 @@ instances also include `collaboration_correlation_key` in the response.
 | 400 | `collaboration_participant_required` | No participant was selected |
 | 404 | `collaboration_participant_not_found` | The selected process is outside the executable participants |
 | 409 | `collaboration_participant_not_startable` | The participant starts through a modeled event |
+| 409 | `process_model_signal_start_required` | The published model starts through a modeled signal |
 | 409 | `collaboration_core_upgrade_required` | The installed core version lacks collaboration support |
 
 ## Related pages
@@ -186,6 +216,19 @@ Message names match the BPMN message declaration exactly. The model's
 retrieval paths determine which payload fields participate in correlation.
 Optional processDefinitionId and processInstanceId fields narrow the wait to
 a stored definition or instance within the active tenant.
+
+With a collaboration-correlation-capable core, pass
+`collaborationCorrelationKey` to select the exact collaboration group, or use an
+explicit `processInstanceId`. All supplied selectors must agree. Without either,
+collaboration waits are ineligible and return 404. External delivery targets
+existing participants waiting at a top-level intermediate message catch,
+a message boundary event, or a message start in a top-level event subprocess.
+Internal modeled message flows can additionally start a new collaboration
+participant through its process-level message start event. External calls
+cannot create new collaboration participants. The group
+selector uses the same case-sensitive 1–255 character contract as collaboration
+start and participates in delivery-ID conflict detection. Ordinary requests
+without this selector retain their existing retry behavior.
 
 A 200 response includes deliveryId, processInstanceId, taskGuid, deliveredAt,
 and outcome. An outcome of workflow_error means the message was committed

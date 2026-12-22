@@ -451,6 +451,16 @@ permissions:
     groups: ["tenant-admin", "editor", "reviewer", "submitter"]
     actions: [create]
     uri: /m8flow/task-review-access/*/submit
+  # Assign an unclaimed task, or act on another user's claim (reassign, take
+  # over, complete), in the selected tenant. Super-admin holds this implicitly;
+  # cross-group reassignment stays super-admin only.
+  manage-task-assignments:
+    groups: ["tenant-admin"]
+    actions: [execute]
+    uri: /m8flow/task-review-access
+    resource_type: tenant
+    resource_id: "%"
+    command: task.override
   read-home-task-count:
     groups: ["tenant-admin", "reviewer", "submitter"]
     actions: [read]

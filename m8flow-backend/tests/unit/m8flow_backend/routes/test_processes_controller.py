@@ -1292,6 +1292,46 @@ def test_editor_saves_bpmn_as_a_draft_without_a_runtime_import(client, db_sessio
     assert db_session.scalar(select(func.count()).select_from(BpmnProcessDefinitionModel)) == 0
 
 
+_PUBLISHED_WITH_CONVERSATION = (
+    '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+    '<bpmn:globalConversation id="talk"/><bpmn:process id="{process}" isExecutable="true">'
+    '<bpmn:startEvent id="begin"/><bpmn:endEvent id="finish"/>'
+    '<bpmn:sequenceFlow id="flow" sourceRef="begin" targetRef="finish"/></bpmn:process></bpmn:definitions>'
+)
+
+
+@pytest.mark.parametrize("storage", ["on-disk", "versioned"])
+def test_model_published_before_the_conversation_rule_still_starts(client, db_session, tmp_path, monkeypatch, storage):
+    from m8flow_backend.catalog import versions
+
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _, token = _login_user(
+        client, db_session, username="start-legacy-conversation", groups=["t1:editor"], tenant_id="t1",
+        seed_permissions=True,
+    )
+    if storage == "on-disk":
+        model = "finance:invoice-approval"
+        (tmp_path / "bpmn" / "t1" / "finance" / "invoice-approval" / "invoice-approval.bpmn").write_text(
+            _PUBLISHED_WITH_CONVERSATION.format(process="simple_approval"), encoding="utf-8",
+        )
+    else:
+        model = "finance:legacy-conversation"
+        versions.initialize(
+            db_session, "t1", "finance/legacy-conversation",
+            versions.snapshot({
+                "legacy-conversation.bpmn": _PUBLISHED_WITH_CONVERSATION.format(process="legacy").encode(),
+            }),
+            display_name="Legacy conversation", status="published",
+        )
+        db_session.commit()
+
+    response = client.post(
+        f"/v1.0/m8flow/process-models/{model}/start", headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 201, response.get_json()
+
+
 def test_save_file_missing_model_is_404(client, db_session, tmp_path, monkeypatch):
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
     _user, token = _login_user(
@@ -1685,6 +1725,7 @@ def test_v1_start_collaboration_contract(client, db_session, monkeypatch, option
         "tenant_id": "t1",
         "user_id": user.id,
         "process_model_identifier": "finance/invoice-approval",
+        "submission_metadata": None,
         "bpmn_process_id": options.get("bpmn_process_id"),
         "collaboration_correlation_key": options.get("collaboration_correlation_key"),
     }
@@ -3091,6 +3132,137 @@ def test_create_file_rejects_invalid_bpmn_upload(
     assert saved.status_code == 404
 
 
+COMPENSATION_BPMN = (
+    VALID_BPMN.parent / "compensation_event_subprocess" / "row41-compensation-event-subprocess.bpmn"
+).read_text(encoding="utf-8")
+_HANDLER_START = '<bpmn:subProcess id="Evt_comp"'
+_HANDLER_END = '<bpmn:sequenceFlow id="Flow_Evt_refund_Evt_end" sourceRef="Evt_refund" targetRef="Evt_end" /></bpmn:subProcess>'
+_HANDLER_SPAN = slice(
+    COMPENSATION_BPMN.index(_HANDLER_START), COMPENSATION_BPMN.index(_HANDLER_END) + len(_HANDLER_END)
+)
+_HANDLER = COMPENSATION_BPMN[_HANDLER_SPAN]
+_HANDLER_COPY = _HANDLER.replace('id="', 'id="Copy_').replace('Ref="', 'Ref="Copy_')
+_IN_PAYMENT = '<bpmn:sequenceFlow id="Flow_Sub_start_Sub_charge"'
+_IN_HANDLER = '<bpmn:endEvent id="Evt_end" />'
+_TOP_LEVEL = '<bpmn:userTask id="Task_confirm"'
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        pytest.param(
+            lambda xml: xml[:_HANDLER_SPAN.start] + xml[_HANDLER_SPAN.stop:].replace(_TOP_LEVEL, _HANDLER + _TOP_LEVEL, 1),
+            "Compensation event subprocess must belong to a regular embedded subprocess",
+            id="top-level-handler",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(_IN_HANDLER, _IN_HANDLER + _HANDLER_COPY, 1),
+            "Recursive compensation inside a compensation event subprocess is unsupported",
+            id="handler-inside-handler",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(
+                _IN_HANDLER,
+                '<bpmn:endEvent id="Evt_end"><bpmn:compensateEventDefinition /></bpmn:endEvent>',
+                1,
+            ),
+            "Recursive compensation inside a compensation event subprocess is unsupported",
+            id="recursive-compensation-throw",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(_IN_PAYMENT, _HANDLER_COPY + _IN_PAYMENT, 1),
+            "An activity must have exactly one compensation handler",
+            id="duplicate-handlers",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(
+                _TOP_LEVEL,
+                '<bpmn:boundaryEvent id="Boundary_comp" attachedToRef="Sub_payment">'
+                "<bpmn:compensateEventDefinition /></bpmn:boundaryEvent>"
+                '<bpmn:scriptTask id="Task_refund" isForCompensation="true"><bpmn:script>pass</bpmn:script>'
+                "</bpmn:scriptTask>"
+                '<bpmn:association id="Assoc_comp" associationDirection="One" sourceRef="Boundary_comp" '
+                'targetRef="Task_refund" />' + _TOP_LEVEL,
+                1,
+            ),
+            "An activity must have exactly one compensation handler",
+            id="boundary-and-event-subprocess-handlers",
+        ),
+        pytest.param(
+            lambda xml: xml.replace(
+                _IN_PAYMENT, '<bpmn:sequenceFlow id="Flow_cross" sourceRef="Evt_void" targetRef="Sub_end" />'
+                + _IN_PAYMENT, 1,
+            ),
+            "Compensation event subprocess cannot have external sequence flows",
+            id="flow-crossing-handler-boundary",
+        ),
+    ],
+)
+def test_save_rejects_invalid_compensation_event_subprocess(
+    client, db_session, tmp_path, monkeypatch, mutate, message
+):
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _user, token = _login_user(
+        client, db_session, username="compensation-save", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    path = "/v1.0/m8flow/process-models/finance:invoice-approval"
+    detail = client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.json
+    original = _get_model_file(client, headers, "finance:invoice-approval", "invoice-approval.bpmn").data
+    source = mutate(COMPENSATION_BPMN)
+    assert source != COMPENSATION_BPMN
+
+    response = client.put(
+        f"{path}/files/invoice-approval.bpmn",
+        headers={**headers, "If-Match": '"' + detail.json["working_revision"] + '"'},
+        content_type="application/octet-stream",
+        data=source.encode(),
+    )
+
+    assert response.status_code == 400, response.json
+    assert response.json["error_code"] == "unsupported_bpmn"
+    assert response.json["message"] == message
+    assert _get_model_file(client, headers, "finance:invoice-approval", "invoice-approval.bpmn").data == original
+    assert client.get(path, headers=headers).json["working_revision"] == detail.json["working_revision"]
+
+
+@pytest.mark.parametrize(("construct", "message"), [
+    ("conversationLink", 'Conversations are not supported: conversationLink "node"'),
+    ("choreographyTask", 'Choreographies are not supported: choreographyTask "node"'),
+])
+@pytest.mark.parametrize("route", ["save", "upload"])
+def test_bpmn_with_modeling_only_construct_is_refused_by_the_route(
+    client, db_session, tmp_path, monkeypatch, route, construct, message,
+):
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    _user, token = _login_user(
+        client, db_session, username="file-modeling-only", groups=["t1:editor"], tenant_id="t1"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    xml = (
+        '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<bpmn:collaboration id="collab"><bpmn:participant id="shop" processRef="simple_approval"/>'
+        f'<bpmn:{construct} id="node"/></bpmn:collaboration>'
+        '<bpmn:process id="simple_approval" isExecutable="true"><bpmn:startEvent id="begin"/></bpmn:process>'
+        '</bpmn:definitions>'
+    )
+    base = "/v1.0/m8flow/process-models/finance:invoice-approval/files"
+    if route == "save":
+        name = "invoice-approval.bpmn"
+        before = _get_model_file(client, headers, "finance:invoice-approval", name).data
+        response = client.put(f"{base}/{name}", data=xml, headers=headers, content_type="application/octet-stream")
+    else:
+        name, before = "modeling-only.bpmn", None
+        response = client.post(base, headers=headers, json={"file_name": name, "content": xml})
+
+    assert response.status_code == 400, response.get_json()
+    assert response.get_json()["error_code"] == "unsupported_bpmn"
+    assert message in response.get_json()["message"]
+    saved = _get_model_file(client, headers, "finance:invoice-approval", name)
+    assert saved.data == before if before is not None else saved.status_code == 404
+
+
 def test_delete_file_path_traversal_is_rejected(client, db_session, tmp_path, monkeypatch):
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
     _user, token = _login_user(
@@ -3380,3 +3552,121 @@ def test_process_model_recent_instances_are_own_only_for_editor(client, db_sessi
     assert [row["started_by"] for row in editor_body["recent_instances"]] == ["editor-627-pm"]
     assert editor_body["runs_30d"] is None
     assert len(detail(admin_token)["recent_instances"]) == 2
+
+
+CONDITIONAL_START_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Defs" targetNamespace="urn:conditional-start">
+  <bpmn:process id="simple_approval" isExecutable="true">
+    <bpmn:startEvent id="StockLow"><bpmn:conditionalEventDefinition>
+      <bpmn:condition xsi:type="bpmn:tFormalExpression">stock_level &lt; 10</bpmn:condition>
+    </bpmn:conditionalEventDefinition></bpmn:startEvent>
+    <bpmn:scriptTask id="Reorder"><bpmn:script>reorder_quantity = 100 - stock_level</bpmn:script></bpmn:scriptTask>
+    <bpmn:manualTask id="Approve"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="StockLow" targetRef="Reorder"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="Reorder" targetRef="Approve"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="Approve" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>"""
+
+
+def _conditional_start_model(client, db_session, tmp_path, monkeypatch, *, single_pool=False) -> dict[str, str]:
+    _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    user, token = _login_user(
+        client, db_session, username="conditional-editor", groups=["t1:editor"], tenant_id="t1", v1_role="admin"
+    )
+    _import_definition(db_session, tenant_id="t1", user_id=user.id, model_id="finance/invoice-approval")
+    primary = tmp_path / "bpmn/t1/finance/invoice-approval/invoice-approval.bpmn"
+    xml = CONDITIONAL_START_BPMN
+    if single_pool:
+        xml = xml.replace(
+            "</bpmn:definitions>",
+            '<bpmn:collaboration id="SinglePool"><bpmn:participant id="Pool" '
+            'processRef="simple_approval"/></bpmn:collaboration></bpmn:definitions>',
+        )
+    primary.write_text(xml, encoding="utf-8")
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.parametrize("single_pool", [False, True], ids=["process", "single-pool"])
+def test_detail_lists_start_conditions(client, db_session, tmp_path, monkeypatch, single_pool):
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch, single_pool=single_pool)
+
+    detail = client.get("/v1.0/m8flow/process-models/finance:invoice-approval", headers=headers)
+
+    assert detail.status_code == 200, detail.get_json()
+    assert detail.get_json()["start_conditions"] == ["stock_level < 10"]
+
+
+def test_conditional_start_runs_with_variables(start_invoice, client, db_session, tmp_path, monkeypatch):
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+    from sqlalchemy import select
+
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(headers, variables={"stock_level": 5})
+
+    assert response.status_code == 201, response.get_json()
+    metadata = db_session.execute(
+        select(ProcessInstanceMetadataModel.key, ProcessInstanceMetadataModel.value).where(
+            ProcessInstanceMetadataModel.process_instance_id == response.get_json()["id"]
+        )
+    ).all()
+    assert ("stock_level", "5") in metadata
+
+
+def test_start_variables_keep_their_types(start_invoice, client, db_session, tmp_path, monkeypatch):
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+    from sqlalchemy import select
+
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(
+        headers, variables={"stock_level": 5, "reference": "123", "urgent": True, "note": "it's"}
+    )
+
+    assert response.status_code == 201, response.get_json()
+    stored = dict(
+        db_session.execute(
+            select(ProcessInstanceMetadataModel.key, ProcessInstanceMetadataModel.value).where(
+                ProcessInstanceMetadataModel.process_instance_id == response.get_json()["id"]
+            )
+        ).all()
+    )
+    # Core reads these back with ast.literal_eval: the string stays a string.
+    assert stored == {"stock_level": "5", "reference": "'123'", "urgent": "true", "note": '"it\'s"'}
+
+
+@pytest.mark.parametrize("variables", [None, {"stock_level": 50}, {"other": 1}])
+def test_unmet_start_condition_starts_nothing(start_invoice, client, db_session, tmp_path, monkeypatch, variables):
+    from sqlalchemy import func, select
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(headers, **({"variables": variables} if variables else {}))
+
+    assert response.status_code == 422, response.get_json()
+    assert response.get_json()["error_code"] == "start_condition_not_met"
+    assert db_session.scalar(select(func.count()).select_from(ProcessInstanceModel)) == 0
+
+
+@pytest.mark.parametrize(
+    "variables",
+    [
+        ["stock_level"],
+        {"1st": 1},
+        {"class": 1},
+        {f"v{i}": i for i in range(51)},
+        {"stock_level": 5, "note": "x" * 300},
+        {"stock_level": [5]},
+        {"stock_level": None},
+    ],
+)
+def test_start_rejects_invalid_variables(start_invoice, client, db_session, tmp_path, monkeypatch, variables):
+    headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice(headers, variables=variables)
+
+    assert response.status_code == 400, response.get_json()

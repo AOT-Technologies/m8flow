@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+ xmlns:tns="urn:correlated-orders" xmlns:spiff="http://spiffworkflow.org/bpmn/schema/1.0/core"
+ id="Definitions" targetNamespace="urn:correlated-orders">
+  <message id="OrderMessage" name="Order received"/>
+  <correlationProperty id="OrderId">
+    <correlationPropertyRetrievalExpression messageRef="tns:OrderMessage">
+      <messagePath language="python">order['id']</messagePath>
+    </correlationPropertyRetrievalExpression>
+  </correlationProperty>
+  <correlationProperty id="Region">
+    <correlationPropertyRetrievalExpression messageRef="tns:OrderMessage">
+      <messagePath>order/region</messagePath>
+    </correlationPropertyRetrievalExpression>
+  </correlationProperty>
+  <collaboration id="Orders">
+    <participant id="SenderPool" processRef="tns:Sender"/>
+    <participant id="ReceiverPool" processRef="tns:Receiver"/>
+    <messageFlow id="OrderFlow" sourceRef="Send" targetRef="Receive" messageRef="tns:OrderMessage"/>
+    <correlationKey id="OrderKey">
+      <correlationPropertyRef>tns:OrderId</correlationPropertyRef>
+      <correlationPropertyRef>tns:Region</correlationPropertyRef>
+    </correlationKey>
+  </collaboration>
+  <process id="Sender" isExecutable="true">
+    <startEvent id="SenderStart"/>
+    <intermediateThrowEvent id="Send">
+      <messageEventDefinition messageRef="tns:OrderMessage">
+        <extensionElements><spiff:messagePayload>{'order': {'id': order_id, 'region': region}}</spiff:messagePayload></extensionElements>
+      </messageEventDefinition>
+    </intermediateThrowEvent>
+    <endEvent id="SenderEnd"/>
+    <sequenceFlow id="S1" sourceRef="SenderStart" targetRef="Send"/>
+    <sequenceFlow id="S2" sourceRef="Send" targetRef="SenderEnd"/>
+  </process>
+  <process id="Receiver" isExecutable="true">
+    <startEvent id="ReceiverStart"/>
+    <intermediateCatchEvent id="Receive">
+      <messageEventDefinition messageRef="tns:OrderMessage">
+        <extensionElements><spiff:messageVariable>received</spiff:messageVariable></extensionElements>
+      </messageEventDefinition>
+    </intermediateCatchEvent>
+    <endEvent id="ReceiverEnd"/>
+    <sequenceFlow id="R1" sourceRef="ReceiverStart" targetRef="Receive"/>
+    <sequenceFlow id="R2" sourceRef="Receive" targetRef="ReceiverEnd"/>
+    <correlationSubscription correlationKeyRef="tns:OrderKey">
+      <correlationPropertyBinding correlationPropertyRef="tns:OrderId"><dataPath language="python">order_id</dataPath></correlationPropertyBinding>
+      <correlationPropertyBinding correlationPropertyRef="tns:Region"><dataPath>region</dataPath></correlationPropertyBinding>
+    </correlationSubscription>
+  </process>
+</definitions>

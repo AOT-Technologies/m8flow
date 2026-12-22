@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"  id="Def_row47b_receive" targetNamespace="http://bpmn.io/schema/bpmn" exporter="M8Flow BPMN 2.0 sample generator" exporterVersion="1.0">
+  <bpmn:message id="Message_row47b" name="row47b Payment received" />
+  <bpmn:process id="bpmn2_row47b_receive_task_simple" name="Payment Receive Task (No Collaboration)" isExecutable="true">
+    <bpmn:documentation>Receive task in a plain process: no pools, no collaboration, no correlation key.
+Start once; the instance waits at 'Wait for payment'. Send 'row47b Payment received' via the message API.
+Expected: the instance passes 'Wait for payment', runs 'Mark order paid' and completes.</bpmn:documentation>
+    <bpmn:startEvent id="Start_47b" name="Start" />
+    <bpmn:receiveTask id="Task_receive" name="Wait for payment" messageRef="Message_row47b"><bpmn:extensionElements><spiffworkflow:messageVariable>payment_details</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:receiveTask>
+    <bpmn:scriptTask id="Task_paid" name="Mark order paid"><bpmn:script>order_status = &quot;Paid&quot;</bpmn:script></bpmn:scriptTask>
+    <bpmn:endEvent id="End_47b" name="Order paid" />
+    <bpmn:sequenceFlow id="Flow_Start_47b_Task_receive" sourceRef="Start_47b" targetRef="Task_receive" />
+    <bpmn:sequenceFlow id="Flow_Task_receive_Task_paid" sourceRef="Task_receive" targetRef="Task_paid" />
+    <bpmn:sequenceFlow id="Flow_Task_paid_End_47b" sourceRef="Task_paid" targetRef="End_47b" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Def_row47b_receive">
+    <bpmndi:BPMNPlane id="BPMNPlane_Def_row47b_receive" bpmnElement="bpmn2_row47b_receive_task_simple">
+      <bpmndi:BPMNShape id="Start_47b_di" bpmnElement="Start_47b"><dc:Bounds x="202" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_receive_di" bpmnElement="Task_receive"><dc:Bounds x="340" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_paid_di" bpmnElement="Task_paid"><dc:Bounds x="510" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_47b_di" bpmnElement="End_47b"><dc:Bounds x="712" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_47b_Task_receive_di" bpmnElement="Flow_Start_47b_Task_receive"><di:waypoint x="238" y="140" /><di:waypoint x="340" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_receive_Task_paid_di" bpmnElement="Flow_Task_receive_Task_paid"><di:waypoint x="440" y="140" /><di:waypoint x="510" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_paid_End_47b_di" bpmnElement="Flow_Task_paid_End_47b"><di:waypoint x="610" y="140" /><di:waypoint x="712" y="140" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

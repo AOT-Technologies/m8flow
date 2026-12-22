@@ -10,6 +10,10 @@ after you upgrade.
 
 ## [Unreleased]
 
+### Breaking
+
+* Saving, importing or publishing a BPMN file that contains Conversation or Choreography elements now fails with `unsupported_bpmn` and a message naming the construct. These modeling-only elements used to be accepted and then ignored. Versions that are already published keep starting instances, but you must remove these elements before you save, publish or resume the model again. See [BPMN support](docs/reference/bpmn-support.md#rejected-constructs).
+
 ### Changed
 
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
@@ -19,6 +23,18 @@ after you upgrade.
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed
+
+* With `m8flow-core` `1.1.0b9`, collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings. Internal messages select the matching receiver within the shared collaboration group. External delivery accepts `collaborationCorrelationKey`, and Designer preserves qualified correlation references on XML import and export. See [the beta 9 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b9).
+
+* Saving or creating a model from a template now supports inline compensation handlers in regular embedded subprocesses. The backend uses `m8flow-core` 1.1.0b9 to validate these models and run their undo handlers after the containing subprocess completes. The host migration adds the core start-state tables for existing databases.
+
+* Signal intermediate catches after exclusive event-based gateways can be saved
+  and published. With the corresponding core race fixes, signal/timer and modeled
+  collaboration-message races execute only the winning branch with
+  `m8flow-core` 1.1.0b9.
+  The first event consumed by the runtime wins: a signal published after a timer
+  deadline can win while timer processing is delayed. Each gateway supports at
+  most one timer catch branch; additional branches are rejected on save/publish.
 
 * Task Review lists every pending task for regular users. It used to stop at the newest 50, so `total` never went above 50 and later pages were empty.
 

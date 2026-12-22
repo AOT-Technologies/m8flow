@@ -144,6 +144,7 @@ class User:
     username: str | None = None
     email: str | None = None
     display_name: str | None = None
+    enabled: bool = True
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,17 @@
+{
+  "title": "Confirm order",
+  "type": "object",
+  "required": [
+    "keep_order"
+  ],
+  "properties": {
+    "keep_order": {
+      "type": "string",
+      "title": "Keep the order?",
+      "enum": [
+        "Yes",
+        "No"
+      ]
+    }
+  }
+}

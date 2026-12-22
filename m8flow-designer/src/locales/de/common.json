@@ -7,6 +7,16 @@
     "correlationKey": "Korrelationsschlüssel (optional)",
     "keyHint": "Verwenden Sie denselben Schlüssel für zusammengehörige Instanzen oder lassen Sie das Feld für einen neuen Schlüssel leer."
   },
+  "conditionalStart": {
+    "title": "Bei erfüllter Bedingung starten",
+    "hint": "Dieser Prozess startet, wenn seine Bedingung erfüllt ist. Geben Sie die Daten ein, mit denen sie geprüft wird.",
+    "condition": "Bedingung",
+    "name": "Variable",
+    "value": "Wert",
+    "valueHint": "Zahlen und true/false werden als Werte gesendet. Setzen Sie Text in doppelte Anführungszeichen, z. B. \"123\", um ihn als Text zu senden.",
+    "addVariable": "Variable hinzufügen",
+    "start": "Starten"
+  },
   "actions": "Aktionen",
   "back": "Zurück",
   "backToTop": "Nach oben",
