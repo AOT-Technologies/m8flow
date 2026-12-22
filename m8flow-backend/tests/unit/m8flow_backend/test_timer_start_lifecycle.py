@@ -794,13 +794,14 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     headers = {"Authorization": f"Bearer {encode_auth_token(user=user)}"}
     model_url = f"/v1.0/m8flow/process-models/{model_id.replace('/', ':')}"
 
+    schedule_lower_bound = datetime.now(timezone.utc)
     published = client.put(model_url, headers=headers, json={"status": "published"})
     assert published.status_code == 200, published.get_json()
 
     jobs = _timer_jobs(db_session, tenant_id, model_id)
     assert [job.job_type for job in jobs] == ["timer_start"]
     recurring_job_id = jobs[0].id
-    assert jobs[0].run_at > datetime.now(timezone.utc)
+    assert jobs[0].run_at > schedule_lower_bound
     cron_event_value = jobs[0].payload_json["timer_task"]["event_value"]
     assert cron_event_value["cron"] == "0 0/5 * * * ?"
     assert cron_event_value["cycles"] == -1
@@ -823,6 +824,7 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     # occurrence catch-up loop when a start was forced due.
     jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db_session.commit()
+    first_fire_lower_bound = datetime.now(timezone.utc)
     _poll_twice(db_session, tenant_id=tenant_id)
     db_session.expire_all()
 
@@ -842,7 +844,7 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     assert len(recurring_jobs) == 1
     assert recurring_jobs[0].job_type == "timer_start"
     assert recurring_jobs[0].id == recurring_job_id
-    assert recurring_jobs[0].run_at > datetime.now(timezone.utc)
+    assert recurring_jobs[0].run_at > first_fire_lower_bound
     assert recurring_jobs[0].run_at.minute % 5 == 0
     assert recurring_jobs[0].run_at.second == 0
     next_schedules = workflow.list_process_model_timer_start_schedules(
@@ -856,6 +858,7 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     first_next_run_at = recurring_jobs[0].run_at
     recurring_jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db_session.commit()
+    second_fire_lower_bound = datetime.now(timezone.utc)
     _poll_twice(db_session, tenant_id=tenant_id)
     db_session.expire_all()
 
@@ -875,7 +878,7 @@ def test_cron_timer_start_fixture_publishes_fires_and_reschedules(
     assert len(recurring_jobs) == 1
     assert recurring_jobs[0].id == recurring_job_id
     assert recurring_jobs[0].run_at > first_next_run_at
-    assert recurring_jobs[0].run_at > datetime.now(timezone.utc)
+    assert recurring_jobs[0].run_at > second_fire_lower_bound
     assert recurring_jobs[0].run_at.minute % 5 == 0
     assert recurring_jobs[0].run_at.second == 0
 

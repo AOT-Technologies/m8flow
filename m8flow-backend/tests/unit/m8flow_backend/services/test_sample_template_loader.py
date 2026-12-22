@@ -64,6 +64,9 @@ def test_cron_timer_start_template_is_standalone_and_contains_cron_cycle():
     processes = root.findall("bpmn:process", ns)
     timer_cycle = root.findtext(".//bpmn:timeCycle", namespaces=ns)
     reviewer_lane = root.find(".//bpmn:lane[@name='reviewer']", ns)
+    reviewer_lane_shape = root.find(
+        ".//{http://www.omg.org/spec/BPMN/20100524/DI}BPMNShape[@bpmnElement='Lane_reviewer']"
+    )
 
     assert len(processes) == 1
     assert processes[0].get("id") == "Process_cron_timer_start"
@@ -74,6 +77,9 @@ def test_cron_timer_start_template_is_standalone_and_contains_cron_cycle():
     assert reviewer_lane.findtext("bpmn:flowNodeRef", namespaces=ns) == (
         "Task_inspect_cron_occurrence"
     )
+    assert reviewer_lane_shape is not None
+    lane_bounds = reviewer_lane_shape.find("{http://www.omg.org/spec/DD/20100524/DC}Bounds")
+    assert lane_bounds is not None
 
 
 def test_call_activity_mapping_templates_use_a_separate_child_model_without_collaboration():

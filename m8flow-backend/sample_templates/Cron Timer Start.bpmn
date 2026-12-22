@@ -24,6 +24,9 @@
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_cron_timer_start">
     <bpmndi:BPMNPlane id="Plane_cron_timer_start" bpmnElement="Process_cron_timer_start">
+      <bpmndi:BPMNShape id="Lane_reviewer_di" bpmnElement="Lane_reviewer" isHorizontal="true">
+        <dc:Bounds x="100" y="80" width="400" height="120" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Start_cron_di" bpmnElement="Start_cron">
         <dc:Bounds x="120" y="122" width="36" height="36" />
       </bpmndi:BPMNShape>
