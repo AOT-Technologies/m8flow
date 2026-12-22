@@ -820,7 +820,10 @@ def run_signal_jobs(session: Session, *, tenant_id: str, now: datetime, limit: i
     if not hasattr(api, "reconcile_signal_start_definitions"):
         return 0
     versions.lock_tenant(session, tenant_id)
-    deliveries = api.run_signal_deliveries(session, tenant_id=tenant_id, now=now, limit=limit)
+    deliveries = api.run_signal_deliveries(
+        session, tenant_id=tenant_id, now=now, limit=limit,
+        call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+    )
     for delivery in deliveries:
         if delivery.status == "pending" and delivery.last_error:
             LOGGER.warning("Signal delivery %s in tenant %s will be retried", delivery.id, sanitize_log_value(tenant_id))
@@ -1008,6 +1011,7 @@ def _call_activity_definition_index(session: Session, *, tenant_id: str) -> _Cal
 def _call_activity_resolver(
     session: Session, *, definitions: bool = False,
     resolved_releases: dict[str, dict[str, str]] | None = None,
+    record_resolved_releases: bool = False,
 ):
     """Resolve called BPMN processes from definitions owned by the same tenant.
 
@@ -1019,6 +1023,10 @@ def _call_activity_resolver(
     ``definitions=True`` returns the matched ``BpmnProcessDefinitionModel``
     instead of core's ``CallActivityDefinition`` (the instance diagram needs
     the child's process model identifier).
+
+    Signal deliveries create their parent instances inside a core savepoint.
+    Record their called releases in that transaction so failed deliveries roll
+    back both the instance and the release snapshot.
     """
     from m8flow_core.errors import CallActivityResolutionError
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
@@ -1148,12 +1156,33 @@ def _call_activity_resolver(
 
     def resolve(context):
         definition = resolve_definition(context)
-        if resolved_releases is not None and getattr(definition, "release_reference", None):
-            resolved_releases[context.called_element] = {
+        if getattr(definition, "release_reference", None):
+            release = {
                 "model_id": definition.process_model_identifier,
                 "reference": definition.release_reference,
                 "file_name": definition.file_name,
             }
+            if resolved_releases is not None:
+                resolved_releases[context.called_element] = release
+            if record_resolved_releases and context.parent_process_instance_id is not None:
+                key = (context.tenant_id, context.parent_process_instance_id)
+                # Autoflush is disabled, so a release snapshot added by an
+                # earlier call may still be pending in this delivery's savepoint.
+                record = next((
+                    pending for pending in session.new
+                    if isinstance(pending, ProcessInstanceCalledReleases)
+                    and (pending.m8f_tenant_id, pending.process_instance_id) == key
+                ), None)
+                if record is None:
+                    record = session.get(ProcessInstanceCalledReleases, key)
+                if record is None:
+                    session.add(ProcessInstanceCalledReleases(
+                        m8f_tenant_id=context.tenant_id,
+                        process_instance_id=context.parent_process_instance_id,
+                        releases={context.called_element: release},
+                    ))
+                else:
+                    record.releases = {**record.releases, context.called_element: release}
         return CallActivityDefinition(
             process_id=context.called_element,
             bpmn_xml=definition.source_bpmn_xml,
