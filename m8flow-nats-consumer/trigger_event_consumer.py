@@ -246,8 +246,7 @@ def instantiate_process(
                 logger.error(err)
                 raise ProcessModelNotFoundError(err)
 
-            # The pinned core has no initial-data injection on start, so the event payload
-            # is recorded as process-instance metadata (same as the HTTP start path).
+            # The event payload becomes the process's start data, with its types.
             metadata = {**(payload if isinstance(payload, dict) else {}), "_nats_initiator_username": username}
 
             # Core checks membership against the user's *active* tenant (set at login); a

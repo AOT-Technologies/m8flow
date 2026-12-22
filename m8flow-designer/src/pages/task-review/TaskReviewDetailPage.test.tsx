@@ -348,6 +348,41 @@ describe('TaskReviewDetailPage', () => {
     );
   });
 
+  it('posts only the fields of the form, with the types the form declares', async () => {
+    mockFetch.mockResolvedValue(
+      mockDetail({
+        form: {
+          schema: {
+            type: 'object',
+            properties: {
+              amount: { type: 'number', title: 'Amount', readOnly: true },
+              urgent: { type: 'boolean', title: 'Urgent' },
+              reference: { type: 'string', title: 'Reference' },
+            },
+          },
+          ui_schema: null,
+          // An external form page often sends every value as text.
+          values: { amount: '1500', urgent: 'false', reference: '007', other_step: 'stale' },
+        },
+        outcomes: [],
+      }),
+    );
+    mockSubmit.mockResolvedValue({ process_instance_id: 210, status: 'complete' });
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Work From Home Request' });
+    expect(screen.getByRole('checkbox', { name: 'Urgent' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() =>
+      expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {
+        amount: 1500,
+        urgent: false,
+        reference: '007',
+      }),
+    );
+  });
+
   it('keeps Submit for a form-less user task', async () => {
     mockFetch.mockResolvedValue(
       mockDetail({ form: { schema: { type: 'object', properties: {} }, ui_schema: null, values: {} }, outcomes: [] }),

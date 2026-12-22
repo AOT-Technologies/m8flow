@@ -111,7 +111,6 @@ function ConditionDataForm({
               aria-label={t('common.conditionalStart.value')}
               placeholder={t('common.conditionalStart.value')}
               value={row.value}
-              maxLength={253}
               onChange={(event) => update(index, 'value', event.target.value)}
             />
           </div>
