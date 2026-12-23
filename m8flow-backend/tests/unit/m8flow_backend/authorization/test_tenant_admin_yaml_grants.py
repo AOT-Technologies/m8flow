@@ -434,6 +434,7 @@ def test_process_lifecycle_uses_execute_and_not_create(db_session):
         "process.suspend",
         "process.resume",
         "process.retry",
+        "task.retry",
         "process.terminate",
     ):
         editor_request = build_authorization_request(
@@ -468,7 +469,7 @@ def test_lifecycle_commands_use_direct_process_instance_resource_grants(db_sessi
     """Core-style process_instance/id grants authorize every lifecycle command."""
     user = _provision_tenant_role(db_session, username="direct-lifecycle", group_name="direct-lifecycle")
     policy = HostAuthorizationPolicy()
-    commands = ("process.suspend", "process.resume", "process.retry", "process.terminate")
+    commands = ("process.suspend", "process.resume", "process.retry", "task.retry", "process.terminate")
 
     for command in commands:
         _grant_resource_permission(
@@ -497,7 +498,7 @@ def test_lifecycle_commands_use_seeded_tenant_route_fallback(db_session):
     user = _provision_tenant_role(db_session, username="route-lifecycle", group_name="editor")
     policy = HostAuthorizationPolicy()
 
-    for command in ("process.suspend", "process.resume", "process.retry", "process.terminate"):
+    for command in ("process.suspend", "process.resume", "process.retry", "task.retry", "process.terminate"):
         for resource_id in (
             42,
             "42",

@@ -22,8 +22,11 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # (effective_status, stuck_sending, resendable, task_name, task_title), optional
 # manual_start_available and collaborationCorrelationKey, task assignment
 # filters, response fields and assignees/assignment-action routes, optional
-# process-start variables, start_conditions, and the start route's 422 response.
-_LEGACY_V1_CONTRACT_SHA256 = "0d20f7f41384555641c167ed67531dc8b565d980d7f160e82e88da563cfa31a8"
+# process-start variables, start_conditions, the start route's 422 response,
+# and task-run-targeted failed-task retry availability/action routes with the
+# task_run_id response field. Review the additive retry API before changing
+# this digest; the existing instance-level /retry remains compensation-only.
+_V1_CONTRACT_SHA256 = "8795450e623d71935d257b4b0e97bae6d2a4ddd54117b396a3fa63513887197f"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
@@ -54,14 +57,14 @@ def _contract_digest(document: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def test_v1_contract_matches_the_pre_versioning_api_baseline():
-    """Protect existing V1 consumers from contract drift across releases.
+def test_v1_contract_matches_the_approved_compatibility_baseline():
+    """Protect existing V1 consumers from unreviewed contract drift.
 
-    The baseline was calculated from the original ``api.yml`` before it was
-    split into ``api-v1.yml`` and ``api-v2.yml``. To intentionally change the
-    V1 contract, review compatibility first, then update the expected digest.
+    The baseline began with the pre-versioning ``api.yml`` and is advanced only
+    for reviewed changes. It includes the additive task-run retry API while
+    preserving the existing compensation-only retry route.
     """
-    assert _contract_digest(_document("api-v1.yml")) == _LEGACY_V1_CONTRACT_SHA256
+    assert _contract_digest(_document("api-v1.yml")) == _V1_CONTRACT_SHA256
 
 
 def _operations(spec_file: str) -> list[tuple[str, str, str]]:
@@ -102,6 +105,25 @@ def test_every_operation_id_resolves_to_a_callable():
             if not callable(view):
                 unresolved.append(f"{method} {raw_path} ({operation_id}): not callable")
         assert not unresolved, f"{spec_file} operationIds not resolvable:\n" + "\n".join(unresolved)
+
+
+def test_failed_task_retry_is_a_separate_contract_in_both_versions():
+    from m8flow_core.api import TaskRetryUnavailableReason
+
+    path = "/process-instances/{process_instance_id}/task-runs/{task_run_id}/retry"
+    availability_path = f"{path}-availability"
+    for spec_file in _SPEC_FILES:
+        document = _document(spec_file)
+        assert document["paths"][path]["post"]["operationId"].endswith(".retry_failed_task_run")
+        availability_operation = document["paths"][availability_path]["get"]["operationId"]
+        assert availability_operation.endswith(".get_task_retry_availability")
+        assert document["paths"]["/process-instances/{process_instance_id}/retry"]["post"]["summary"] == (
+            "Retry failed compensation"
+        )
+        documented_reasons = set(
+            document["components"]["schemas"]["TaskRetryAvailabilityResponse"]["properties"]["reason"]["enum"]
+        )
+        assert documented_reasons == {reason.value for reason in TaskRetryUnavailableReason}
 
 
 _TENANT_ROLE_ENUM = ["tenant-admin", "editor", "integrator", "reviewer", "submitter", "viewer"]

@@ -1592,6 +1592,256 @@ def test_workflow_retry_checks_scope_and_permission_before_compensation(client, 
     eligibility.assert_not_called()
 
 
+def test_task_retry_availability_and_command_use_the_task_run_target(db_session, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from m8flow_backend import workflow
+
+    tenant_context = Mock(return_value=nullcontext())
+    execute_query = Mock(return_value=SimpleNamespace(available=True, attempts=()))
+    execute_command = Mock(return_value=SimpleNamespace(id=41, status="waiting"))
+    emit = Mock()
+    monkeypatch.setattr(workflow, "_acting_tenant_membership", tenant_context)
+    monkeypatch.setattr(workflow.api, "execute_query", execute_query)
+    monkeypatch.setattr(workflow.api, "execute_command", execute_command)
+    monkeypatch.setattr(workflow, "_emit_external_form_requests", emit)
+
+    availability = workflow.task_retry_availability(
+        db_session,
+        tenant_id="t1",
+        process_instance_id=41,
+        task_run_id="5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
+        user_id=7,
+    )
+    assert availability.available is True
+    query = execute_query.call_args.args[1]
+    assert isinstance(query, workflow.api.GetTaskRetryAvailabilityQuery)
+    assert (query.tenant_id, query.process_instance_id, query.task_run_id, query.user_id) == (
+        "t1", 41, "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca", 7,
+    )
+
+    retried = workflow.retry_failed_task_run(
+        db_session,
+        tenant_id="t1",
+        process_instance_id=41,
+        task_run_id="5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
+        user_id=7,
+    )
+    command = execute_command.call_args.args[1]
+    assert isinstance(command, workflow.api.RetryFailedTaskCommand)
+    assert (command.tenant_id, command.process_instance_id, command.task_run_id, command.user_id) == (
+        "t1", 41, "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca", 7,
+    )
+    assert retried.id == 41
+    emit.assert_called_once_with(db_session, tenant_id="t1", process_instance_id=41)
+    assert tenant_context.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("core_error", "error_code", "status_code"),
+    [
+        ("RetryInstanceStateError", "invalid_instance_state", 409),
+        ("NonRetryableTaskError", "non_retryable_activity", 409),
+        ("TaskRetryLimitExceededError", "retry_limit_reached", 409),
+        ("UnknownTaskRunError", "not_found", 404),
+    ],
+)
+def test_failed_task_retry_maps_core_rejections_to_api_contract(
+    db_session, monkeypatch, core_error, error_code, status_code
+):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from m8flow_core import errors
+
+    from m8flow_backend import workflow
+    from m8flow_backend.errors import ApiError
+
+    monkeypatch.setattr(workflow, "_acting_tenant_membership", lambda *args, **kwargs: nullcontext())
+    monkeypatch.setattr(
+        workflow.api,
+        "execute_command",
+        Mock(side_effect=getattr(errors, core_error)("retry rejected")),
+    )
+    with pytest.raises(ApiError) as rejected:
+        workflow.retry_failed_task_run(
+            db_session,
+            tenant_id="t1",
+            process_instance_id=41,
+            task_run_id="5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
+            user_id=7,
+        )
+    assert (rejected.value.error_code, rejected.value.status_code) == (error_code, status_code)
+
+
+@pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
+def test_task_retry_availability_route_returns_core_attempt_history(client, db_session, monkeypatch, api_version):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from m8flow_backend import workflow
+
+    editor, token = _login_user(
+        client, db_session, username="editor-task-retry-availability", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="error",
+    )
+    db_session.commit()
+    started_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        workflow,
+        "task_retry_availability",
+        lambda *args, **kwargs: SimpleNamespace(
+            available=False,
+            reason=workflow.api.TaskRetryUnavailableReason.retry_limit_reached,
+            attempt_limit=3,
+            attempts_used=3,
+            attempts_remaining=0,
+            attempts=(
+                workflow.api.TaskRetryAttemptSummary(
+                    attempt_number=3,
+                    outcome="failed",
+                    started_at=started_at,
+                    finished_at=started_at,
+                    failure_type="ServiceTaskExecutionError",
+                ),
+            ),
+        ),
+    )
+    task_run_id = "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca"
+    response = client.get(
+        f"/{api_version}/m8flow/process-instances/{instance.id}/task-runs/{task_run_id}/retry-availability",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json() == {
+        "available": False,
+        "reason": "retry_limit_reached",
+        "attempt_limit": 3,
+        "attempts_used": 3,
+        "attempts_remaining": 0,
+        "attempts": [
+            {
+                "attempt_number": 3,
+                "outcome": "failed",
+                "started_at": started_at.isoformat(),
+                "finished_at": started_at.isoformat(),
+                "failure_type": "ServiceTaskExecutionError",
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
+def test_failed_task_retry_route_retries_same_instance(client, db_session, monkeypatch, api_version):
+    from unittest.mock import Mock
+
+    from m8flow_backend import workflow
+
+    editor, token = _login_user(
+        client, db_session, username="editor-task-retry-action", groups=["t1:editor"], tenant_id="t1"
+    )
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="error",
+    )
+    db_session.commit()
+    retry = Mock(return_value=instance)
+    monkeypatch.setattr(workflow, "retry_failed_task_run", retry)
+    task_run_id = "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca"
+    response = client.post(
+        f"/{api_version}/m8flow/process-instances/{instance.id}/task-runs/{task_run_id}/retry",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json() == {"id": instance.id, "status": "error", "task_run_id": task_run_id}
+    retry.assert_called_once()
+    assert retry.call_args.args[0] is not None
+    assert retry.call_args.kwargs == {
+        "tenant_id": "t1",
+        "process_instance_id": instance.id,
+        "task_run_id": task_run_id,
+        "user_id": editor.id,
+    }
+
+
+@pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
+@pytest.mark.parametrize("action", ["retry-availability", "retry"])
+def test_task_retry_routes_enforce_permission_and_tenant_scope(
+    client, db_session, monkeypatch, api_version, action
+):
+    from unittest.mock import Mock
+
+    from m8flow_backend import workflow
+
+    editor, editor_token = _login_user(
+        client, db_session, username=f"editor-task-retry-scope-{api_version}-{action}",
+        groups=["t1:editor"], tenant_id="t1",
+    )
+    _, viewer_token = _login_user(
+        client, db_session, username=f"viewer-task-retry-scope-{api_version}-{action}",
+        groups=["t1:viewer"], tenant_id="t1",
+    )
+    outside = _seed_other_user(
+        db_session, tenant_id="t2", username=f"outside-task-retry-scope-{api_version}-{action}"
+    )
+    own = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="error",
+    )
+    cross_tenant = _seed_instance(
+        db_session,
+        tenant_id="t2",
+        initiator_id=outside.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="error",
+    )
+    db_session.commit()
+
+    availability = Mock()
+    retry = Mock()
+    monkeypatch.setattr(workflow, "task_retry_availability", availability)
+    monkeypatch.setattr(workflow, "retry_failed_task_run", retry)
+    task_run_id = "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca"
+    path = f"/{api_version}/m8flow/process-instances/{{}}/task-runs/{task_run_id}/{action}"
+
+    forbidden = client.get if action == "retry-availability" else client.post
+    denied = forbidden(
+        path.format(own.id),
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    hidden = forbidden(
+        path.format(cross_tenant.id),
+        headers={"Authorization": f"Bearer {editor_token}"},
+    )
+
+    assert denied.status_code == 403, denied.get_json()
+    assert denied.get_json()["error_code"] == "permission_denied"
+    assert hidden.status_code == 404, hidden.get_json()
+    assert hidden.get_json()["error_code"] == "not_found"
+    availability.assert_not_called()
+    retry.assert_not_called()
+
+
 def test_compensation_retry_uses_command_eligibility_instead_of_journal_precheck(client, db_session, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -2448,6 +2698,7 @@ def test_instance_detail_tasks_carry_guid_type_and_state_change(client, db_sessi
     by_id = {t["bpmn_identifier"]: t for t in response.get_json()["tasks"]}
     assert by_id["Script_1"] == {
         "guid": tasks["Script_1"].guid,
+        "task_run_id": tasks["Script_1"].guid,
         "bpmn_identifier": "Script_1",
         "bpmn_name": None,
         "typename": "ScriptTask",
@@ -2455,6 +2706,39 @@ def test_instance_detail_tasks_carry_guid_type_and_state_change(client, db_sessi
         "last_state_change": 101.5,
         "called_process_identifier": None,
     }
+
+
+def test_instance_detail_shows_latest_manual_task_retry_failure(client, db_session):
+    from datetime import datetime, timezone
+
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
+    token, instance, tasks = _seed_mixed_task_events(
+        client, db_session, username="editor-detail-task-retry-error"
+    )
+    db_session.add(
+        TaskRetryAttemptModel(
+            m8f_tenant_id="t1",
+            process_instance_id=instance.id,
+            task_run_id=tasks["Service_1"].guid,
+            attempt_number=1,
+            actor_user_id=instance.process_initiator_id,
+            started_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            finished_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            outcome="failed",
+            failure_type="ServiceTaskExecutionError",
+            failure_message="The service is still unavailable.",
+        )
+    )
+    db_session.commit()
+
+    response = client.get(
+        f"/v1.0/m8flow/process-instances/{instance.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["error_message"] == "The service is still unavailable."
 
 
 def test_instance_detail_to_task_guid_keeps_only_tasks_finished_by_then(client, db_session):

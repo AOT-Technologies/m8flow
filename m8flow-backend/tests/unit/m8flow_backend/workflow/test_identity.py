@@ -387,6 +387,38 @@ def test_v1_permission_seed_is_upgraded_to_current_grants(db_session):
     assert identity.missing_task_review_submit_grants(db_session, tenant_id=tenant_id) == ()
 
 
+def test_existing_permission_seed_is_upgraded_for_manual_task_retry(db_session):
+    from m8flow_core.models.group import GroupModel
+    from m8flow_core.models.permission_assignment import PermissionAssignmentModel
+    from m8flow_core.models.permission_target import PermissionTargetModel
+    from m8flow_core.models.principal import PrincipalModel
+    from m8flow_backend.models.tenant_permission_seed import M8flowTenantPermissionSeedModel
+    from sqlalchemy import select
+
+    tenant_id = "tenant-without-task-retry-grant"
+    identity.ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    db_session.add(M8flowTenantPermissionSeedModel(m8f_tenant_id=tenant_id, seed_version=11))
+    db_session.flush()
+
+    assert identity.tenant_permission_seed_current(db_session, tenant_id=tenant_id) is False
+    identity.import_yaml(db_session, tenant_id=tenant_id)
+    db_session.flush()
+
+    task_retry_grants = db_session.scalars(
+        select(PermissionTargetModel.command)
+        .join(PermissionAssignmentModel, PermissionAssignmentModel.permission_target_id == PermissionTargetModel.id)
+        .join(PrincipalModel, PrincipalModel.id == PermissionAssignmentModel.principal_id)
+        .join(GroupModel, GroupModel.id == PrincipalModel.group_id)
+        .where(GroupModel.identifier.in_((f"{tenant_id}:editor", f"{tenant_id}:tenant-admin")))
+        .where(PermissionTargetModel.command == "task.retry")
+        .where(PermissionAssignmentModel.permission == "execute")
+        .where(PermissionAssignmentModel.grant_type == "permit")
+    ).all()
+    assert len(task_retry_grants) == 2
+    assert identity.tenant_permission_seed_current(db_session, tenant_id=tenant_id) is True
+    assert identity.missing_lifecycle_execute_grants(db_session, tenant_id=tenant_id) == ()
+
+
 def test_permission_seed_version_survives_removed_mcp_tools_grant(db_session):
     """A grant removed after seeding must not trigger another canonical YAML import."""
     from m8flow_core.models.group import GroupModel

@@ -63,6 +63,7 @@ export type SessionFixtureContext = {
   canResumeProcessInstances?: boolean;
   canTerminateProcessInstances?: boolean;
   canRetryProcessInstances?: boolean;
+  canRetryFailedTaskRuns?: boolean;
   canDeleteProcessInstances?: boolean;
   canCreateTemplates?: boolean;
   canImportTemplates?: boolean;
@@ -156,6 +157,7 @@ export function capabilitiesFromContext(ctx: SessionFixtureContext): CapabilityF
     canSuspendProcessInstances: Boolean(ctx.canSuspendProcessInstances ?? ctx.canManageProcesses),
     canResumeProcessInstances: Boolean(ctx.canResumeProcessInstances ?? ctx.canManageProcesses),
     canRetryProcessInstances: Boolean(ctx.canRetryProcessInstances),
+    canRetryFailedTaskRuns: Boolean(ctx.canRetryFailedTaskRuns),
     canTerminateProcessInstances: Boolean(ctx.canTerminateProcessInstances ?? ctx.canManageProcesses),
     canDeleteProcessInstances: Boolean(ctx.canDeleteProcessInstances ?? ctx.canManageProcesses),
     canCreateTemplates: Boolean(ctx.canCreateTemplates ?? ctx.canManageProcesses),

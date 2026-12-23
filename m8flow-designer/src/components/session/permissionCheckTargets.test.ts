@@ -18,6 +18,7 @@ describe('permission check targets', () => {
     expect(request['/m8flow/home-task-count']).toEqual(['GET']);
     expect(request['/process-instances']).toEqual(['GET', 'POST']);
     expect(request['/process-instances/for-me']).toEqual(['GET']);
+    expect(request['/process-instances/{id}/task-runs/{task_run_id}/retry']).toEqual(['POST']);
     expect(request['/process-model-files/{id}']).toEqual(['GET']);
     expect(request['/m8flow/named-values']).toEqual(['GET', 'POST']);
     expect(request['/m8flow/named-values/{id}']).toEqual(['GET', 'PUT', 'DELETE']);

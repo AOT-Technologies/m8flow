@@ -42,7 +42,8 @@ GLOBAL_GROUP = "super-admin"
 # Version 9 lets submitters read task data of their own instances.
 # Version 10 adds the tenant-admin message correlation grant.
 # Version 11 lets tenant admins manage task assignments (task.override).
-TENANT_PERMISSION_SEED_VERSION = 11
+# Version 12 adds the task.retry grant for manually retrying failed task runs.
+TENANT_PERMISSION_SEED_VERSION = 12
 
 # Permission-target URI macros used in config/permissions/m8flow.yml, expanded
 # to the same wildcard targets m8flow-core seeds. Kept in sync with the
@@ -793,7 +794,7 @@ def import_yaml(session: Session | Any = None, *, tenant_id: str | None = None, 
 # The lifecycle grant check is deliberately stricter than a generic YAML seed
 # marker: both roles that may execute lifecycle operations must be materialized.
 _LIFECYCLE_COMMANDS = frozenset(
-    {"process.suspend", "process.resume", "process.retry", "process.terminate"}
+    {"process.suspend", "process.resume", "process.retry", "task.retry", "process.terminate"}
 )
 _LIFECYCLE_GRANT_ROLES = ("editor", "tenant-admin")
 _TASK_GRANT_ROLES = ("editor", "reviewer", "submitter", "tenant-admin")

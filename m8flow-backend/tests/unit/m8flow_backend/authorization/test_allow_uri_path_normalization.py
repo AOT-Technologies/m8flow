@@ -242,9 +242,12 @@ def test_task_review_submit_shapes_use_canonical_target_and_no_group_fallback(
         ("/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/process-instances/{id}/resume", "/process-instances/{id}"),
         ("/process-instances/{id}/terminate", "/process-instances/{id}"),
+        ("/process-instances/{id}/task-runs/{task_run_id}/retry", "/process-instances/{id}"),
+        ("/process-instances/{id}/task-runs/{task_run_id}/retry-availability", "/process-instances/{id}"),
         ("/process-instances/42/suspend", "/process-instances/42"),
         ("/process-instances/42/resume", "/process-instances/42"),
         ("/process-instances/42/terminate", "/process-instances/42"),
+        ("/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry", "/process-instances/42"),
         ("/process-instances/42/terminate/", "/process-instances/42"),
     ],
 )
@@ -263,6 +266,7 @@ def test_lifecycle_route_regex_matches_canonical_paths(path, expected_instance):
         "/process-instances/for-me",
         "/process-instances/42/events",
         "/process-instances/42/unknown",
+        "/process-instances/42/task-runs/not-a-run/retry/extra",
         "/process-instances/42/suspend/extra",
         "/v3.0/process-instances/42/suspend",
     ],
@@ -304,6 +308,8 @@ def test_unsupported_version_prefix_does_not_normalize_to_a_granted_resource(
     [
         ("/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/process-instances/42/retry", "/process-instances/42"),
+        ("/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry", "/process-instances/42"),
+        ("/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry-availability", "/process-instances/42"),
     ],
 )
 def test_supported_versioned_lifecycle_routes_normalize_before_matching(
@@ -322,6 +328,7 @@ def test_supported_versioned_lifecycle_routes_normalize_before_matching(
         ("/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/process-instances/{id}/resume", "/process-instances/{id}"),
         ("/process-instances/{id}/terminate", "/process-instances/{id}"),
+        ("/process-instances/{id}/task-runs/{task_run_id}/retry", "/process-instances/{id}"),
         ("/process-instances/42/suspend", "/process-instances/42"),
         ("/process-instances/42/resume", "/process-instances/42"),
         ("/process-instances/42/terminate", "/process-instances/42"),
@@ -329,6 +336,7 @@ def test_supported_versioned_lifecycle_routes_normalize_before_matching(
         ("/v2.0/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/v2.0/process-instances/{id}/resume", "/process-instances/{id}"),
         ("/v2.0/process-instances/{id}/terminate", "/process-instances/{id}"),
+        ("/v2.0/process-instances/{id}/task-runs/{task_run_id}/retry", "/process-instances/{id}"),
         ("/v2.0/process-instances/42/suspend", "/process-instances/42"),
         ("/v2.0/process-instances/42/resume", "/process-instances/42"),
         ("/v2.0/process-instances/42/terminate", "/process-instances/42"),

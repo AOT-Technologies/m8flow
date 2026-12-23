@@ -37,7 +37,7 @@ _TENANT_WIDE_INSTANCE_READ_PATH = "/process-instances"
 # permission. Keep that distinct from ``create``: creating an instance must
 # not imply that a user can suspend, resume, retry, or terminate one.
 _LIFECYCLE_COMMAND_KEYS = frozenset(
-    {"process.suspend", "process.resume", "process.retry", "process.terminate"}
+    {"process.suspend", "process.resume", "process.retry", "task.retry", "process.terminate"}
 )
 _PROCESS_START_COMMAND = "process.start"
 MESSAGE_CORRELATION_PATH = "/m8flow/messages/correlate"
@@ -59,7 +59,7 @@ _TASK_REVIEW_ACTION = re.compile(
 # of the pattern also prevents unsupported prefixes from being treated as API
 # aliases by permission checks.
 _LIFECYCLE_ROUTE = re.compile(
-    r"(/process-instances/[^/]+)/(?:suspend|resume|terminate|retry)/?"
+    r"(/process-instances/[^/]+)/(?:suspend|resume|terminate|retry|task-runs/[^/]+/retry(?:-availability)?)/?"
 )
 _PROCESS_MODEL_VERSION_ROUTE = re.compile(
     r"/m8flow/process-models/([^/]+)/(versions|publish|working-version|start)"

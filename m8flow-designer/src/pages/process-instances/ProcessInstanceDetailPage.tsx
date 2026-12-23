@@ -35,6 +35,7 @@ import { ProcessInstanceEventsTable } from './components/ProcessInstanceEventsTa
 import { ProcessInstanceExternalFormEmailsTable } from './components/ProcessInstanceExternalFormEmailsTable';
 import { ProcessInstanceMilestonesTable } from './components/ProcessInstanceMilestonesTable';
 import { ProcessInstanceTaskModal } from './components/ProcessInstanceTaskModal';
+import { FailedTaskRetryPanel } from './components/FailedTaskRetryPanel';
 import { latestTaskForElement } from './taskSelection';
 
 const InstanceDiagramViewer = lazy(() =>
@@ -126,6 +127,7 @@ export default function ProcessInstanceDetailPage() {
     canResumeProcessInstances,
     canTerminateProcessInstances,
     canRetryProcessInstances,
+    canRetryFailedTaskRuns,
     canDeleteProcessInstances,
     canReadAllProcessInstances,
     canReadSecrets,
@@ -234,6 +236,12 @@ export default function ProcessInstanceDetailPage() {
     } finally {
       setActionBusy(false);
     }
+  }
+
+  async function refreshDetail() {
+    if (!validId) return;
+    const next = await fetchProcessInstanceDetail(parsedId, scopedTenantId, toTaskGuid, calledProcessId);
+    setDetail(next);
   }
 
   async function handleDelete() {
@@ -386,6 +394,23 @@ export default function ProcessInstanceDetailPage() {
                     {detail.error_message}
                   </p>
                 ) : null}
+                {detail.status === 'error'
+                  && canRetryFailedTaskRuns
+                  && canManageInstance
+                  && !needsTenantForWrite
+                  && !toTaskGuid
+                  ? detail.tasks
+                      .filter((task) => task.state === 'ERROR' && ['ScriptTask', 'ServiceTask'].includes(task.typename))
+                      .map((task) => (
+                        <FailedTaskRetryPanel
+                          key={task.task_run_id || task.guid}
+                          instanceId={parsedId}
+                          tenantId={scopedTenantId}
+                          task={task}
+                          onRetried={refreshDetail}
+                        />
+                      ))
+                  : null}
               </div>
             </Alert>
           ) : null}

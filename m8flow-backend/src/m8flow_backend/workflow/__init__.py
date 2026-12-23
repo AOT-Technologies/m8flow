@@ -2135,6 +2135,26 @@ def _unhandled_error_message(
     return _failure_messages(session, tenant_id=tenant_id, process_instance_id=process_instance_id)[1]
 
 
+def _latest_failed_task_retry_message(
+    session: Session, *, tenant_id: str, process_instance_id: int
+) -> str | None:
+    """Return the latest failed manual task-retry message for instance detail."""
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
+    attempt = session.execute(
+        select(TaskRetryAttemptModel.outcome, TaskRetryAttemptModel.failure_message)
+        .where(
+            TaskRetryAttemptModel.m8f_tenant_id == tenant_id,
+            TaskRetryAttemptModel.process_instance_id == process_instance_id,
+        )
+        .order_by(TaskRetryAttemptModel.id.desc())
+        .limit(1)
+    ).first()
+    if attempt is None or attempt.outcome != "failed" or not attempt.failure_message:
+        return None
+    return _sanitize_automatic_step_failure_detail(attempt.failure_message)
+
+
 def suspend_instance(
     session: Session,
     *,
@@ -2184,6 +2204,75 @@ def _has_failed_compensation(session: Session, *, tenant_id: str, process_instan
         record.status == "failed"
         for record in api.execute_query(session, query(tenant_id, process_instance_id))
     )
+
+
+def task_retry_availability(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    task_run_id: str,
+    user_id: int,
+) -> api.TaskRetryAvailability:
+    """Return core's retry eligibility and attempt history for one task run."""
+    try:
+        with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+            return api.execute_query(
+                session,
+                api.GetTaskRetryAvailabilityQuery(
+                    tenant_id=tenant_id,
+                    process_instance_id=process_instance_id,
+                    task_run_id=task_run_id,
+                    user_id=user_id,
+                ),
+            )
+    except BpmnCoreError as exc:
+        raise map_bpmn_error(exc) from exc
+
+
+def _task_retry_error(session: Session, exc: BpmnCoreError) -> ApiError:
+    """Keep the task-retry API errors stable and separate from compensation retry."""
+    from m8flow_core.errors import (
+        NonRetryableTaskError,
+        RetryInstanceStateError,
+        TaskRetryLimitExceededError,
+    )
+
+    if isinstance(exc, RetryInstanceStateError):
+        return ApiError("invalid_instance_state", str(exc), 409)
+    if isinstance(exc, NonRetryableTaskError):
+        return ApiError("non_retryable_activity", str(exc), 409)
+    if isinstance(exc, TaskRetryLimitExceededError):
+        return ApiError("retry_limit_reached", str(exc), 409)
+    return _map_execution_error(session, exc)
+
+
+def retry_failed_task_run(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    task_run_id: str,
+    user_id: int,
+) -> ProcessInstanceModel:
+    """Retry one failed Service Task or Script Task using core's pinned checkpoint."""
+    try:
+        with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+            instance = api.execute_command(
+                session,
+                api.RetryFailedTaskCommand(
+                    tenant_id=tenant_id,
+                    process_instance_id=process_instance_id,
+                    task_run_id=task_run_id,
+                    user_id=user_id,
+                ),
+            )
+        _emit_external_form_requests(
+            session, tenant_id=tenant_id, process_instance_id=instance.id
+        )
+        return instance
+    except BpmnCoreError as exc:
+        raise _task_retry_error(session, exc) from exc
 
 
 def _compensation_only_retry_command() -> Callable[..., object] | None:
@@ -3465,6 +3554,7 @@ def get_instance_detail_for_designer(
         tasks.append(
             {
                 "guid": guid,
+                "task_run_id": str(guid) if guid is not None else None,
                 "bpmn_identifier": diagram_identifier,
                 "bpmn_name": bpmn_name,
                 "typename": typename,
@@ -3554,6 +3644,10 @@ def get_instance_detail_for_designer(
         error_message = _unhandled_error_message(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
         )
+        if error_message is None:
+            error_message = _latest_failed_task_retry_message(
+                session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
+            )
         if error_message is None and has_failed_compensation:
             error_message = "A compensation handler failed. Resolve the cause before retrying."
 

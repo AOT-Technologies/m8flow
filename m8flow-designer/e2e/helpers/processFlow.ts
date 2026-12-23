@@ -362,7 +362,14 @@ export type TaskItem = {
   status: string;
 };
 
-export type InstanceTask = { guid: string; bpmn_identifier: string; bpmn_name: string | null; typename: string; state: string };
+export type InstanceTask = {
+  guid: string;
+  task_run_id?: string | null;
+  bpmn_identifier: string;
+  bpmn_name: string | null;
+  typename: string;
+  state: string;
+};
 export type InstanceDetail = {
   id: number;
   status: string;

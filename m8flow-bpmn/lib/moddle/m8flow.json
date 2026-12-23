@@ -1,0 +1,21 @@
+{
+  "name": "M8Flow",
+  "uri": "urn:m8flow:bpmn:extensions",
+  "prefix": "m8flow",
+  "xml": {
+    "tagAlias": "lowerCase"
+  },
+  "types": [
+    {
+      "name": "ManualRetries",
+      "superClass": ["Element"],
+      "properties": [
+        {
+          "name": "value",
+          "isBody": true,
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}

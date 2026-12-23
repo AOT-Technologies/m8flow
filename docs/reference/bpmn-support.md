@@ -260,6 +260,25 @@ This action requires a core version that supports `compensation_only` on
 compensation handler when it executes and rejects an ineligible retry before
 running any ordinary service-task recovery.
 
+### Manual retry limits for failed tasks
+
+Service Tasks and Script Tasks can set **Max manual retries** in the modeler.
+The value is the maximum number of additional manual attempts for one task
+execution. An empty value uses the system default of 3; `0` disables manual
+retry for that task. The setting is stored as
+`m8flow:manualRetries` inside the task's BPMN `extensionElements` using the
+`urn:m8flow:bpmn:extensions` namespace. Other task types do not expose this
+setting.
+
+On an instance in Error, an authorized operator can retry the failed task run
+from the instance detail page. The retry continues the same instance from its
+saved checkpoint and pinned process definition; completed earlier tasks are
+not run again. Each accepted attempt is recorded in retry history, including
+attempts that fail again. The **Retry** action is available only for failed
+Service Task and Script Task runs while attempts remain. Other instance states
+continue to use their existing actions, such as **Resume** for Suspended
+instances.
+
 ### Multi-instance activities
 
 A multi-instance activity runs once per item of the collection variable named in
