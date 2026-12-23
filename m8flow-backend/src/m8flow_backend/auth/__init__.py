@@ -504,7 +504,10 @@ def sync_groups_from_token(
         require_lane_groups=True,
     )
 
-    if not active.group_identifiers and not active.lane_group_identifiers:
+    request.environ["m8flow.synced_tenant_id"] = str(active.tenant_id)
+    # A complete answer with no groups still has to remove the old lanes.
+    groups_complete = active.membership is not None and active.membership.roles_complete
+    if not active.group_identifiers and not active.lane_group_identifiers and not groups_complete:
         return
     identity.sync_groups(
         session,
@@ -518,6 +521,13 @@ def sync_groups_from_token(
         tenant_id=str(active.tenant_id),
         lane_group_identifiers=active.lane_group_identifiers,
     )
+    if groups_complete:
+        identity.prune_lane_groups(
+            session,
+            user=user,
+            tenant_id=str(active.tenant_id),
+            lane_group_identifiers=active.lane_group_identifiers,
+        )
     # sync_groups only creates the UserGroupAssignmentModel row; it never seeds
     # the tenant-qualified group's actual m8flow.yml permissions into the DB.
     # Without this, allow_uri's real DB-grant check (_uri_permitted) has
@@ -555,34 +565,6 @@ def sync_groups_from_token(
                     f"Tenant authorization is not ready; missing lifecycle execute grants: {missing}",
                     503,
                 )
-    # Reconcile on every sync, not only when membership changed: core resolves
-    # lane owners once, when the task materializes, and skips members it can't
-    # place in the tenant then (e.g. a multi-org user whose active org was
-    # another tenant). Their membership doesn't change when they return, so a
-    # change-gated reconcile would orphan the task for good. The core
-    # call is idempotent and only adds potential-owner rows, never claims.
-    # ponytail: ~2 SELECTs + savepoint per authenticated request; if it shows in
-    # profiles, cache a per-(user, tenant) "nothing to reconcile" result for N
-    # seconds. Don't gate on "task has no owners": partially assigned lanes must heal too.
-    from m8flow_backend import workflow
-
-    try:
-        # Reconciliation is best-effort. Keep it in a savepoint so a
-        # transient task-assignment failure cannot abort authentication or
-        # roll back the group synchronization performed above.
-        with session.begin_nested():
-            workflow.reconcile_pending_tasks_for_user(
-                session,
-                tenant_id=str(active.tenant_id),
-                user_id=user.id,
-            )
-    except Exception:
-        logger.warning(
-            "Pending-task reconciliation failed for user %s in tenant %s",
-            user.id,
-            active.tenant_id,
-            exc_info=True,
-        )
     session.flush()
     try:
         session.expire(user, ["groups"])

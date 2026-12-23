@@ -618,6 +618,7 @@ RBAC bugs.
 - [ ] Only neutral role names leave `map_claims`.
 - [ ] `roles_complete` / `memberships_complete` are `True` only when really complete.
 - [ ] `list_memberships` returns every tenant with roles and lane groups, and raises (never returns `[]`) when the IdP is unavailable.
+- [ ] `list_memberships` sets `roles_complete=True` on a membership only when it read all of that tenant's groups. Without it, users keep the lanes they have left.
 - [ ] `switch_mode` matches how your IdP re-scopes a token.
 - [ ] Only `base.errors` exceptions escape the provider.
 - [ ] Settings are held on the instance; nothing reads `os.environ` per call.

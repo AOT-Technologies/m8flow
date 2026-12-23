@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -452,6 +452,37 @@ def sync_lane_groups(
         ) or changed
     session.flush()
     return changed
+
+
+def prune_lane_groups(
+    session: Session,
+    *,
+    user: UserModel,
+    tenant_id: str,
+    lane_group_identifiers: list[str],
+) -> None:
+    """Remove the user's lane memberships in this tenant that are not listed.
+
+    Pass only a complete directory answer: every lane missing from
+    ``lane_group_identifiers`` is removed. A lane-group id is a hash of tenant
+    and lane, so role groups and other tenants' lanes never match.
+    """
+    from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
+
+    keep = {resolve_lane_assignment_id(name, tenant_id=tenant_id) for name in lane_group_identifiers}
+    rows = session.execute(
+        select(UserGroupAssignmentModel.id, GroupModel.id, GroupModel.identifier)
+        .join(GroupModel, GroupModel.id == UserGroupAssignmentModel.group_id)
+        .where(UserGroupAssignmentModel.user_id == user.id)
+    ).all()
+    stale = [
+        assignment_id
+        for assignment_id, group_id, identifier in rows
+        if group_id not in keep
+        and group_id == resolve_lane_assignment_id((identifier or "").partition(":")[2], tenant_id=tenant_id)
+    ]
+    if stale:
+        session.execute(delete(UserGroupAssignmentModel).where(UserGroupAssignmentModel.id.in_(stale)))
 
 
 @dataclass

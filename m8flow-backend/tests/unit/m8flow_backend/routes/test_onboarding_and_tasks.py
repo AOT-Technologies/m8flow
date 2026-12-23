@@ -5,17 +5,21 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 import jwt
+import pytest
 
 from m8flow_backend.auth import encode_auth_token
 from m8flow_backend.authorization import allow_uri
 from m8flow_backend.identity import ensure_membership, ensure_tenant, ensure_user, sync_groups
+from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable
 from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, VerifiedClaims
 from m8flow_backend.integrations.auth.base.roles import SUPER_ADMIN_ROLE
-from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
+from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME, TENANT_SELECTION_HEADER_NAME
 
 
 def _login_user(client, db_session, *, username: str, groups: list[str], tenant_id: str):
@@ -333,6 +337,147 @@ def test_lane_member_sees_task_started_while_their_other_org_was_active(
     assert [(t["task_title"], t["process_instance_id"]) for t in tasks.get_json()] == [
         ("Submit Request", instance.id)
     ]
+
+
+class _LaneDirectoryProvider(_ThinTokenProvider):
+    """The token names both organizations; the directory knows the lane groups."""
+
+    def __init__(self):
+        self.groups = {"t1": ["Submitters"], "t2": ["Submitters"]}
+        self.token = {"groups": [], "roles_complete": False}
+        self.active_tenant = None
+        self.down = False
+
+    def verify_token(self, token: str) -> VerifiedClaims:
+        return replace(
+            super().verify_token(token),
+            memberships=[Membership(tenant_ref=TenantRef(id=t, alias=t), **self.token) for t in self.groups],
+            active_tenant_ref=TenantRef(id=self.active_tenant) if self.active_tenant else None,
+        )
+
+    def list_memberships(self, *, username: str) -> list[Membership]:
+        del username
+        if self.down:
+            raise ProviderUnavailable("directory is down")
+        return [
+            Membership(tenant_ref=TenantRef(id=t, alias=t), roles=["editor"], groups=groups, roles_complete=True)
+            for t, groups in self.groups.items()
+        ]
+
+    def default_tenant_ref(self) -> TenantRef:
+        return TenantRef(alias="m8flow")
+
+
+@pytest.fixture
+def lane_member(client, db_session, monkeypatch, tmp_path):
+    """``editor`` holds one open Submitters task in each of two organizations."""
+    from m8flow_core.services.authorization import ensure_v1_role
+
+    from m8flow_backend import catalog, workflow
+
+    provider = _LaneDirectoryProvider()
+    monkeypatch.setattr("m8flow_backend.integrations.auth.get_auth_provider", lambda: provider)
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    editor = ensure_user(db_session, username="editor", service=provider.issuer, service_id="kc-editor-1")
+    token = jwt.encode(
+        {"sub": "kc-editor-1", "iss": provider.issuer, "exp": int(time.time()) + 3600},
+        rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        algorithm="RS256",
+    )
+
+    def start(tenant_id: str) -> None:
+        workflow.start(
+            db_session, tenant_id=tenant_id, user_id=owners[tenant_id], process_model_identifier="requests/submit"
+        )
+        db_session.commit()
+
+    def tasks(cookie: str | None, header: str | None = None) -> int:
+        client.delete_cookie(SELECTED_TENANT_COOKIE_NAME)
+        if cookie:
+            client.set_cookie(SELECTED_TENANT_COOKIE_NAME, cookie)
+        headers = {"Authorization": f"Bearer {token}"}
+        if header:
+            headers[TENANT_SELECTION_HEADER_NAME] = header
+        assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+        response = client.get("/v1.0/tasks", headers=headers)
+        assert response.status_code == 200
+        db_session.expire_all()
+        return len(response.get_json())
+
+    owners = {}
+    for tenant_id in ("t1", "t2"):
+        tenant = ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+        ensure_membership(db_session, editor, tenant)
+        owner = ensure_user(db_session, username=f"admin-{tenant_id}", service="s", service_id=f"admin-{tenant_id}")
+        ensure_membership(db_session, owner, tenant)
+        sync_groups(db_session, user=owner, group_identifiers=[f"{tenant_id}:admin"], tenant_id=tenant_id)
+        ensure_v1_role(db_session, tenant_id=tenant_id, role_name="admin", user_ids=(owner.id,))
+        owners[tenant_id] = owner.id
+        catalog.save(
+            db_session,
+            path="requests/submit",
+            xml=SUBMITTERS_LANE_BPMN.read_text(encoding="utf-8"),
+            tenant_id=tenant_id,
+            user_id=owner.id,
+        )
+        start(tenant_id)
+        assert tasks(tenant_id) == 1
+    return SimpleNamespace(provider=provider, tasks=tasks, start=start, user_id=editor.id)
+
+
+@pytest.mark.parametrize("remaining", [["Designers"], []])
+def test_leaving_a_directory_group_removes_lane_access_in_that_organization_only(lane_member, remaining):
+    lane_member.provider.groups["t1"] = remaining
+    lane_member.start("t1")
+
+    assert lane_member.tasks("t1") == 0
+    assert lane_member.tasks("t2") == 1
+
+    # Rejoining restores the tasks that are still open.
+    lane_member.provider.groups["t1"] = ["Submitters"]
+    assert lane_member.tasks("t1") == 2
+
+
+@pytest.mark.parametrize("roles_complete", [False, True])
+def test_an_unreachable_directory_never_removes_lane_access(lane_member, roles_complete):
+    lane_member.provider.down = True
+    lane_member.provider.token["roles_complete"] = roles_complete
+
+    assert lane_member.tasks("t1") == 1
+
+
+def test_groups_in_an_old_token_do_not_keep_lane_access(lane_member):
+    lane_member.provider.token["groups"] = ["Submitters"]
+    lane_member.provider.groups["t1"] = []
+
+    assert lane_member.tasks("t1") == 0
+
+
+@pytest.mark.parametrize(
+    ("cookie", "header", "token_tenant"),
+    [("t1", None, None), (None, None, "t1"), (None, "t1", None)],
+)
+def test_lane_access_follows_the_tenant_the_request_acts_in(lane_member, cookie, header, token_tenant):
+    """Without the cookie the tenant comes from the token or the header."""
+    lane_member.provider.active_tenant = token_tenant
+    assert lane_member.tasks(cookie, header) == 1
+
+    lane_member.provider.groups["t1"] = []
+    assert lane_member.tasks(cookie, header) == 0
+
+
+def test_a_claimed_task_stays_with_a_removed_member_until_released(lane_member, db_session):
+    from m8flow_core.models.work_item import WorkItemModel
+
+    claimed = db_session.query(WorkItemModel).filter_by(m8f_tenant_id="t1").one()
+    claimed.actual_owner_id = lane_member.user_id
+    db_session.commit()
+    lane_member.provider.groups["t1"] = []
+    assert lane_member.tasks("t1") == 1
+
+    claimed.actual_owner_id = None
+    db_session.commit()
+    assert lane_member.tasks("t1") == 0
 
 
 def _real_login(client, db_session, *, username: str, role: str, tenant_id: str):

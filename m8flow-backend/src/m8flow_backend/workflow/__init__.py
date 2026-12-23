@@ -36,8 +36,9 @@ from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessIns
 from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
 from m8flow_core.models.signals import SignalSubscriptionModel
+from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
 from m8flow_core.models.work_item import WorkItemModel
-from m8flow_core.models.work_item_user import WorkItemUserModel
+from m8flow_core.models.work_item_user import WorkItemUserAddedBy, WorkItemUserModel
 from m8flow_core.services.signal_registry import MANAGED_SIGNAL_STARTS
 from m8flow_backend.errors import ApiError, map_bpmn_error
 from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases, ProcessModelRelease
@@ -1618,6 +1619,40 @@ def reconcile_pending_tasks_for_user(
         )
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
+
+
+def release_lane_tasks_for_user(session: Session, *, tenant_id: str, user_id: int) -> None:
+    """Take the user off open tasks of lanes they no longer belong to.
+
+    The inverse of ``reconcile_pending_tasks_for_user``. Named ``lane_owners``
+    and initiators stay, and so does a task the user has claimed; once released,
+    the next request cleans it up.
+    """
+    stale = session.scalars(
+        select(WorkItemUserModel.work_item_id)
+        .join(WorkItemModel, WorkItemModel.id == WorkItemUserModel.work_item_id)
+        .where(
+            WorkItemUserModel.user_id == user_id,
+            WorkItemUserModel.m8f_tenant_id == tenant_id,
+            WorkItemUserModel.added_by == WorkItemUserAddedBy.lane_assignment,
+            WorkItemModel.completed.is_(False),
+            WorkItemModel.lane_assignment_id.is_not(None),
+            WorkItemModel.actual_owner_id.is_distinct_from(user_id),
+            ~exists().where(
+                UserGroupAssignmentModel.user_id == user_id,
+                UserGroupAssignmentModel.group_id == WorkItemModel.lane_assignment_id,
+            ),
+        )
+    ).all()
+    # Look first: a DELETE takes SQLite's write lock even when nothing matches.
+    if stale:
+        session.execute(
+            delete(WorkItemUserModel).where(
+                WorkItemUserModel.user_id == user_id,
+                WorkItemUserModel.m8f_tenant_id == tenant_id,
+                WorkItemUserModel.work_item_id.in_(stale),
+            )
+        )
 
 
 @dataclass(frozen=True)

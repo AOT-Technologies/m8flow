@@ -103,6 +103,7 @@ sequenceDiagram
     B->>BIND: (same request) bind tenant
     BIND->>BIND: cookie if it matches claims, else token tenant, else header, else cookie fallback, else fail closed
     BIND->>DB: SET RLS tenant
+    BIND->>DB: sync groups if another tenant was bound, then add and remove lane tasks
 ```
 
 ### Verification
@@ -134,8 +135,8 @@ for the chosen tenant. The rule lives in `integrations/auth/core/membership.py`:
 2. Decide whether it needs enrichment:
    - no token memberships at all: no enrichment;
    - no membership for this tenant: enrich;
-   - lanes are needed and the membership has no `groups`: enrich (request-time
-     sync always needs lanes);
+   - lanes are needed, unless the membership is `roles_complete` and has
+     `groups`: enrich (request-time sync always needs lanes);
    - the membership has neither roles nor groups, and is not `roles_complete`:
      enrich.
 3. To enrich, call the provider's `list_memberships(username)` through
@@ -144,6 +145,9 @@ for the chosen tenant. The rule lives in `integrations/auth/core/membership.py`:
 4. Map neutral roles to tenant-qualified groups (`<tenant-id>:<role>`), add
    `super-admin` if it is in the top-level `roles`, and map `groups` to BPMN
    lane groups.
+5. If the membership is `roles_complete`, remove the user from this tenant's
+   lane groups that are not in `groups`. A token kept because the directory
+   failed never counts as complete, so an outage removes nothing.
 
 Keycloak's mapper emits the active organization **without groups**, so step 2
 usually triggers a directory call on each request. Set

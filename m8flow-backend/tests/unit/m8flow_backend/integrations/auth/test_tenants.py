@@ -211,3 +211,25 @@ def test_list_memberships_for_username_empty_when_directory_has_no_orgs(monkeypa
     monkeypatch.setattr("m8flow_backend.integrations.auth.keycloak.admin_client.requests.get", fake_get)
     memberships = KeycloakAuthProvider().list_memberships(username="ada")
     assert memberships == []
+
+
+@pytest.mark.parametrize(
+    ("payload", "complete"),
+    [
+        ([{"name": "Designers"}], True),
+        ([], True),
+        ([{"name": f"Team {i}"} for i in range(100)], False),  # may be cut off at the page size
+        ({"error": "unexpected"}, False),
+    ],
+)
+def test_member_groups_are_complete_only_when_the_whole_list_was_read(monkeypatch, payload, complete):
+    def fake_get(url, params=None, headers=None, timeout=None):
+        if url == USERS_URL:
+            return _FakeResponse([_ada()])
+        if url == f"{ORGS_URL}/members/u1/organizations":
+            return _FakeResponse([_acme()])
+        return _FakeResponse(payload)
+
+    monkeypatch.setattr("m8flow_backend.integrations.auth.keycloak.admin_client.requests.get", fake_get)
+    [membership] = KeycloakAuthProvider().list_memberships(username="ada")
+    assert membership.roles_complete is complete
