@@ -57,15 +57,20 @@ On every authenticated request, the auth middleware does the following:
 
 1. Verifies the token's signature, issuer, audience, and expiry.
 2. Finds or creates the local user, keyed on the token's issuer and subject.
-3. Resolves the active membership. If the token lists memberships without the
-   active tenant's groups, the backend reads the memberships from Keycloak
-   before it trusts them.
+3. Resolves the active membership. Unless the token is marked as carrying the
+   user's complete groups for the active tenant, the backend reads them from
+   Keycloak.
 4. Syncs the user's groups for that tenant. Groups are tenant-qualified, for
-   example `acme:editor`, plus the BPMN lane groups the user belongs to.
+   example `acme:editor`, plus the BPMN lane groups the user belongs to. Lane
+   groups the user has left are removed, for this tenant only and only when
+   Keycloak returned the complete list, so an outage never removes access.
 5. Binds the tenant. The backend uses the cookie when it matches the token
    claims, then the token's tenant, then the `x-m8flow-tenant-id` header. If
    none applies, the request fails closed.
 6. Sets `app.current_tenant` on the PostgreSQL session for the request.
+7. Matches the user's open lane tasks to those lane groups: adds tasks of lanes
+   they joined and takes them off unclaimed tasks of lanes they left. A task
+   they have claimed stays with them until it is released or reassigned.
 
 The [auth provider guide](../auth-provider/how-it-works.md) covers
 this lifecycle at code level, including how to plug in an identity provider

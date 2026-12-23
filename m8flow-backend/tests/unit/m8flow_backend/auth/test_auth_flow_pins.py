@@ -105,7 +105,10 @@ def test_thin_active_membership_consults_directory_on_every_sync(app, db_session
     assert "t1:editor" in _identifiers(db_session, user)
 
 
-def test_membership_with_groups_does_not_consult_directory(app, db_session, monkeypatch, _no_yaml_import):
+@pytest.mark.parametrize(("roles_complete", "calls"), [(False, ["reviewer"]), (True, [])])
+def test_token_groups_skip_the_directory_only_when_declared_complete(
+    app, db_session, monkeypatch, _no_yaml_import, roles_complete, calls
+):
     from m8flow_backend.auth import sync_groups_from_token
 
     user = _user(db_session, username="reviewer")
@@ -115,13 +118,20 @@ def test_membership_with_groups_does_not_consult_directory(app, db_session, monk
         subject="reviewer-sub",
         issuer=_ISSUER,
         username="reviewer",
-        memberships=[Membership(tenant_ref=TenantRef(id="t1"), roles=["reviewer"], groups=["Reviewers"])],
+        memberships=[
+            Membership(
+                tenant_ref=TenantRef(id="t1"),
+                roles=["reviewer"],
+                groups=["Reviewers"],
+                roles_complete=roles_complete,
+            )
+        ],
     )
     with app.test_request_context("/v1.0/onboarding"):
         g.verified_claims = claims
         sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
 
-    assert provider.list_memberships_calls == []
+    assert provider.list_memberships_calls == calls
     assert "t1:reviewer" in _identifiers(db_session, user)
 
 

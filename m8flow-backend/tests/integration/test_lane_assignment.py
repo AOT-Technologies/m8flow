@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from .support import new_tenant_id, provision_member, save_model, tenant_session
+from .support import SERVICE, new_tenant_id, provision_member, save_model, tenant_session
 
 pytestmark = pytest.mark.usefixtures("host_db")
 
@@ -86,3 +86,64 @@ def test_same_lane_name_in_another_tenant_does_not_receive_the_task():
     assert _titles(tenant_b, other.id) == []
     with tenant_session(tenant_b) as session:
         assert workflow.reconcile_pending_tasks_for_user(session, tenant_id=tenant_b, user_id=other.id) == []
+
+
+def test_requests_follow_directory_lane_changes_under_row_level_security(monkeypatch):
+    """The task cleanup and reconcile must run after the tenant is bound: before
+    that, row-level security hides every work item and they silently do nothing."""
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from m8flow_backend import workflow
+    from m8flow_backend.app import create_app
+    from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, VerifiedClaims
+
+    tenant_id = new_tenant_id("lane-http")
+    with tenant_session(tenant_id) as session:
+        editor = provision_member(session, tenant_id=tenant_id, role="editor")
+        save_model(session, tenant_id=tenant_id, user_id=editor.id, path=MODEL, fixture="submitters_lane.bpmn")
+        workflow.start(session, tenant_id=tenant_id, user_id=editor.id, process_model_identifier=MODEL)
+
+    ref = TenantRef(id=tenant_id, alias=tenant_id)
+    lanes: list[str] = []
+
+    class Provider:
+        def verify_token(self, token):
+            return VerifiedClaims(
+                subject=editor.service_id,
+                issuer=SERVICE,
+                username=editor.username,
+                memberships=[Membership(tenant_ref=ref)],
+                jwt_claims={"sub": editor.service_id, "iss": SERVICE},
+            )
+
+        def list_memberships(self, *, username):
+            return [Membership(tenant_ref=ref, roles=["editor"], groups=list(lanes), roles_complete=True)]
+
+        def is_master_issuer(self, claims):
+            return False
+
+    monkeypatch.setattr("m8flow_backend.integrations.auth.get_auth_provider", Provider)
+    # provision_member already imported the grants; only the seed marker is missing.
+    monkeypatch.setattr("m8flow_backend.identity.tenant_permission_seed_current", lambda *_a, **_k: True)
+    token = jwt.encode(
+        {"sub": editor.service_id, "iss": SERVICE, "exp": int(time.time()) + 600},
+        rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        algorithm="RS256",
+    )
+
+    with create_app().test_client() as client:
+        client.cookies.set("m8flow_selected_tenant", tenant_id)
+
+        def tasks() -> int:
+            response = client.get("/v1.0/tasks", headers={"Authorization": f"Bearer {token}"})
+            assert response.status_code == 200, response.text
+            return len(response.json())
+
+        assert tasks() == 0
+        lanes.append(LANE)
+        assert tasks() == 1
+        lanes.clear()
+        assert tasks() == 0

@@ -552,3 +552,25 @@ def test_permission_seed_version_survives_removed_process_start_grant(db_session
         "t1:editor:process.start",
     )
     assert identity.tenant_permission_seed_current(db_session, tenant_id="t1") is True
+
+
+def test_prune_lane_groups_only_removes_unlisted_lanes_of_the_tenant(db_session):
+    from m8flow_backend import identity
+
+    user = identity.ensure_user(db_session, username="submitter", service="s", service_id="s-1")
+    for tenant_id in ("t1", "t2"):
+        identity.ensure_membership(
+            db_session, user, identity.ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+        )
+        # The role group shares its identifier with a lane named "editor".
+        identity.sync_groups(db_session, user=user, group_identifiers=[f"{tenant_id}:editor"], tenant_id=tenant_id)
+        identity.sync_lane_groups(
+            db_session, user=user, tenant_id=tenant_id, lane_group_identifiers=["editor", "Finance", "HR"]
+        )
+
+    identity.prune_lane_groups(db_session, user=user, tenant_id="t1", lane_group_identifiers=["finance"])
+
+    db_session.expire_all()
+    assert sorted(group.identifier for group in user.groups) == [
+        "t1:Finance", "t1:editor", "t2:Finance", "t2:HR", "t2:editor", "t2:editor",
+    ]
