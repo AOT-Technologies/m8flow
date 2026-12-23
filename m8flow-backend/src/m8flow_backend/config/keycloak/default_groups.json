@@ -1,6 +1,7 @@
 {
   "groups": [
     "/Approvers",
+    "/Task Reassigners",
     "/Designers",
     "/Administrators",
     "/Support",

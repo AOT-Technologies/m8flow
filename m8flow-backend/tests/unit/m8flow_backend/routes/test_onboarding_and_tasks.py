@@ -13,7 +13,7 @@ import jwt
 from m8flow_backend.auth import encode_auth_token
 from m8flow_backend.authorization import allow_uri
 from m8flow_backend.identity import ensure_membership, ensure_tenant, ensure_user, sync_groups
-from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, VerifiedClaims
+from m8flow_backend.integrations.auth.base.models import Group, Membership, TenantRef, User, VerifiedClaims
 from m8flow_backend.integrations.auth.base.roles import SUPER_ADMIN_ROLE
 from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
 
@@ -159,6 +159,22 @@ class _ThinTokenProvider:
         ]
 
 
+    @property
+    def directory_admin(self):
+        return self
+
+    def get_member(self, *, username, tenant_ref):
+        return User("kc-editor-1", username)
+
+    def list_member_groups(self, *, username, tenant_ref):
+        membership = next(m for m in self.list_memberships(username=username) if m.tenant_ref.id == tenant_ref.id)
+        return [Group(identifier, tenant_ref=tenant_ref) for identifier in membership.groups]
+
+    def roles_for_group(self, group):
+        membership = next(m for m in self.list_memberships(username="editor") if m.tenant_ref.id == group.tenant_ref.id)
+        return membership.roles
+
+
 def test_stale_shared_realm_user_thin_token_enriches_active_org_groups(
     client, db_session, monkeypatch
 ):
@@ -256,10 +272,32 @@ SUBMITTERS_LANE_BPMN = Path(__file__).resolve().parents[3] / "fixtures" / "submi
 class _SubmitterThinTokenProvider(_ThinTokenProvider):
     """Thin token (no groups); the directory puts editor in Submitters in both orgs."""
 
+    removed_from_submitters = False
+    directory_unavailable = False
+
+    def list_member_groups(self, *, username, tenant_ref):
+        if self.directory_unavailable:
+            from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable
+            raise ProviderUnavailable("directory unavailable")
+        return super().list_member_groups(username=username, tenant_ref=tenant_ref)
+
+    def verify_token(self, token: str) -> VerifiedClaims:
+        claims = super().verify_token(token)
+        if not self.removed_from_submitters:
+            return claims
+        # A cryptographically verified but stale full claim still lists Submitters.
+        from dataclasses import replace
+
+        return replace(claims, memberships=[
+            Membership(tenant_ref=TenantRef(id="t1", alias="t1"), roles=["editor"], groups=["Submitters"]),
+            Membership(tenant_ref=TenantRef(id="t2", alias="t2"), roles=["editor"], groups=["Submitters"]),
+        ])
+
     def list_memberships(self, *, username: str) -> list[Membership]:
         del username
         return [
-            Membership(tenant_ref=TenantRef(id="t1", alias="t1"), roles=["editor"], groups=["Submitters"]),
+            Membership(tenant_ref=TenantRef(id="t1", alias="t1"), roles=["editor"],
+                       groups=["Designers"] if self.removed_from_submitters else ["Submitters"]),
             Membership(tenant_ref=TenantRef(id="t2", alias="t2"), roles=["editor"], groups=["Submitters"]),
         ]
 
@@ -309,13 +347,14 @@ def test_lane_member_sees_task_started_while_their_other_org_was_active(
         db_session, tenant_id="t1", user_id=admin.id, process_model_identifier="requests/submit"
     )
     db_session.commit()
-    assert workflow.list_pending_tasks(db_session, tenant_id="t1", user_id=editor.id) == []
+    assert [t.task_title for t in workflow.list_pending_tasks(db_session, tenant_id="t1", user_id=editor.id)] == ["Submit Request"]
     assert [
         t.task_title for t in workflow.list_pending_tasks(db_session, tenant_id="t1", user_id=submitter.id)
     ] == ["Submit Request"]
 
+    provider = _SubmitterThinTokenProvider()
     monkeypatch.setattr(
-        "m8flow_backend.integrations.auth.get_auth_provider", lambda: _SubmitterThinTokenProvider()
+        "m8flow_backend.integrations.auth.get_auth_provider", lambda: provider
     )
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode(
@@ -333,6 +372,36 @@ def test_lane_member_sees_task_started_while_their_other_org_was_active(
     assert [(t["task_title"], t["process_instance_id"]) for t in tasks.get_json()] == [
         ("Submit Request", instance.id)
     ]
+    work_item_id = tasks.get_json()[0]["id"]
+    assert client.put(f"/v1.0/tasks/{work_item_id}/claim", headers=headers, json={}).status_code == 200
+
+    # A directory outage does not release a still-owned task.
+    provider.directory_unavailable = True
+    assert client.get("/v1.0/tasks", headers=headers).status_code == 503
+    from m8flow_core.models.work_item import WorkItemModel
+
+    db_session.expire_all()
+    assert db_session.get(WorkItemModel, work_item_id).actual_owner_id == editor.id
+    provider.directory_unavailable = False
+    # Access and the claim are revoked in this tenant even with a stale full token.
+    provider.removed_from_submitters = True
+    tasks = client.get("/v1.0/tasks", headers=headers)
+    assert tasks.status_code == 200
+    assert tasks.get_json() == []
+    assert client.put(f"/v1.0/tasks/{work_item_id}/claim", headers=headers, json={}).status_code == 403
+    assert client.post(f"/v1.0/tasks/{work_item_id}/complete", headers=headers, json={}).status_code == 403
+    from m8flow_core.models.work_item import WorkItemModel
+
+    db_session.expire_all()
+    assert db_session.get(WorkItemModel, work_item_id).actual_owner_id is None
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t2")
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+    assert client.get("/v1.0/tasks", headers=headers).status_code == 200
+    from m8flow_core import api
+    assert api.resolve_lane_assignment_id("Submitters", tenant_id="t2") in {
+        group.id for group in editor.groups
+    }
+
 
 
 def _real_login(client, db_session, *, username: str, role: str, tenant_id: str):
@@ -376,3 +445,42 @@ def test_viewer_and_submitter_reach_onboarding_in_each_organization(client, db_s
         assert onboarding.status_code == 200, tenant_id
         assert onboarding.get_json()["tenant_id"] == tenant_id
         assert client.get("/v1.0/tasks", headers=headers).status_code == 200, tenant_id
+
+
+def test_custom_reassignment_mapping_reaches_onboarding_and_task_review(client, db_session, monkeypatch):
+    class ManagerProvider(_ThinTokenProvider):
+        def verify_token(self, token):
+            from dataclasses import replace
+
+            claims = super().verify_token(token)
+            return replace(claims, memberships=[
+                Membership(tenant_ref=TenantRef(id="t1", alias="t1"), groups=["Finance", "manager_reassign"]),
+            ])
+
+        def list_memberships(self, *, username):
+            return [
+                Membership(tenant_ref=TenantRef(id="t1", alias="t1"),
+                           groups=["Finance", "manager_reassign"], roles=["task-reassign"]),
+            ]
+
+    tenant = ensure_tenant(db_session, tenant_id="t1", slug="t1")
+    user = ensure_user(db_session, username="editor", service=ManagerProvider.issuer, service_id="kc-editor-1")
+    ensure_membership(db_session, user, tenant)
+    db_session.commit()
+    provider = ManagerProvider()
+    monkeypatch.setattr("m8flow_backend.integrations.auth.get_auth_provider", lambda: provider)
+    token = jwt.encode(
+        {"sub": "kc-editor-1", "iss": provider.issuer, "preferred_username": "editor", "exp": int(time.time()) + 3600},
+        rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        algorithm="RS256",
+    )
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
+    assert client.get("/v1.0/m8flow/task-review?assignment=team", headers=headers).status_code == 200
+    checked = client.post("/v1.0/permissions-check", headers=headers, json={
+        "requests_to_check": {"/m8flow/task-review-access": ["GET"]},
+    })
+    assert checked.get_json()["results"]["/m8flow/task-review-access"]["GET"] is True
+    db_session.expire_all()
+    assert "t1:task-reassign" in {group.identifier for group in user.groups}

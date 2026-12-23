@@ -15,10 +15,11 @@ _PREVIOUS_HEAD = "b6c7d8e9f0a1"
 _SIGNAL_START_HEAD = "host_signal_start_backfill"
 _RETRY_HEAD = "core_task_retry_attempt"
 _CATALOG_SIGNAL_HEAD = "catalog_managed_signal_starts"
-_HEAD = "task_search_variables"
+_SEARCH_HEAD = "task_search_variables"
+_HEAD = "task_current_membership"
 _CORE_RELEASE_REVISIONS = {
     "core_conditional_start_schema", "core_signal_start_progress", _SIGNAL_START_HEAD,
-    "task_assignment", _RETRY_HEAD, _CATALOG_SIGNAL_HEAD,
+    "task_assignment", _RETRY_HEAD, _CATALOG_SIGNAL_HEAD, _SEARCH_HEAD,
 }
 _FINAL_REVISIONS = {
     "merge_message_run_stats", "d8e9f0a1b2c3", "merge_message_error_timestamp",
@@ -232,17 +233,18 @@ def test_main_core_heads_upgrade_to_catalog_managed_signal_starts():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
     assert script.get_revision(_SIGNAL_START_HEAD).down_revision == "core_signal_start_progress"
     assert _required_revisions(script, "core_signal_start_progress") == {
-        _SIGNAL_START_HEAD, "task_assignment", _RETRY_HEAD, _CATALOG_SIGNAL_HEAD, _HEAD,
+        _SIGNAL_START_HEAD, "task_assignment", _RETRY_HEAD, _CATALOG_SIGNAL_HEAD, _SEARCH_HEAD, _HEAD,
     }
     assert _required_revisions(script, _SIGNAL_START_HEAD) == {
-        "task_assignment", _RETRY_HEAD, _CATALOG_SIGNAL_HEAD, _HEAD,
+        "task_assignment", _RETRY_HEAD, _CATALOG_SIGNAL_HEAD, _SEARCH_HEAD, _HEAD,
     }
     assert script.get_revision(_RETRY_HEAD).down_revision == "task_assignment"
     assert script.get_revision(_CATALOG_SIGNAL_HEAD).down_revision == _RETRY_HEAD
-    assert _required_revisions(script, _RETRY_HEAD) == {_CATALOG_SIGNAL_HEAD, _HEAD}
+    assert _required_revisions(script, _RETRY_HEAD) == {_CATALOG_SIGNAL_HEAD, _SEARCH_HEAD, _HEAD}
 
 
-def test_task_search_is_the_only_upgrade_from_the_catalog_signal_head():
+def test_task_assignment_membership_follows_task_search():
     script = ScriptDirectory(str(_MIGRATIONS_DIR))
-    assert script.get_revision(_HEAD).down_revision == _CATALOG_SIGNAL_HEAD
-    assert _required_revisions(script, _CATALOG_SIGNAL_HEAD) == {_HEAD}
+    assert script.get_revision(_SEARCH_HEAD).down_revision == _CATALOG_SIGNAL_HEAD
+    assert script.get_revision(_HEAD).down_revision == _SEARCH_HEAD
+    assert _required_revisions(script, _CATALOG_SIGNAL_HEAD) == {_SEARCH_HEAD, _HEAD}

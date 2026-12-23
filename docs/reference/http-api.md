@@ -140,15 +140,14 @@ interactive API reference.
 The routes below are the same on `/v1.0` and `/v2.0`.
 
 List tasks with `GET /v1.0/m8flow/task-review`. The `assignment` filter accepts
-`all`, `unassigned`, `mine`, and `team`. The `team` filter lists every open
-task in the selected tenant and needs task assignment management (tenant admin
-or Super Admin). The response's `can_manage_assignments` says whether the
+`all`, `unassigned`, `mine`, and `team`. The `team` filter lists open tasks the caller can manage in the selected tenant.
+Delegated managers see tasks in their current lane groups; tenant admins and super admins have tenant-wide scope. The response's `can_manage_assignments` says whether the
 caller has it. Task rows include the assignee display name, whether the caller
 owns the task, and its claim time in UTC.
 
 Use `POST /v1.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
 `unclaim`, `reassign`, `take-over`, and `submit-claimed`. Tenant Admin and
-Super Admin can assign an unclaimed task or reassign another user's claim.
+Super Admin can assign an unclaimed task or reassign another user's claim to any active user in the tenant. The `task-reassign` role allows group-scoped reassignment.
 Current owners must release their own claims. Use the
 concrete URI and method with `permissions-check` to decide which actions to show.
 

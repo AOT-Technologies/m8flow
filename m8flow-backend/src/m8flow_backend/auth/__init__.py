@@ -22,11 +22,12 @@ import time
 from typing import Any
 
 import jwt
-from flask import Flask, g, request
-from sqlalchemy import select
+from flask import Flask, g, has_request_context, request
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from m8flow_core.models.user import UserModel
+from m8flow_core.models.tenant import M8flowTenantModel
 from m8flow_backend.errors import ApiError
 from m8flow_backend.integrations.auth.base.models import IssuerRef, Membership, VerifiedClaims
 from m8flow_backend.auth.tenant_context import (
@@ -470,6 +471,26 @@ def install_auth_middleware(app: Flask) -> None:
         g.token = token
 
 
+def _requires_current_task_membership() -> bool:
+    """Task and instance access must use the selected tenant's live directory state."""
+    from m8flow_backend.api_versions import strip_api_version_prefix
+
+    if not has_request_context() or not request.cookies.get(SELECTED_TENANT_COOKIE_NAME):
+        return False
+    path = request.path
+    wsgi_prefix = os.getenv("M8FLOW_BACKEND_WSGI_PATH_PREFIX", "").strip().rstrip("/")
+    if wsgi_prefix and path.startswith(f"{wsgi_prefix}/"):
+        path = path[len(wsgi_prefix):]
+    path = strip_api_version_prefix(path)
+    if path.startswith("/m8flow/"):
+        path = path.removeprefix("/m8flow")
+    return path_matches_any_prefix(path, (
+        "/tasks", "/task-review", "/task-review-access", "/permissions-check",
+        "/process-instances", "/external-forms", "/home-stats",
+        "/home-my-tasks", "/home-recent-instances", "/home-task-count",
+    ))
+
+
 def sync_groups_from_token(
     session: Session,
     *,
@@ -504,20 +525,79 @@ def sync_groups_from_token(
         require_lane_groups=True,
     )
 
-    if not active.group_identifiers and not active.lane_group_identifiers:
-        return
-    identity.sync_groups(
-        session,
-        user=user,
-        group_identifiers=active.group_identifiers,
-        tenant_id=str(active.tenant_id),
+    from m8flow_backend.integrations.auth.base.errors import AuthProviderError
+    from m8flow_backend.integrations.auth.base.roles import SUPER_ADMIN_ROLE
+
+    tenant = session.get(M8flowTenantModel, str(active.tenant_id))
+    directory_managed = tenant is not None and tenant.directory_managed_lanes
+    refresh_tasks = directory_managed and _requires_current_task_membership()
+    refresh_onboarding = (
+        directory_managed and has_request_context()
+        and request.cookies.get(SELECTED_TENANT_COOKIE_NAME)
+        and request.path.rstrip("/").endswith("/onboarding")
     )
-    identity.sync_lane_groups(
-        session,
-        user=user,
-        tenant_id=str(active.tenant_id),
-        lane_group_identifiers=active.lane_group_identifiers,
-    )
+    directory_verified = False
+    reason = None
+    if (refresh_tasks or refresh_onboarding) and SUPER_ADMIN_ROLE not in claims.roles:
+        try:
+            reason = identity.refresh_directory_task_memberships(session, user=user, tenant=tenant)
+            directory_verified = True
+        except AuthProviderError as exc:
+            if refresh_tasks:
+                raise ApiError("directory_unavailable", "The tenant directory is unavailable", 503) from exc
+            # Session bootstrap can still use verified token roles during a
+            # directory outage. Task requests require a live membership check.
+            logger.debug("Using token roles for onboarding")
+    if directory_verified:
+        from m8flow_backend import workflow
+
+        # Auth runs before the normal tenant binding hook. Scope this write
+        # to the directory-verified tenant even on PostgreSQL with RLS.
+        postgres = session.get_bind().dialect.name == "postgresql"
+        previous_tenant = None
+        if postgres:
+            previous_tenant = session.scalar(text("SELECT current_setting('app.current_tenant', true)"))
+            session.execute(text("SELECT set_config('app.current_tenant', :tenant, true)"), {"tenant": tenant.id})
+        try:
+            # Eligibility has already been verified and synchronized. A failed
+            # release can be retried by the periodic worker without reverting it.
+            with session.begin_nested():
+                workflow.reconcile_task_owners_for_user(
+                    session, tenant_id=tenant.id, user_id=user.id, reason=reason,
+                )
+        except Exception:
+            logger.warning("Task owner reconciliation failed for tenant %s", tenant.id, exc_info=True)
+        finally:
+            if postgres:
+                session.execute(text("SELECT set_config('app.current_tenant', :tenant, true)"), {
+                    "tenant": previous_tenant or "",
+                })
+        if reason is not None:
+            raise ApiError("permission_denied", "Tenant membership is no longer active", 403)
+        # Use the verified local role assignments, not a stale role from the token.
+        from m8flow_backend.auth.resolve import ActiveTenant
+        group_ids = [
+            group.identifier for group in user.groups
+            if group.identifier and group.identifier.startswith(f"{tenant.id}:")
+            and group.identifier.partition(":")[2] in identity.VALID_TENANT_ROLE_NAMES
+            and not (group.authorization_key or "").startswith("authorization:lane:")
+        ]
+        active = ActiveTenant(tenant.id, active.membership, group_ids, [])
+    else:
+        if not active.group_identifiers and not active.lane_group_identifiers:
+            return
+        if directory_managed:
+            # Serialize token-derived role sync with a task request's live
+            # directory reconciliation. Only verified directory snapshots may
+            # add workflow-lane memberships for a directory-managed tenant.
+            session.scalars(select(UserModel).where(UserModel.id == user.id).with_for_update()).one()
+        identity.sync_groups(
+            session, user=user, group_identifiers=active.group_identifiers, tenant_id=str(active.tenant_id),
+        )
+        if not directory_managed:
+            identity.sync_lane_groups(
+                session, user=user, tenant_id=str(active.tenant_id), lane_group_identifiers=active.lane_group_identifiers,
+            )
     # sync_groups only creates the UserGroupAssignmentModel row; it never seeds
     # the tenant-qualified group's actual m8flow.yml permissions into the DB.
     # Without this, allow_uri's real DB-grant check (_uri_permitted) has

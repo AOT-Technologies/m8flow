@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, func, inspect as sa_inspect, or_, select, table, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -2477,6 +2477,32 @@ def list_instances(
         raise map_bpmn_error(exc) from exc
 
 
+def reconcile_task_owners_for_user(
+    session: Session, *, tenant_id: str, user_id: int, reason: str | None,
+) -> int:
+    """Release only the observed claim, after current eligibility is checked by core."""
+    stmt = select(WorkItemModel).where(
+        WorkItemModel.m8f_tenant_id == tenant_id,
+        WorkItemModel.actual_owner_id == user_id,
+        WorkItemModel.completed.is_(False),
+    )
+    if reason is None:
+        stmt = stmt.where(~api.task_candidate_condition(user_id))
+    stmt = stmt.order_by(WorkItemModel.process_instance_id, WorkItemModel.id)
+    claims = [(item.id, item.claimed_at) for item in session.scalars(stmt)]
+    released = 0
+    for work_item_id, claimed_at in claims:
+        released += bool(api.execute_command(session, api.ReconcileTaskOwnerCommand(
+            tenant_id=tenant_id,
+            work_item_id=work_item_id,
+            expected_owner_id=user_id,
+            expected_claimed_at=claimed_at,
+            reason=reason or "owner_not_in_group",
+        )))
+    return released
+
+
+
 def list_pending_tasks(
     session: Session,
     *,
@@ -2484,13 +2510,7 @@ def list_pending_tasks(
     user_id: int,
 ) -> list[WorkItemModel]:
     """Return the incomplete work items assigned to the user."""
-    assignment = exists(
-        select(1).where(
-            WorkItemUserModel.work_item_id == WorkItemModel.id,
-            WorkItemUserModel.user_id == user_id,
-            WorkItemUserModel.m8f_tenant_id == tenant_id,
-        )
-    )
+    assignment = api.task_candidate_condition(user_id)
     stmt = (
         select(WorkItemModel)
         .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
@@ -2565,10 +2585,10 @@ def _assigned_to(user_id: int) -> Any:
     return exists(
         select(1)
         .select_from(WorkItemModel)
-        .join(WorkItemUserModel, WorkItemUserModel.work_item_id == WorkItemModel.id)
         .where(
             WorkItemModel.process_instance_id == ProcessInstanceModel.id,
-            WorkItemUserModel.user_id == user_id,
+            WorkItemModel.m8f_tenant_id == ProcessInstanceModel.m8f_tenant_id,
+            api.task_candidate_condition(user_id),
         )
     )
 
@@ -4101,15 +4121,13 @@ def list_pending_tasks_for_user(
     sort: str | None = None,
     assignment: str = "all",
     include_candidates: bool = True,
+    team_scope: Any = None,
 ) -> list[WorkItemModel]:
-    """Home "My tasks" and Task Review inbox support (``offset`` pages it). Same assignment-exists-subquery filter as
-    count_pending_tasks / GetPendingTasksQuery -- NOT a wrapper around
-    list_pending_tasks_for_super_admin (that returns every pending task for
-    every user). tenant_id=None means all tenants for this one user_id
-    (caller-verified super-admin-only). Default order is by id, matching
-    Core work-item query ordering; sort="newest" /
-    "oldest" (Home, Task Review) orders by created time instead. Excludes tasks on
-    suspended instances.
+    """Page current candidates and explicit owners in the tenant's active inbox.
+
+    The team filter uses the caller-verified assignment management scope.
+    A missing tenant is reserved for caller-verified super admins. Suspended
+    instances are excluded and list/count use the same assignment predicate.
     """
     # tenant_id=None (all tenants) is caller-verified-super-admin-only --
     # see count_active_process_instances for why this isn't re-checked here.
@@ -4122,33 +4140,28 @@ def list_pending_tasks_for_user(
             ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
         )
     )
-    exists_clause = select(1).where(
-        WorkItemUserModel.work_item_id == WorkItemModel.id,
-        WorkItemUserModel.user_id == user_id,
-    )
     if tenant_id is not None:
         stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
-        exists_clause = exists_clause.where(WorkItemUserModel.m8f_tenant_id == tenant_id)
     order_by = {
         "newest": (WorkItemModel.created_at.desc(), WorkItemModel.id.desc()),
         "oldest": (WorkItemModel.created_at, WorkItemModel.id),
     }.get(sort or "", (WorkItemModel.id,))
     stmt = stmt.where(
-        _task_inbox_filter(user_id, exists_clause, assignment, include_candidates)
+        _task_inbox_filter(user_id, assignment, include_candidates, team_scope)
     ).order_by(*order_by).limit(capped).offset(max(0, offset))
     return list(session.scalars(stmt))
 
 
-def _task_inbox_filter(user_id, candidates, assignment, include_candidates):
+def _task_inbox_filter(user_id, assignment, include_candidates, team_scope=None):
     owner_id = WorkItemModel.actual_owner_id
+    candidates = api.task_candidate_condition(user_id)
     if assignment == "team":
-        # Every open task in the (caller-verified) tenant scope.
-        return sa_true()
+        return team_scope if team_scope is not None else sa_false()
     if assignment == "mine" or not include_candidates:
-        return (owner_id == user_id) & (assignment != "unassigned")
+        return candidates & (owner_id == user_id) & (assignment != "unassigned")
     if assignment == "unassigned":
-        return owner_id.is_(None) & exists(candidates)
-    return (owner_id == user_id) | exists(candidates)
+        return owner_id.is_(None) & candidates
+    return candidates
 
 
 def list_completable_tasks_for_designer(
@@ -4174,18 +4187,13 @@ def list_completable_tasks_for_designer(
     if instance is not None and instance.status == ProcessInstanceStatus.suspended.value:
         return []
 
-    exists_clause = select(1).where(
-        WorkItemUserModel.work_item_id == WorkItemModel.id,
-        WorkItemUserModel.user_id == user_id,
-        WorkItemUserModel.m8f_tenant_id == tenant_id,
-    )
     stmt = (
         select(WorkItemModel)
         .where(
             WorkItemModel.m8f_tenant_id == tenant_id,
             WorkItemModel.process_instance_id == process_instance_id,
             WorkItemModel.completed.is_(False),
-            exists(exists_clause),
+            api.task_candidate_condition(user_id),
         )
         .order_by(WorkItemModel.created_at, WorkItemModel.id)
     )
@@ -4216,7 +4224,7 @@ def list_pending_tasks_for_designer(
         return []
 
     stmt = (
-        select(WorkItemModel, exists(_candidate_clause(tenant_id, user_id)))
+        select(WorkItemModel, api.task_candidate_condition(user_id))
         .where(
             WorkItemModel.m8f_tenant_id == tenant_id,
             WorkItemModel.process_instance_id == process_instance_id,
@@ -4233,28 +4241,11 @@ def list_pending_tasks_for_designer(
 
 
 def is_task_candidate(session: Session, *, tenant_id: str, work_item_id: int, user_id: int) -> bool:
-    """Whether ``user_id`` is a candidate for the task. Completed tasks count:
-    the assignment outlives completion, as in instance visibility (``_assigned_to``).
-    """
-    return bool(
-        session.scalar(
-            select(
-                exists().where(
-                    WorkItemUserModel.work_item_id == work_item_id,
-                    WorkItemUserModel.user_id == user_id,
-                    WorkItemUserModel.m8f_tenant_id == tenant_id,
-                )
-            )
-        )
-    )
-
-
-def _candidate_clause(tenant_id: str, user_id: int):
-    return select(1).where(
-        WorkItemUserModel.work_item_id == WorkItemModel.id,
-        WorkItemUserModel.user_id == user_id,
-        WorkItemUserModel.m8f_tenant_id == tenant_id,
-    )
+    return bool(session.scalar(select(exists().where(
+        WorkItemModel.id == work_item_id,
+        WorkItemModel.m8f_tenant_id == tenant_id,
+        api.task_candidate_condition(user_id),
+    ))))
 
 
 def _open_task_row(task: WorkItemModel, waiting_for: dict[str, Any]) -> dict[str, Any]:
@@ -4291,13 +4282,26 @@ def _waiting_for(
             WorkItemUserModel.added_by,
         )
         .join(UserModel, UserModel.id == WorkItemUserModel.user_id)
+        .join(WorkItemModel, WorkItemModel.id == WorkItemUserModel.work_item_id)
         .where(
+            WorkItemModel.lane_assignment_id.is_(None),
             WorkItemUserModel.work_item_id.in_(task_ids),
             WorkItemUserModel.m8f_tenant_id == tenant_id,
         )
         .order_by(UserModel.username)
     ):
         candidates.setdefault(task_id, []).append((uid, display_name or username, added_by))
+
+    from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+
+    for task_id, uid, display_name, username in session.execute(
+        select(WorkItemModel.id, UserModel.id, UserModel.display_name, UserModel.username)
+        .join(UserGroupAssignmentModel, UserGroupAssignmentModel.group_id == WorkItemModel.lane_assignment_id)
+        .join(UserModel, UserModel.id == UserGroupAssignmentModel.user_id)
+        .where(WorkItemModel.id.in_(task_ids), WorkItemModel.m8f_tenant_id == tenant_id)
+        .order_by(UserModel.username)
+    ):
+        candidates.setdefault(task_id, []).append((uid, display_name or username, "lane_assignment"))
 
     group_ids = {task.lane_assignment_id for task in tasks if task.lane_assignment_id}
     group_name_by_id = (
@@ -4387,20 +4391,9 @@ def list_completed_tasks_for_designer(
 
 def count_pending_tasks(
     session: Session, *, tenant_id: str | None, user_id: int,
-    assignment: str = "all", include_candidates: bool = True,
+    assignment: str = "all", include_candidates: bool = True, team_scope: Any = None,
 ) -> int:
-    """Home-stats support ("tasks waiting on me"). NOT a len() wrapper
-    around list_pending_tasks_for_super_admin -- that function returns
-    every pending task for every user system-wide (no user_id param at
-    all), which is the wrong shape for a "waiting on ME" stat. This
-    duplicates GetPendingTasksQuery's own assignment-exists-subquery
-    filter (m8flow_core services/tasks.py get_pending_tasks) directly,
-    just with the tenant_id condition made optional (both on the outer
-    query and inside the exists-subquery) so tenant_id=None still means
-    "all tenants" while staying scoped to this one user_id.
-    tenant_id=None is caller-verified-super-admin-only, same as the
-    process-instance stats above. Excludes tasks on suspended instances.
-    """
+    """Count the current pending inbox using the same filter as the page query."""
     stmt = (
         select(func.count())
         .select_from(WorkItemModel)
@@ -4410,14 +4403,9 @@ def count_pending_tasks(
             ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
         )
     )
-    exists_clause = select(1).where(
-        WorkItemUserModel.work_item_id == WorkItemModel.id,
-        WorkItemUserModel.user_id == user_id,
-    )
     if tenant_id is not None:
         stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
-        exists_clause = exists_clause.where(WorkItemUserModel.m8f_tenant_id == tenant_id)
-    stmt = stmt.where(_task_inbox_filter(user_id, exists_clause, assignment, include_candidates))
+    stmt = stmt.where(_task_inbox_filter(user_id, assignment, include_candidates, team_scope))
     return int(session.scalar(stmt) or 0)
 
 

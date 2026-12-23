@@ -765,7 +765,7 @@ paths:
                   description: Tenant-scoped roles to map onto the new group.
                   items:
                     type: string
-                    enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+                    enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
       responses:
         "201":
           description: Tenant group created successfully
@@ -980,7 +980,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
       responses:
         "200":
           description: Group role assigned successfully
@@ -1023,7 +1023,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
       responses:
         "200":
           description: Group role removed successfully
@@ -1065,7 +1065,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
       responses:
         "200":
           description: Role assigned successfully
@@ -1108,7 +1108,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
       responses:
         "200":
           description: Role removed successfully
@@ -1542,8 +1542,8 @@ paths:
             enum: [all, unassigned, mine, team]
             default: all
           description: >-
-            Filter by assignment. `team` lists every open task in the selected
-            tenant and requires task assignment management (tenant-admin or super-admin).
+            Filter by assignment. `team` lists open tasks the caller can manage in
+            the selected tenant, scoped by current lane membership for delegated reassignment.
       responses:
         "200":
           description: Pending task-review rows retrieved successfully
@@ -7904,7 +7904,7 @@ components:
           type: array
           items:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
         groups:
           type: array
           items:
@@ -8020,7 +8020,7 @@ components:
           type: array
           items:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
         validity_days:
           type: integer
           minimum: 1
@@ -8200,7 +8200,7 @@ components:
           type: array
           items:
             type: string
-            enum: [tenant-admin, editor, integrator, reviewer, submitter, viewer]
+            enum: [tenant-admin, editor, integrator, reviewer, submitter, task-reassign, viewer]
         member_count:
           type: integer
         members:

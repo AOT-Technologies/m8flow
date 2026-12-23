@@ -12,6 +12,7 @@ export const TENANT_ROLES = [
   'integrator',
   'reviewer',
   'submitter',
+  'task-reassign',
   'viewer',
 ] as const;
 

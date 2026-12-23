@@ -71,6 +71,7 @@ def test_tenant_roles_for_organization_group_hides_keycloak_names():
     assert tenant_roles_for_organization_group("Administrators") == ("tenant-admin",)
     assert tenant_roles_for_organization_group("Designers") == ("editor",)
     assert tenant_roles_for_organization_group("/editor") == ("editor",)
+    assert tenant_roles_for_organization_group("Task Reassigners") == ("task-reassign",)
     assert tenant_roles_for_organization_group("unknown") == ()
 
 

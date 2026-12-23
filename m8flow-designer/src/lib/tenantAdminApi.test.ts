@@ -229,7 +229,7 @@ describe('tenantAdminApi', () => {
     );
   });
 
-  it('grants and revokes the six tenant roles on a group', async () => {
+  it('grants and revokes tenant roles on a group', async () => {
     const { TENANT_ROLES, grantTenantGroupRole, revokeTenantGroupRole } = await import('./tenantAdminApi');
     expect(TENANT_ROLES).toEqual([
       'tenant-admin',
@@ -237,6 +237,7 @@ describe('tenantAdminApi', () => {
       'integrator',
       'reviewer',
       'submitter',
+      'task-reassign',
       'viewer',
     ]);
     const fetchMock = vi

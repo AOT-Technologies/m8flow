@@ -9,7 +9,7 @@ import re
 from functools import lru_cache
 from typing import NamedTuple
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, select, true, false
 from sqlalchemy.orm import Session, joinedload
 
 from m8flow_core import api
@@ -19,7 +19,6 @@ from m8flow_core.models.principal import PrincipalModel
 from m8flow_core.models.user import UserModel
 from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
 from m8flow_core.models.work_item import WorkItemModel
-from m8flow_core.models.work_item_user import WorkItemUserModel
 from m8flow_backend.errors import ApiError
 from m8flow_backend.integrations.auth.base.roles import SUPER_ADMIN_ROLE
 from m8flow_backend.auth.canonicalize import current_tenant_id_or_none, current_tenant_identifiers, request_memo
@@ -46,7 +45,7 @@ _TASK_REVIEW_READ_POSTS = frozenset(
     {"/m8flow/task-review-access/search", "/m8flow/task-review-access/count"}
 )
 _TASK_COMMAND_KEYS = frozenset({"task.claim", "task.complete", "task.unclaim", "task.reassign"})
-_TASK_TENANT_COMMAND_KEYS = frozenset({"task.override", "task.reassign_cross_group"})
+_TASK_TENANT_COMMAND_KEYS = frozenset({"task.override", "task.reassign_cross_group", "task.reassign_any", "task.reassign_group"})
 _TASK_REVIEW_PREFIX = "/m8flow/task-review-access"
 _TASK_REVIEW_ACTION = re.compile(
     rf"{_TASK_REVIEW_PREFIX}/([0-9]+)/(claim|unclaim|reassign|take-over|assignees|submit-claimed)"
@@ -135,7 +134,7 @@ class HostAuthorizationPolicy:
                 and request.resource_id == request.tenant_id == current_tenant_id_or_none()
                 and (
                     actor_is_super_admin(user) if request.command_key == "task.reassign_cross_group"
-                    else can_override_tasks(session, user, request.tenant_id)
+                    else _has_tenant_task_grant(session, user, request.tenant_id, request.command_key)
                 )
             )
             return api.AuthorizationDecision(allowed=allowed)
@@ -344,6 +343,37 @@ def check_uri_permission(user: UserModel, method: str, path: str, *, session: Se
     """Include the dispatcher grant when checking a model-specific Start action."""
     if not allow_uri(user, method, path, session=session):
         return False
+    normalized_path = _normalize_authorization_path(path)
+    task_match = re.fullmatch(
+        r"/(?:tasks|m8flow/task-review-access)/([0-9]+)(?:/(claim|complete|submit))?",
+        normalized_path,
+    )
+    if task_match:
+        if method == "GET" and actor_is_super_admin(user):
+            return True
+        tenant_id = current_tenant_id_or_none()
+        task = session.scalar(select(WorkItemModel).where(
+            WorkItemModel.id == int(task_match.group(1)),
+            WorkItemModel.m8f_tenant_id == tenant_id,
+        ))
+        if task is None:
+            return False
+        operation = task_match.group(2)
+        if method == "GET" and operation is None and normalized_path.startswith(_TASK_REVIEW_PREFIX):
+            if can_reassign_task(session, user, task):
+                return True
+        eligible = bool(session.scalar(select(exists().where(
+            WorkItemModel.id == task.id,
+            WorkItemModel.m8f_tenant_id == tenant_id,
+            api.task_candidate_condition(user.id),
+        ))))
+        if not eligible:
+            return False
+        if operation == "claim":
+            return not task.completed and _allows_task_command(session, user, task, "task.claim")
+        if operation in {"complete", "submit"}:
+            return not task.completed and _allows_task_command(session, user, task, "task.complete")
+        return True
     if method != "POST":
         return True
     match = _PROCESS_MODEL_VERSION_ROUTE.fullmatch(_normalize_authorization_path(path))
@@ -486,17 +516,15 @@ def allow_uri(
             item_id = int(path.rsplit("/", 1)[-1]) if path != _TASK_REVIEW_PREFIX else None
             if _owns_review_task(db_session, user.id, tenant_id, item_id):
                 return True
-            # Assignment managers open any open task in the tenant, claimed or
-            # not, so they can assign or reassign it.
-            if can_override_tasks(db_session, user, tenant_id) and (
-                item_id is None
-                or db_session.scalar(select(exists().where(
-                    WorkItemModel.id == item_id,
-                    WorkItemModel.m8f_tenant_id == tenant_id,
-                    WorkItemModel.completed.is_(False),
-                )))
-            ):
-                return True
+            if item_id is None:
+                if can_manage_task_assignments(db_session, user, tenant_id):
+                    return True
+            else:
+                task = db_session.scalar(select(WorkItemModel).where(
+                    WorkItemModel.id == item_id, WorkItemModel.m8f_tenant_id == tenant_id,
+                ))
+                if task is not None and can_reassign_task(db_session, user, task):
+                    return True
     if _resource_permitted(db_session, user, action, "tenant", path):
         return True
     if not group_fallback:
@@ -510,28 +538,50 @@ def can_override_tasks(session: Session, user: UserModel, tenant_id: str) -> boo
     Super-admin, or the selected tenant's ``task.override`` grant (tenant-admin
     via m8flow.yml). Always scoped to the selected tenant.
     """
+    return _has_tenant_task_grant(session, user, tenant_id, "task.override")
+
+
+def _has_tenant_task_grant(session: Session, user: UserModel, tenant_id: str, command: str) -> bool:
     if tenant_id != current_tenant_id_or_none():
         return False
     if actor_is_super_admin(user):
         return True
     request = api.AuthorizationRequest(
-        tenant_id=tenant_id, actor_user_id=user.id, command_key="task.override",
+        tenant_id=tenant_id, actor_user_id=user.id, command_key=command,
         permission="execute", resource_type="tenant", resource_id=tenant_id,
     )
     return not _task_command_is_denied(session, user, request) and _resource_permitted(
-        session, user, "execute", "tenant", tenant_id, command="task.override",
+        session, user, "execute", "tenant", tenant_id, command=command,
     )
 
 
-def _can_reassign_tasks(session: Session, user: UserModel, tenant_id: str) -> bool:
-    if tenant_id != current_tenant_id_or_none():
-        return False
-    if actor_is_super_admin(user):
-        return True
-    return any(
-        group.identifier == f"{tenant_id}:tenant-admin"
-        for group in _active_tenant_groups(user)
-    ) and can_override_tasks(session, user, tenant_id)
+def can_reassign_any_task(session: Session, user: UserModel, tenant_id: str) -> bool:
+    return _has_tenant_task_grant(session, user, tenant_id, "task.reassign_any")
+
+
+def can_manage_task_assignments(session: Session, user: UserModel, tenant_id: str) -> bool:
+    return can_reassign_any_task(session, user, tenant_id) or _has_tenant_task_grant(
+        session, user, tenant_id, "task.reassign_group",
+    )
+
+
+def task_management_scope(session: Session, user: UserModel, tenant_id: str):
+    if can_reassign_any_task(session, user, tenant_id):
+        return true()
+    if _has_tenant_task_grant(session, user, tenant_id, "task.reassign_group"):
+        return exists().where(
+            UserGroupAssignmentModel.group_id == WorkItemModel.lane_assignment_id,
+            UserGroupAssignmentModel.user_id == user.id,
+        )
+    return false()
+
+
+def can_reassign_task(session: Session, user: UserModel, task: WorkItemModel) -> bool:
+    return not task.completed and bool(session.scalar(select(exists().where(
+        WorkItemModel.id == task.id,
+        WorkItemModel.m8f_tenant_id == task.m8f_tenant_id,
+        task_management_scope(session, user, task.m8f_tenant_id),
+    ))))
 
 
 def _task_command_is_denied(session: Session, user: UserModel, request: api.AuthorizationRequest) -> bool:
@@ -560,7 +610,12 @@ def _task_command_decision(
     if route_decision is False or _task_command_is_denied(session, user, request):
         return api.AuthorizationDecision(allowed=False, reason="task_permission_denied")
     if request.command_key == "task.reassign":
-        return api.AuthorizationDecision(allowed=_can_reassign_tasks(session, user, request.tenant_id))
+        work_item_id = (request.metadata or {}).get("work_item_id")
+        task = session.scalar(select(WorkItemModel).where(
+            WorkItemModel.m8f_tenant_id == request.tenant_id,
+            WorkItemModel.id == work_item_id,
+        ))
+        return api.AuthorizationDecision(allowed=task is not None and can_reassign_task(session, user, task))
     if (
         request.tenant_id == current_tenant_id_or_none()
         and (request.metadata or {}).get("actual_owner_id") == user.id
@@ -588,6 +643,7 @@ def _owns_review_task(session: Session, user_id: int, tenant_id: str, item_id: i
     stmt = select(WorkItemModel.id).where(
         WorkItemModel.m8f_tenant_id == tenant_id,
         WorkItemModel.actual_owner_id == user_id,
+        api.task_candidate_condition(user_id),
     )
     if item_id is None:
         stmt = stmt.where(WorkItemModel.completed.is_(False))
@@ -623,15 +679,14 @@ def _allow_task_review_action(
         return (owner_id is None or (allow_claim_conflict and owner_id != user.id)) and _resource_permitted(
             session, user, "create", "tenant", f"{_TASK_REVIEW_PREFIX}/{item_id}/submit"
         ) and _allows_task_command(session, user, task, "task.claim") and bool(session.scalar(select(exists().where(
-            WorkItemUserModel.m8f_tenant_id == tenant_id,
-            WorkItemUserModel.work_item_id == item_id,
-            WorkItemUserModel.user_id == user.id,
+            WorkItemModel.m8f_tenant_id == tenant_id,
+            WorkItemModel.id == item_id,
+            api.task_candidate_condition(user.id),
         ))))
     if action in {"reassign", "assignees"}:
         return (
             owner_id != user.id
-            and (task.lane_assignment_id is not None or actor_is_super_admin(user))
-            and can_override_tasks(session, user, tenant_id)
+            and can_reassign_task(session, user, task)
             and _allows_task_command(session, user, task, "task.reassign")
         )
     if owner_id is None:
@@ -648,7 +703,11 @@ def _allow_task_review_action(
             ))))
         )
     if owner_id == user.id:
-        return _allows_task_command(session, user, task, "task.complete")
+        return bool(session.scalar(select(exists().where(
+            WorkItemModel.id == item_id,
+            WorkItemModel.m8f_tenant_id == tenant_id,
+            api.task_candidate_condition(user.id),
+        )))) and _allows_task_command(session, user, task, "task.complete")
     return False  # Non-owners take over first.
 
 

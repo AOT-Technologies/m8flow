@@ -460,6 +460,14 @@ def test_create_tenant_group_maps_requested_roles_in_the_same_call(_create_group
     assert group["mapped_roles"] == ["reviewer", "viewer"]
 
 
+def test_create_tenant_group_maps_delegated_reassignment_role(_create_group_seams):
+    directory = _create_group_seams(_FakeDirectoryAdmin())
+    group = roles.create_tenant_group("org-1", "manager_reassign", roles=["task-reassign"])
+    assert directory.created_identifiers == ["manager_reassign"]
+    assert directory.set_group_roles_calls == [["task-reassign"]]
+    assert group["mapped_roles"] == ["task-reassign"]
+
+
 def test_create_tenant_group_reads_only_the_new_groups_roles(_create_group_seams, monkeypatch):
     """No org-wide role fetch: one Admin API call per tenant group is wasted on a create."""
     _create_group_seams(_FakeDirectoryAdmin())

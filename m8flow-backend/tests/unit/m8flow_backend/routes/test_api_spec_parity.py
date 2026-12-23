@@ -22,8 +22,8 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # (effective_status, stuck_sending, resendable, task_name, task_title), optional
 # manual_start_available and collaborationCorrelationKey, task assignment
 # filters, response fields and assignees/assignment-action routes, optional
-# process-start variables, start_conditions, and the start route's 422 response.
-_LEGACY_V1_CONTRACT_SHA256 = "0d20f7f41384555641c167ed67531dc8b565d980d7f160e82e88da563cfa31a8"
+# process-start variables, start_conditions, the start route's 422 response, and the task-reassign tenant role.
+_LEGACY_V1_CONTRACT_SHA256 = "fc78ae36559af6a7087d61195a53540c1b2f0b6cbb832066c5e6188ac6d96b33"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
@@ -104,11 +104,11 @@ def test_every_operation_id_resolves_to_a_callable():
         assert not unresolved, f"{spec_file} operationIds not resolvable:\n" + "\n".join(unresolved)
 
 
-_TENANT_ROLE_ENUM = ["tenant-admin", "editor", "integrator", "reviewer", "submitter", "viewer"]
+_TENANT_ROLE_ENUM = ["tenant-admin", "editor", "integrator", "reviewer", "submitter", "task-reassign", "viewer"]
 
 
 @pytest.mark.parametrize("spec_file", _SPEC_FILES)
-def test_tenant_role_enums_include_submitter(spec_file):
+def test_tenant_role_enums_include_delegated_reassignment(spec_file):
     """Member-role path params and TenantMember.roles omitted submitter while
     group-role params and the service layer already accept it."""
     document = _document(spec_file)

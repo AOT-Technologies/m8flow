@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from m8flow_backend import identity
-from m8flow_backend.authorization import actor_is_super_admin
+from m8flow_backend.authorization import actor_is_super_admin, can_reassign_any_task
 from m8flow_backend.errors import ApiError, map_bpmn_error
 from m8flow_backend.integrations.auth import get_auth_provider
 from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, UserNotFound
@@ -23,6 +23,9 @@ from m8flow_core.errors import BpmnCoreError
 from m8flow_core.models.tenant import M8flowTenantModel
 from m8flow_core.models.user import UserModel
 from m8flow_core.models.work_item import WorkItemModel
+
+
+_TENANT_MEMBERS = '__tenant_members__'
 
 
 def _directory_groups(
@@ -41,7 +44,7 @@ def _directory_groups(
         and f"{tenant.id}:{group.identifier}".casefold() == lane.identifier.casefold()
     ]
     original_group = original[0] if len(original) == 1 else None
-    visible_groups = groups if actor_is_super_admin(actor) else ([original_group] if original_group else [])
+    visible_groups = groups if can_reassign_any_task(session, actor, task.m8f_tenant_id) else ([original_group] if original_group else [])
     return directory, tenant_ref, visible_groups, original_group
 
 
@@ -61,11 +64,16 @@ def assignee_choices(
     query: str,
 ) -> dict[str, Any]:
     try:
-        directory, _, groups, original = _directory_groups(session, task, actor)
-        selected = _directory_group(groups, group_key) if group_key else original
-        if selected is None and len(groups) == 1:
+        directory, tenant_ref, groups, original = _directory_groups(session, task, actor)
+        broad = can_reassign_any_task(session, actor, task.m8f_tenant_id)
+        tenant_members = broad and (group_key == _TENANT_MEMBERS or (not group_key and original is None))
+        selected = None if tenant_members else (_directory_group(groups, group_key) if group_key else original)
+        if selected is None and len(groups) == 1 and not tenant_members:
             selected = groups[0]
-        members = directory.list_group_members(selected) if selected is not None else []
+        if tenant_members:
+            members = directory.list_members(tenant_ref, query=query, limit=100)
+        else:
+            members = directory.list_group_members(selected) if selected is not None else []
     except ProviderUnavailable as exc:
         raise ApiError("directory_unavailable", "The tenant directory is unavailable", 503) from exc
     needle = query.strip().casefold()
@@ -76,9 +84,12 @@ def assignee_choices(
         if member.enabled and member.username and member.subject != actor.service_id
         and (needle in member.username.casefold() or needle in (member.display_name or "").casefold())
     ]
+    choices_by_group = [{"id": _group_key(group), "name": group.identifier} for group in groups]
+    if broad:
+        choices_by_group.append({"id": _TENANT_MEMBERS, "name": "All tenant members"})
     return {
-        "groups": [{"id": _group_key(group), "name": group.identifier} for group in groups],
-        "group": _group_key(selected) if selected is not None else None,
+        "groups": choices_by_group,
+        "group": _TENANT_MEMBERS if tenant_members else (_group_key(selected) if selected is not None else None),
         "users": choices[:100],
     }
 
@@ -111,13 +122,29 @@ def _resolve_assignee(
         raise ApiError("invalid_assignee", "Select a group and a user", 400)
     try:
         directory, tenant_ref, groups, original = _directory_groups(session, task, actor)
-        selected = _directory_group(groups, group_key)
+        selected = None if group_key == _TENANT_MEMBERS else _directory_group(groups, group_key)
+        if selected is None and not can_reassign_any_task(session, actor, task.m8f_tenant_id):
+            raise ApiError("forbidden", "That group is unavailable for this task", 403)
         member = directory.get_member(username=username, tenant_ref=tenant_ref)
-        if not member.enabled or member.subject != subject or not any(
-            group_member.subject == subject and group_member.enabled
-            for group_member in directory.list_group_members(selected)
+        if not member.enabled or member.subject != subject or (
+            selected is not None and not any(
+                group_member.subject == subject and group_member.enabled
+                for group_member in directory.list_group_members(selected)
+            )
         ):
             raise ApiError("invalid_assignee", "That user is no longer active in this group", 403)
+        original_members = (
+            directory.list_group_members(original) if original is not None else []
+        )
+        in_original = any(
+            group_member.subject == subject and group_member.enabled
+            for group_member in original_members
+        )
+        if not can_reassign_any_task(session, actor, task.m8f_tenant_id) and not any(
+            group_member.subject == actor.service_id and group_member.enabled
+            for group_member in original_members
+        ):
+            raise ApiError("forbidden", "Reassignment requires current task-group membership", 403)
         issuer = get_auth_provider().default_issuer_claim()
         if not issuer:
             raise ProviderUnavailable("Identity issuer is unavailable")
@@ -126,11 +153,13 @@ def _resolve_assignee(
     except ProviderUnavailable as exc:
         raise ApiError("directory_unavailable", "The tenant directory is unavailable", 503) from exc
     assignee = _ensure_user(session, member, issuer)
-    if selected == original:
+    if in_original and original is not None:
         identity.sync_lane_groups(
             session, user=assignee, tenant_id=task.m8f_tenant_id,
-            lane_group_identifiers=[selected.identifier],
+            lane_group_identifiers=[original.identifier],
         )
+    elif task.lane_assignment_id is not None:
+        identity.remove_lane_membership(session, user_id=assignee.id, group_id=task.lane_assignment_id)
     return assignee
 
 
