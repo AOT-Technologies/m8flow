@@ -409,12 +409,9 @@ def import_definition(
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
 
-
-# ``timer_start_occurrence`` is present in the core development version used by
-# the timer-start integration, but not in the currently pinned b3 release.
-# Keep this cleanup query compatible with both: the host may encounter these
-# occurrence rows after upgrading core, and importing the host must still work
-# against the pinned release.
+# ``timer_start_occurrence`` is a newer scheduler job type. Keep cleanup
+# compatible with core releases that do not define it and with persisted rows
+# created by releases that do.
 _TIMER_START_OCCURRENCE_JOB_TYPE = getattr(
     SchedulerJobType, "timer_start_occurrence", None
 )

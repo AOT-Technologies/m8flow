@@ -38,6 +38,19 @@ The engine runs the following elements:
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
 
+### Timer start cycles
+
+Timer start events accept standard BPMN ISO 8601 cycle values and supported
+Camunda-style cron cycles. For example, `R/PT5M` is a repeating ISO 8601 cycle
+with a five-minute interval. Cron values use six required fields—seconds,
+minutes, hours, day of month, month, and day of week—with an optional seventh
+year field. For example, `0 0/5 * * * ?` runs every five minutes. Exactly one
+of day of month or day of week must be `?`; numeric weekdays use `1` for Sunday
+through `7` for Saturday. The optional year field supports years 1970 through
+2199. Cron schedules are calculated in UTC. Core supports a Camunda-style
+subset, so unsupported expressions are rejected when the model is published
+with a validation error.
+
 ### Signal publication and broadcast
 
 Signal throws publish one occurrence to every eligible waiting signal catch,
@@ -87,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b9`, which includes the
+M8Flow uses `m8flow-core==1.1.0b14`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)

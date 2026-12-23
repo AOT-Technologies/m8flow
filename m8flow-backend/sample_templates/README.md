@@ -16,6 +16,7 @@ Pre-built workflow templates that can be loaded into the database on startup.
 | [`Recurring Timer Start Verification.zip`](#template-8) | Verifies that a published recurring timer start creates independent process instances automatically |
 | [`Eligibility Check Child.zip`](#template-9) | Reusable child process for the call-activity mapping example |
 | [`Call Activity Data Mapping.zip`](#template-10) | Shows renamed child-process input/output mappings and keeps unmapped data private |
+| [`Cron Timer Start.zip`](#template-11) | Demonstrates a recurring Camunda-style cron timer start |
 
 
 
@@ -294,3 +295,33 @@ Import **Eligibility Check Child.zip** first, create a process model from it, an
 Publish and start the parent process directly. Since it has one executable process and no collaboration, starting it does not ask for an executable pool or correlation key. The example completes automatically when the associations work; script tasks fail the process if a mapping or data-isolation assertion fails. See [BPMN support](../../docs/reference/bpmn-support.md#call-activities) for the supported mapping subset and compatibility behavior.
 
 The editable BPMN source is [`Call Activity Data Mapping.bpmn`](Call%20Activity%20Data%20Mapping.bpmn), and the in-template guide is [`Call Activity Data Mapping.md`](Call%20Activity%20Data%20Mapping.md).
+
+---
+
+<a id="template-11"></a>
+
+#### 11. `Cron Timer Start.zip`
+
+This minimal process uses a Camunda-style cron timer start with the expression
+`0 0/1 * * * ?`, which starts a new process instance at the beginning of every
+minute. The instance reaches **Inspect cron occurrence**, a user task assigned
+to the `reviewer` lane, so each timer occurrence remains visible while you test.
+
+**How to verify it:**
+
+1. Import the ZIP from **Templates**, create a process model, and publish it. Do
+   not click **Start process**; this process starts from its timer.
+2. Confirm the modeler shows one active timer start and wait up to about 70
+   seconds for the first instance. The default scheduler poll interval is 10
+   seconds.
+3. In **Process Instances**, confirm the new instance reaches **User Input
+   Required**. Leave it open and wait for another minute to verify a second
+   independent instance is created.
+4. Pause or unpublish the model to stop future timer occurrences.
+
+The task uses the `reviewer` lane. Ensure a reviewer user belongs to that group
+in the active tenant to see and complete the tasks. This model contains one
+executable process and no collaboration, so it starts without a pool or
+correlation-key prompt.
+
+The editable BPMN source is [`Cron Timer Start.bpmn`](Cron%20Timer%20Start.bpmn).
