@@ -102,5 +102,6 @@ and that the backend and proxy use the same `M8FLOW_CONNECTOR_PROXY_API_KEY`.
 
 ## Related pages
 
+- [Create a connector with node-wire](create-a-connector.md)
 - [About process execution](../explanation/process-execution.md#service-tasks)
 - [Configuration](../reference/configuration.md)
