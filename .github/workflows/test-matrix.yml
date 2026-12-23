@@ -107,7 +107,9 @@ jobs:
               tests/integration/test_seed_complaint.py \
               tests/integration/test_tenant_isolation.py
           M8FLOW_TEST_POSTGRES_URI="postgresql+psycopg://postgres:postgres@$postgres_address/postgres" \
-            uv run --frozen pytest -q tests/integration/test_signal_start_call_activity.py
+            uv run --frozen pytest -q \
+              tests/integration/test_signal_start_call_activity.py \
+              tests/integration/test_timer_start_call_activity.py
           M8FLOW_TEST_POSTGRES_URI="postgresql+psycopg://postgres:postgres@$postgres_address/postgres" \
             uv run --frozen pytest -q \
               tests/unit/m8flow_backend/test_nats_event_history_permission_migration.py \

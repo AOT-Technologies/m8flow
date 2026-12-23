@@ -1021,9 +1021,9 @@ def _call_activity_resolver(
     instead of core's ``CallActivityDefinition`` (the instance diagram needs
     the child's process model identifier).
 
-    Signal deliveries create their parent instances inside a core savepoint.
-    Record their called releases in that transaction so failed deliveries roll
-    back both the instance and the release snapshot.
+    Signal and timer starts create their parent instances inside a core savepoint.
+    Record their called releases in that transaction so failed starts roll back
+    both the instance and the release snapshot.
     """
     from m8flow_core.errors import CallActivityResolutionError
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
@@ -4477,11 +4477,13 @@ def _run_due_bounded(
         if session.get_bind().dialect.name == "postgresql":
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
+    call_activity_resolver = _call_activity_resolver(session, record_resolved_releases=True)
     try:
         if limit <= 0:
             # Preserve core's validation and the host's existing error mapping.
             return api.run_due_scheduler_jobs(
                 session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
+                call_activity_resolver=call_activity_resolver,
             )
         scheduler_limit = limit if tenant_id is None else limit - 1
         if queue_limit is not None:
@@ -4490,6 +4492,7 @@ def _run_due_bounded(
         if scheduler_limit > 0:
             scheduler_processed = api.run_due_scheduler_jobs(
                 session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
+                call_activity_resolver=call_activity_resolver,
             )
         processed = scheduler_processed
         # Core's timer/message scheduler does not drain the signal registry.
@@ -4510,6 +4513,7 @@ def _run_due_bounded(
         if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
             processed += api.run_due_scheduler_jobs(
                 session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
+                call_activity_resolver=call_activity_resolver,
             )
         return processed
     except BpmnCoreError as exc:
