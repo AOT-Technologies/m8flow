@@ -6,7 +6,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ProcessInstanceTaskState } from '@/lib/processInstancesApi';
+import type { ProcessInstanceTaskError, ProcessInstanceTaskState } from '@/lib/processInstancesApi';
 import { ProcessInstanceTaskModal } from './ProcessInstanceTaskModal';
 
 const scriptTask: ProcessInstanceTaskState = {
@@ -19,7 +19,11 @@ const scriptTask: ProcessInstanceTaskState = {
 };
 
 /** Answers the permissions-check POST for task-data, and the task GET. */
-function stubFetch({ canReadData = true, data = { invoice_total: 1250 } as Record<string, unknown> } = {}) {
+function stubFetch({
+  canReadData = true,
+  data = { invoice_total: 1250 } as Record<string, unknown>,
+  error = null as ProcessInstanceTaskError | null,
+} = {}) {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>((url) => {
     if (String(url).includes('/permissions-check')) {
       return Promise.resolve({
@@ -27,7 +31,7 @@ function stubFetch({ canReadData = true, data = { invoice_total: 1250 } as Recor
         json: async () => ({ results: { '/task-data/7': { GET: canReadData } } }),
       });
     }
-    return Promise.resolve({ ok: true, json: async () => ({ ...scriptTask, data }) });
+    return Promise.resolve({ ok: true, json: async () => ({ ...scriptTask, data, error }) });
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -121,6 +125,47 @@ describe('ProcessInstanceTaskModal', () => {
 
     expect(await screen.findByText('No data recorded for this task.')).toBeInTheDocument();
     expect(screen.queryByText('{}')).not.toBeInTheDocument();
+  });
+
+  describe('on a failed task or its catcher', () => {
+    const error: ProcessInstanceTaskError = {
+      code: 'HttpError404',
+      message: 'The remote service answered HTTP 404.',
+      time: '2026-12-23T10:00:05+00:00',
+      task_id: 'Service_1',
+      task_name: 'Send invoice',
+    };
+    const catcher = { ...scriptTask, typename: 'BoundaryEvent', error };
+    const responseBody = '{"customer": "unknown"}';
+
+    function renderModal() {
+      render(
+        <MemoryRouter>
+          <ProcessInstanceTaskModal instanceId={7} tenantId="t1" task={catcher} onClose={() => {}} />
+        </MemoryRouter>,
+      );
+    }
+
+    it('shows the code, message, failed task and time, and the response body', async () => {
+      stubFetch({ error: { ...error, response_body: responseBody } });
+      renderModal();
+
+      expect(screen.getByText('HttpError404')).toBeInTheDocument();
+      expect(screen.getByText('The remote service answered HTTP 404.')).toBeInTheDocument();
+      expect(screen.getByText('Send invoice (Service_1)')).toBeInTheDocument();
+      expect(screen.getByText('2026-12-23 10:00:05')).toBeInTheDocument();
+      expect(await screen.findByText(responseBody)).toBeInTheDocument();
+    });
+
+    it('leaves out the response body without the task-data permission', async () => {
+      stubFetch({ canReadData: false, error: { ...error, response_body: responseBody } });
+      renderModal();
+
+      expect(await screen.findByText("You don't have permission to view this task's data.")).toBeInTheDocument();
+      expect(screen.getByText('HttpError404')).toBeInTheDocument();
+      expect(screen.queryByText(responseBody)).not.toBeInTheDocument();
+      expect(screen.queryByText('Response')).not.toBeInTheDocument();
+    });
   });
 
   it('offers no time-travel link for a task that has not finished', () => {

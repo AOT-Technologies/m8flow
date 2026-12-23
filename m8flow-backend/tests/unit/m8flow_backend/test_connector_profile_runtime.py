@@ -502,29 +502,6 @@ def test_non_service_task_error_is_recorded_without_its_text(db_session):
     assert _recorded_messages(db_session) == ["Service task failed (RuntimeError)"]
 
 
-class _SlowConnector(_RecordingConnector):
-    """A proxy read timeout: core's urlopen client lets it escape bare."""
-
-    def execute(self, request: ServiceTaskRequest) -> ServiceTaskResult:
-        raise TimeoutError("timed out")
-
-
-def test_proxy_timeout_becomes_a_readable_service_task_error(db_session, monkeypatch):
-    monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_TIMEOUT_SECONDS", "30")
-    registry = wrap_registry_for_connector_profiles(ServiceTaskRegistry())
-    registry.register_connector(_SlowConnector())
-
-    with pytest.raises(ServiceTaskExecutionError) as raised:
-        registry.execute(_instance_request({"url": "https://x"}))
-
-    expected = (
-        "Connector 'http/GetRequestV2' did not respond within 30s. "
-        "The remote service may be unreachable from the connector proxy."
-    )
-    assert str(raised.value) == expected
-    assert _recorded_messages(db_session) == [expected]
-
-
 def test_host_registry_passes_the_configured_proxy_timeout(monkeypatch):
     import m8flow_backend.secrets as secrets_module
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,9 @@ COMMAND = "http/PostRequestV2"
 class StubProxy:
     posts: list[tuple[str, dict]] = field(default_factory=list)
     fail_with: int | None = None
+    error_code: str | None = None  # the remote service refused, as node-wire reports it
+    body: object = field(default_factory=lambda: {"ok": True})
+    delay: float = 0
 
 
 @pytest.fixture
@@ -51,12 +55,13 @@ def connector_proxy(monkeypatch) -> Iterator[StubProxy]:
                 200,
                 [
                     {
-                        "id": COMMAND,
+                        "id": command,
                         "parameters": [
                             {"id": "url", "type": "str", "required": True},
                             {"id": "data", "type": "any", "required": False},
                         ],
                     }
+                    for command in (COMMAND, "http/GetRequestV2")
                 ],
             )
 
@@ -64,14 +69,16 @@ def connector_proxy(monkeypatch) -> Iterator[StubProxy]:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length else b"{}"
             stub.posts.append((self.path, json.loads(raw.decode("utf-8") or "{}")))
+            time.sleep(stub.delay)
             if stub.fail_with is not None:
                 self._send(stub.fail_with, {"error": "upstream exploded"})
                 return
             self._send(
                 200,
                 {
-                    "command_response": {"body": {"ok": True}, "mimetype": "application/json", "http_status": 200},
-                    "error": None,
+                    "command_response": {"body": stub.body, "mimetype": "application/json", "http_status": 200},
+                    "error": stub.error_code
+                    and {"error_code": stub.error_code, "message": "The remote service answered HTTP 404."},
                     "command_response_version": 2,
                 },
             )

@@ -11,6 +11,7 @@ import { checkPermissions } from '@/lib/api';
 import { fetchProcessInstanceTask, type ProcessInstanceTaskState } from '@/lib/processInstancesApi';
 import { Alert } from '@/components/library/alert/Alert';
 import { Modal } from '@/components/library/modal/Modal';
+import { formatEventTimestamp } from './ProcessInstanceEventsTable';
 
 export type ProcessInstanceTaskModalProps = {
   instanceId: number;
@@ -24,6 +25,7 @@ export type ProcessInstanceTaskModalProps = {
 export function ProcessInstanceTaskModal({ instanceId, tenantId = null, task, onClose }: ProcessInstanceTaskModalProps) {
   const { t } = useTranslation();
   const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [responseBody, setResponseBody] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
 
@@ -31,6 +33,7 @@ export function ProcessInstanceTaskModal({ instanceId, tenantId = null, task, on
     if (!task) return undefined;
     let cancelled = false;
     setData(null);
+    setResponseBody(null);
     setError(null);
     setDenied(false);
     // Task data has its own grant (read-task-data); ask before fetching.
@@ -43,7 +46,9 @@ export function ProcessInstanceTaskModal({ instanceId, tenantId = null, task, on
           return;
         }
         return fetchProcessInstanceTask(instanceId, task.guid, tenantId).then((detail) => {
-          if (!cancelled) setData(detail.data ?? {});
+          if (cancelled) return;
+          setData(detail.data ?? {});
+          setResponseBody(detail.error?.response_body ?? null);
         });
       })
       .catch((err: unknown) => {
@@ -60,6 +65,7 @@ export function ProcessInstanceTaskModal({ instanceId, tenantId = null, task, on
   const timeTravelSearch = new URLSearchParams(searchParams);
   if (task) timeTravelSearch.set('to_task_guid', task.guid);
   const calledProcessId = task?.called_process_identifier;
+  const taskError = task?.error;
 
   return (
     <Modal
@@ -80,6 +86,31 @@ export function ProcessInstanceTaskModal({ instanceId, tenantId = null, task, on
             <dt className="text-muted-foreground">{t('processInstances.taskModal.guid')}</dt>
             <dd className="break-all font-mono text-[12.5px]">{task.guid}</dd>
           </dl>
+          {taskError ? (
+            <>
+              <div className="font-semibold text-destructive">{t('processInstances.taskModal.error.title')}</div>
+              <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5">
+                <dt className="text-muted-foreground">{t('processInstances.taskModal.error.code')}</dt>
+                <dd className="break-all font-mono text-[12.5px]">{taskError.code ?? '—'}</dd>
+                <dt className="text-muted-foreground">{t('processInstances.events.errorDetails.message')}</dt>
+                <dd className="whitespace-pre-wrap break-words">{taskError.message ?? '—'}</dd>
+                <dt className="text-muted-foreground">{t('processInstances.taskModal.error.task')}</dt>
+                <dd className="break-words">
+                  {taskError.task_name ? `${taskError.task_name} (${taskError.task_id})` : taskError.task_id}
+                </dd>
+                <dt className="text-muted-foreground">{t('processInstances.fields.timestamp')}</dt>
+                <dd className="font-mono text-[12.5px]">{formatEventTimestamp(taskError.time)}</dd>
+                {responseBody ? (
+                  <>
+                    <dt className="text-muted-foreground">{t('processInstances.taskModal.error.responseBody')}</dt>
+                    <dd className="max-h-[200px] overflow-auto whitespace-pre-wrap break-all font-mono text-[12px]">
+                      {responseBody}
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+            </>
+          ) : null}
           {calledProcessId ? (
             <Link
               to={{ search: `?bpmn_process_identifier=${encodeURIComponent(calledProcessId)}` }}

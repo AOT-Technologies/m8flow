@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_called_process_child_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:process id="error_sample_called_process_child" name="Credit check (called process)" isExecutable="true">
+    <bpmn:startEvent id="CreditRequested" name="Credit requested" />
+    <bpmn:scriptTask id="AskBank" name="Ask the bank" scriptFormat="python">
+      <bpmn:script>raise BpmnError("CREDIT_REFUSED", "The bank refused the credit")</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="CreditGranted" name="Credit granted" />
+    <bpmn:sequenceFlow id="CreditRequested_to_AskBank" sourceRef="CreditRequested" targetRef="AskBank" />
+    <bpmn:sequenceFlow id="AskBank_to_CreditGranted" sourceRef="AskBank" targetRef="CreditGranted" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_called_process_child_diagram">
+    <bpmndi:BPMNPlane id="error_sample_called_process_child_plane" bpmnElement="error_sample_called_process_child">
+      <bpmndi:BPMNShape id="CreditRequested_di" bpmnElement="CreditRequested"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AskBank_di" bpmnElement="AskBank"><dc:Bounds x="260" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CreditGranted_di" bpmnElement="CreditGranted"><dc:Bounds x="422" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="CreditRequested_to_AskBank_di" bpmnElement="CreditRequested_to_AskBank"><di:waypoint x="196" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="AskBank_to_CreditGranted_di" bpmnElement="AskBank_to_CreditGranted"><di:waypoint x="360" y="160" /><di:waypoint x="422" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

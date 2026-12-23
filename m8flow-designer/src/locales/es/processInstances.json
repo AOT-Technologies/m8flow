@@ -155,7 +155,13 @@
     "loading": "Cargando datos de la tarea…",
     "loadError": "No se pudieron cargar los datos de la tarea",
     "noPermission": "No tiene permiso para ver los datos de esta tarea.",
-    "empty": "No se han registrado datos para esta tarea."
+    "empty": "No se han registrado datos para esta tarea.",
+    "error": {
+      "title": "Error",
+      "code": "Código",
+      "task": "Tarea fallida",
+      "responseBody": "Respuesta"
+    }
   },
   "diagram": {
     "renderError": "No se pudo representar el diagrama"

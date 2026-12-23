@@ -117,6 +117,17 @@ export function fetchProcessInstanceOwnerOptions(
   );
 }
 
+/** Why a task failed or, on a boundary event or event sub-process, the error it caught. */
+export type ProcessInstanceTaskError = {
+  code: string | null;
+  message: string | null;
+  time: string;
+  task_id: string;
+  task_name: string | null;
+  /** Only in the task-data response, which needs the read-task-data grant. */
+  response_body?: string | null;
+};
+
 export type ProcessInstanceTaskState = {
   guid: string;
   bpmn_identifier: string;
@@ -126,6 +137,7 @@ export type ProcessInstanceTaskState = {
   last_state_change: number | null;
   /** CallActivity only: the BPMN process id it calls (calledElement). */
   called_process_identifier?: string | null;
+  error?: ProcessInstanceTaskError | null;
 };
 
 export type ProcessInstanceDetail = {

@@ -312,7 +312,8 @@ def test_api_error_status_becomes_a_task_error(client: TestClient, api: Upstream
 
     assert envelope["command_response"]["http_status"] == 404
     assert envelope["error"]["error_code"] == "HttpError404"
-    assert "no such resource" in envelope["error"]["message"]
+    assert envelope["error"]["message"] == "The remote service answered HTTP 404."
+    assert "no such resource" in str(envelope["command_response"]["body"])
 
 
 def test_get_retries_a_server_error_and_returns_the_recovered_response(client: TestClient, api: Upstream) -> None:

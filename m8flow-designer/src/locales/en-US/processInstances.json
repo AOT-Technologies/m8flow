@@ -154,7 +154,13 @@
     "loading": "Loading task data…",
     "loadError": "Failed to load task data",
     "noPermission": "You don't have permission to view this task's data.",
-    "empty": "No data recorded for this task."
+    "empty": "No data recorded for this task.",
+    "error": {
+      "title": "Error",
+      "code": "Code",
+      "task": "Failed task",
+      "responseBody": "Response"
+    }
   },
   "diagram": {
     "renderError": "Failed to render diagram"

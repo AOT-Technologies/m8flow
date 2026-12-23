@@ -100,6 +100,9 @@ messages have secret values removed before m8flow stores or shows them.
 If the proxy can't be reached, check that `m8flow-node-wire-proxy` is running
 and that the backend and proxy use the same `M8FLOW_CONNECTOR_PROXY_API_KEY`.
 
+To continue on another path when the call fails, see
+[Handle errors in a process](handle-errors.md).
+
 ## Related pages
 
 - [Create a connector with node-wire](create-a-connector.md)
