@@ -154,7 +154,13 @@
     "loading": "Ladataan tehtävän tietoja…",
     "loadError": "Tehtävän tietojen lataaminen epäonnistui",
     "noPermission": "Sinulla ei ole oikeutta tarkastella tämän tehtävän tietoja.",
-    "empty": "Tälle tehtävälle ei ole kirjattu tietoja."
+    "empty": "Tälle tehtävälle ei ole kirjattu tietoja.",
+    "error": {
+      "title": "Virhe",
+      "code": "Koodi",
+      "task": "Epäonnistunut tehtävä",
+      "responseBody": "Vastaus"
+    }
   },
   "diagram": {
     "renderError": "Kaavion piirtäminen epäonnistui"

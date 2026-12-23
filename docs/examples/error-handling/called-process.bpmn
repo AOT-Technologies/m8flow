@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_called_process_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="CreditRefused" name="Credit refused" errorCode="CREDIT_REFUSED">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:process id="error_sample_called_process" name="Error inside a called process" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:callActivity id="CheckCredit" name="Check credit" calledElement="error_sample_called_process_child" />
+    <bpmn:endEvent id="OrderConfirmed" name="Order confirmed" />
+    <bpmn:sequenceFlow id="OrderReceived_to_CheckCredit" sourceRef="OrderReceived" targetRef="CheckCredit" />
+    <bpmn:sequenceFlow id="CheckCredit_to_OrderConfirmed" sourceRef="CheckCredit" targetRef="OrderConfirmed" />
+    <bpmn:boundaryEvent id="CatchError" name="Credit refused" attachedToRef="CheckCredit">
+      <bpmn:errorEventDefinition id="CatchError_error" errorRef="CreditRefused" />
+    </bpmn:boundaryEvent>
+    <bpmn:scriptTask id="RecordFailure" name="Record what failed" scriptFormat="python">
+      <bpmn:script>reason = f'{failure["code"]}: {failure["message"]}'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="FailureHandled" name="Failure handled" />
+    <bpmn:sequenceFlow id="CatchError_to_RecordFailure" sourceRef="CatchError" targetRef="RecordFailure" />
+    <bpmn:sequenceFlow id="RecordFailure_to_FailureHandled" sourceRef="RecordFailure" targetRef="FailureHandled" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_called_process_diagram">
+    <bpmndi:BPMNPlane id="error_sample_called_process_plane" bpmnElement="error_sample_called_process">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckCredit_di" bpmnElement="CheckCredit"><dc:Bounds x="260" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderConfirmed_di" bpmnElement="OrderConfirmed"><dc:Bounds x="552" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CatchError_di" bpmnElement="CatchError"><dc:Bounds x="292" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="318" y="222" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFailure_di" bpmnElement="RecordFailure"><dc:Bounds x="390" y="260" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FailureHandled_di" bpmnElement="FailureHandled"><dc:Bounds x="552" y="282" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_CheckCredit_di" bpmnElement="OrderReceived_to_CheckCredit"><di:waypoint x="196" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckCredit_to_OrderConfirmed_di" bpmnElement="CheckCredit_to_OrderConfirmed"><di:waypoint x="360" y="160" /><di:waypoint x="552" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CatchError_to_RecordFailure_di" bpmnElement="CatchError_to_RecordFailure"><di:waypoint x="310" y="218" /><di:waypoint x="310" y="300" /><di:waypoint x="390" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFailure_to_FailureHandled_di" bpmnElement="RecordFailure_to_FailureHandled"><di:waypoint x="490" y="300" /><di:waypoint x="552" y="300" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

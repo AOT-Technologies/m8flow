@@ -2456,6 +2456,7 @@ def test_instance_detail_tasks_carry_guid_type_and_state_change(client, db_sessi
         "state": "COMPLETED",
         "last_state_change": 101.5,
         "called_process_identifier": None,
+        "error": None,
     }
 
 
@@ -2526,7 +2527,43 @@ def test_editor_reads_one_task_with_its_data(client, db_session):
         "state": "COMPLETED",
         "last_state_change": 101.5,
         "data": {"invoice_total": 1250},
+        "error": None,
     }
+
+
+def test_task_error_shows_its_response_body_only_with_the_task_data_grant(client, db_session):
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-task-error")
+    service = tasks["Service_1"]
+    details = {
+        "code": "HttpError401",
+        "message": "HTTP 401 for Authorization: Bearer abcdef0123456789abcdef",
+        "time": "2026-12-23T10:00:00+00:00",
+        "task_guid": service.guid,
+        "task_id": "Service_1",
+        "task_name": "Send invoice",
+        "response_body": '{"customer": "Ada", "password": "hunter2-secret"}',
+    }
+    service.properties_json = {**service.properties_json, "internal_data": {"m8f_error": details}}
+    db_session.commit()
+    _reviewer, reviewer_token = _login_user(
+        client, db_session, username="reviewer-task-error", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    base = f"/v1.0/m8flow/process-instances/{instance.id}"
+
+    def get(path, bearer):
+        return client.get(path, headers={"Authorization": f"Bearer {bearer}"})
+
+    detail = get(base, token)
+    (shown,) = [t["error"] for t in detail.get_json()["tasks"] if t["bpmn_identifier"] == "Service_1"]
+    assert set(shown) == {"code", "message", "time", "task_id", "task_name"}
+    assert (shown["code"], shown["task_name"]) == ("HttpError401", "Send invoice")
+    assert "abcdef0123456789" not in shown["message"]
+    assert "Ada" not in detail.text
+
+    body = get(f"{base}/tasks/{service.guid}", token).get_json()["error"]["response_body"]
+    assert "Ada" in body
+    assert "hunter2" not in body
+    assert get(f"{base}/tasks/{service.guid}", reviewer_token).status_code == 404
 
 
 def test_task_data_is_its_own_not_the_instances_later_variables(client, db_session):

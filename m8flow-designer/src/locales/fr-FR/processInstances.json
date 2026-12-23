@@ -155,7 +155,13 @@
     "loading": "Chargement des données de la tâche…",
     "loadError": "Impossible de charger les données de la tâche",
     "noPermission": "Vous n’êtes pas autorisé à afficher les données de cette tâche.",
-    "empty": "Aucune donnée enregistrée pour cette tâche."
+    "empty": "Aucune donnée enregistrée pour cette tâche.",
+    "error": {
+      "title": "Erreur",
+      "code": "Code",
+      "task": "Tâche en échec",
+      "responseBody": "Réponse"
+    }
   },
   "diagram": {
     "renderError": "Impossible d’afficher le diagramme"

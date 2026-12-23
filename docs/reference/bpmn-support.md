@@ -367,22 +367,34 @@ it's evaluated.
 
 ## Error and escalation events
 
-An error or escalation event moves out through its scopes (embedded
-subprocess, then the process) until the nearest matching boundary event or
-event subprocess catches it. A catcher matches the error or escalation code,
-and a catcher with no code catches any event of its type. An error catcher
-never catches an escalation, and an escalation catcher never catches an error.
+An error or escalation moves outward from the activity that throws it until a
+matching catcher handles it: first the boundary events on that activity, then
+the event subprocesses beside it, then the same around the enclosing
+subprocess, multi-instance activity or call activity. A catcher matches the
+error or escalation code, and a catcher with no code catches any event of its
+type. An error catcher never catches an escalation, and an escalation catcher
+never catches an error. A handler that throws again passes the event outward,
+never to itself.
+
+Errors come from error end events, from scripts that run
+`raise BpmnError("CODE", "message")`, and from connector failures that have a
+code, such as `HttpError404`, or `ConnectorTimeout` when the connector proxy
+doesn't answer in time.
 
 | Situation | What happens |
 |---|---|
 | An escalation nothing catches | It's ignored and the flow continues. |
-| An error end event nothing catches | That path ends, like a plain end event. |
+| An error nothing catches | The process instance goes into the error state. |
 | Caught by an interrupting catcher (an error catcher, or an escalation catcher without `isInterrupting="false"` / `cancelActivity="false"`) | The rest of the caught scope is cancelled, including waiting user tasks, and the handler runs in its place. |
 | Caught by a non-interrupting escalation catcher | The handler runs beside the main path, which keeps going. |
 
-Python and connector exceptions are runtime failures, not BPMN error events:
-they put the process instance into the error state and no error catcher
-handles them.
+When the error has a variable name, that variable receives the error's `code`
+and `message`.
+
+Other Python exceptions, and connector failures without a code such as a
+missing secret or profile, are never caught. They put the process instance into
+the error state. For examples, see
+[Handle errors in a process](../how-to/handle-errors.md).
 
 ## Tasks in m8flow
 

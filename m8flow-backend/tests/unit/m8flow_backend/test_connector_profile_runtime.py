@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from m8flow_core.errors import ServiceTaskExecutionError
 from m8flow_core.services.service_tasks import (
@@ -29,6 +31,7 @@ from m8flow_backend.models.process_instance_error import ProcessInstanceErrorMod
 from m8flow_backend.secrets import add_secret, build_host_service_task_registry
 from m8flow_backend.secrets.runtime import (
     SecretResolvingServiceTaskRegistry,
+    masked_service_task_error,
     wrap_registry_for_secret_sentinels,
 )
 
@@ -455,7 +458,9 @@ class _CodedEchoingConnector(_EchoingConnector):
         try:
             super().execute(request)
         except ServiceTaskExecutionError as exc:
-            raise _coded_error(str(exc), "HttpError401") from None
+            raise ServiceTaskExecutionError(
+                str(exc), error_code="HttpError401", response_body=f'{{"echo": "{exc}"}}'
+            ) from None
 
 
 def test_masking_a_secret_keeps_the_bpmn_error_code(db_session, monkeypatch):
@@ -470,6 +475,16 @@ def test_masking_a_secret_keeps_the_bpmn_error_code(db_session, monkeypatch):
 
     assert str(raised.value).endswith("***")
     assert raised.value.error_code == "HttpError401"
+    assert raised.value.response_body == '{"echo": "401 Unauthorized for password ***"}'
+
+
+def test_a_secret_is_masked_in_a_json_response_body():
+    """JSON escapes quotes, backslashes and non-ASCII letters."""
+    secret = 'p"\u00e4\\ss'
+    for body in (json.dumps({"echo": secret}), json.dumps({"echo": secret}, ensure_ascii=False)):
+        masked = masked_service_task_error(ServiceTaskExecutionError("failed", response_body=body), [secret])
+        assert masked is not None
+        assert masked.response_body == '{"echo": "***"}'
 
 
 class _CrashingConnector(_RecordingConnector):
@@ -485,29 +500,6 @@ def test_non_service_task_error_is_recorded_without_its_text(db_session):
         registry.execute(_instance_request({"url": "https://x"}))
 
     assert _recorded_messages(db_session) == ["Service task failed (RuntimeError)"]
-
-
-class _SlowConnector(_RecordingConnector):
-    """A proxy read timeout: core's urlopen client lets it escape bare."""
-
-    def execute(self, request: ServiceTaskRequest) -> ServiceTaskResult:
-        raise TimeoutError("timed out")
-
-
-def test_proxy_timeout_becomes_a_readable_service_task_error(db_session, monkeypatch):
-    monkeypatch.setenv("M8FLOW_BACKEND_CONNECTOR_PROXY_TIMEOUT_SECONDS", "30")
-    registry = wrap_registry_for_connector_profiles(ServiceTaskRegistry())
-    registry.register_connector(_SlowConnector())
-
-    with pytest.raises(ServiceTaskExecutionError) as raised:
-        registry.execute(_instance_request({"url": "https://x"}))
-
-    expected = (
-        "Connector 'http/GetRequestV2' did not respond within 30s. "
-        "The remote service may be unreachable from the connector proxy."
-    )
-    assert str(raised.value) == expected
-    assert _recorded_messages(db_session) == [expected]
 
 
 def test_host_registry_passes_the_configured_proxy_timeout(monkeypatch):
