@@ -15,6 +15,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from graphlib import CycleError, TopologicalSorter
 from inspect import Parameter, signature
 from threading import Lock
@@ -4745,23 +4746,20 @@ def _run_due_bounded(
         if session.get_bind().dialect.name == "postgresql":
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
-    call_activity_resolver = _call_activity_resolver(session, record_resolved_releases=True)
+    run_jobs = partial(api.run_due_scheduler_jobs, session, now=now, worker_id=worker_id, tenant_id=tenant_id)
+    # Core beta 16 still polls ordinary timers without a Call Activity resolver.
+    if "call_activity_resolver" in signature(api.run_due_scheduler_jobs).parameters:
+        run_jobs = partial(run_jobs, call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True))
     try:
         if limit <= 0:
             # Preserve core's validation and the host's existing error mapping.
-            return api.run_due_scheduler_jobs(
-                session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
-                call_activity_resolver=call_activity_resolver,
-            )
+            return run_jobs(limit=limit)
         scheduler_limit = limit if tenant_id is None else limit - 1
         if queue_limit is not None:
             scheduler_limit = min(scheduler_limit, queue_limit)
         scheduler_processed = 0
         if scheduler_limit > 0:
-            scheduler_processed = api.run_due_scheduler_jobs(
-                session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
-                call_activity_resolver=call_activity_resolver,
-            )
+            scheduler_processed = run_jobs(limit=scheduler_limit)
         processed = scheduler_processed
         # Core's timer/message scheduler does not drain the signal registry.
         # The caller commits workflow advancement and consumption together.
@@ -4782,10 +4780,7 @@ def _run_due_bounded(
         if queue_limit is not None:
             scheduler_remaining = min(scheduler_remaining, queue_limit - scheduler_processed)
         if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
-            processed += api.run_due_scheduler_jobs(
-                session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
-                call_activity_resolver=call_activity_resolver,
-            )
+            processed += run_jobs(limit=scheduler_remaining)
         return processed
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
