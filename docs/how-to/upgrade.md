@@ -146,6 +146,13 @@ configuration whenever it saves workflow state, so starting a workflow fails
 until the migration has run. To enable variable search for a tenant, follow
 [Search M8Flow tasks from Formsflow](search-tasks-from-formsflow.md#enable-variable-search-for-a-tenant).
 
+Models with a conditional start event that were published before this upgrade
+don't watch their conditions until you pause and resume them, or publish a new
+version. If the process also contains a Call Activity, don't pause it: remove
+the Call Activity or the conditional start and publish that version first. If
+the model is already paused, it can't be resumed: make the same change,
+unpublish it, then publish it.
+
 For rollback to beta 12, downgrade the schema to `catalog_managed_signal_starts`
 with the beta 14 backend still installed. This removes the task-search tables
 created by the migration, including configuration and projected values. Back up
