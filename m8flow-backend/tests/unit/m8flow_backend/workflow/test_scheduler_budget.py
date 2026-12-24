@@ -59,6 +59,22 @@ def test_poll_reserves_signal_capacity_and_reuses_idle_capacity(
     assert signals - remaining["signals"] == expected_signals
 
 
+def test_scheduler_uses_the_same_resolver_for_both_batches(monkeypatch, db_session):
+    calls = []
+    resolver = object()
+    monkeypatch.setattr(workflow, "_retire_stale_timer_starts", lambda *args: None)
+    monkeypatch.setattr(workflow, "_call_activity_resolver", lambda session, *, record_resolved_releases: resolver)
+    monkeypatch.setattr(workflow.api, "execute_command", lambda *args: [])
+
+    def run_jobs(session, *, now, limit, worker_id, tenant_id, call_activity_resolver):
+        calls.append((limit, call_activity_resolver))
+        return limit
+
+    monkeypatch.setattr(workflow.api, "run_due_scheduler_jobs", run_jobs)
+    assert workflow.run_due(db_session, tenant_id="busy-tenant", limit=3) == 3
+    assert calls == [(2, resolver), (1, resolver)]
+
+
 @pytest.mark.parametrize("limit", [0, -1])
 def test_invalid_limit_keeps_core_validation_and_host_error_mapping(monkeypatch, db_session, limit):
     monkeypatch.setattr(workflow, "_retire_stale_timer_starts", lambda *args: None)
