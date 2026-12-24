@@ -176,10 +176,17 @@ def run_migrations_online():
         scripts = ScriptDirectory.from_config(config)
 
         def compatible_steps(revisions, migration_context):
+            signal_start_backfill = None
             for step in migration_fn(revisions, migration_context):
                 if step.is_upgrade and step.revision.revision == "fa8b9c0d1e2f":
                     prepare_compensation_replay(connection, migration_context, scripts)
+                if step.is_upgrade and step.revision.revision == "host_signal_start_backfill":
+                    # This data-only step runs the installed host and core code, which need
+                    # the schema of the last revision. Hold it back until the others have run.
+                    signal_start_backfill, step.migration_fn = step.migration_fn, lambda **_: None
                 yield step
+            if signal_start_backfill is not None:
+                signal_start_backfill()
 
         context.configure(**options, fn=compatible_steps)
         with context.begin_transaction():

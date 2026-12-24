@@ -109,3 +109,84 @@ def test_catalog_migration_rolls_back_and_retries_with_postgres_rls(admin_engine
         engine.dispose()
         with admin_engine.begin() as connection:
             connection.execute(sa.schema.DropSchema(schema, cascade=True))
+
+
+def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(admin_engine, monkeypatch, tmp_path):
+    """The Signal Start backfill needs the final schema, not the one at its place in the chain.
+
+    The first time core builds a tenant's signal registry it saves every unfinished
+    instance again, which reads tables and columns that later revisions add.
+    """
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.models.signals import SignalRegistryStateModel, SignalSubscriptionModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.app import create_app
+    from m8flow_backend.db import reset_engine
+
+    from .support import provision_member, save_model, tenant_session
+
+    schema = f"signal_backfill_{uuid4().hex}"
+    quoted_schema = admin_engine.dialect.identifier_preparer.quote(schema)
+    with admin_engine.begin() as connection:
+        connection.execute(sa.text(f"CREATE SCHEMA {quoted_schema}"))
+    engine = sa.create_engine(admin_engine.url.update_query_dict({"options": f"-c search_path={schema}"}))
+    monkeypatch.setenv("M8FLOW_BACKEND_DATABASE_URI", engine.url.render_as_string(hide_password=False))
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "migrations"))
+    previous = "merge_message_runtime_schema"
+    stamp = sa.text("SELECT version_num FROM alembic_version_m8flow")
+    waiting, idle = "waiting-tenant", "idle-tenant"
+    sample = Path(__file__).resolve().parents[3] / "docs/examples/signal-starts/receive-signal-a.bpmn"
+    contents = versions.snapshot({sample.name: sample.read_bytes()}, primary=sample.name)
+
+    try:
+        command.upgrade(cfg, "head")
+        reset_engine()
+        create_app()
+        with tenant_session(waiting) as session:
+            editor_id = provision_member(session, tenant_id=waiting, role="editor").id
+            save_model(
+                session, tenant_id=waiting, user_id=editor_id, path="invoices/approval",
+                fixture="invoice_approval_poc.bpmn",
+            )
+        with tenant_session(waiting) as session:
+            instance = workflow.start(
+                session, tenant_id=waiting, user_id=editor_id, process_model_identifier="invoices/approval"
+            )
+            before = (instance.id, instance.status)
+        reset_engine()
+
+        # Downgrading, rather than dropping named objects, also removes what future revisions add.
+        command.downgrade(cfg, previous)
+        with Session(engine) as session, session.begin():
+            assert session.scalars(stamp).all() == [previous]
+            assert not sa.inspect(session.connection()).has_table("task_search_configuration")
+            ensure_tenant(session, tenant_id=idle)
+            for tenant_id in (waiting, idle):
+                versions.initialize(
+                    session, tenant_id, "signals/receiver", contents, status="published", display_name="Receiver"
+                )
+            # The instance predates the signal registry, as in a database first used on 2.0.
+            session.execute(sa.delete(SignalSubscriptionModel))
+            session.execute(sa.delete(SignalRegistryStateModel))
+
+        for _ in range(2):  # the second upgrade must add nothing
+            command.upgrade(cfg, "head")
+            with Session(engine) as session:
+                assert session.scalar(stamp) == ScriptDirectory.from_config(cfg).get_current_head()
+                assert sorted(session.execute(sa.select(
+                    SignalSubscriptionModel.m8f_tenant_id, SignalSubscriptionModel.process_model_identifier,
+                    SignalSubscriptionModel.signal_name, SignalSubscriptionModel.active,
+                )).tuples()) == [
+                    (idle, "signals/receiver", "New customer", True),
+                    (waiting, "signals/receiver", "New customer", True),
+                ]
+                instance = session.scalars(sa.select(ProcessInstanceModel)).one()
+                assert (instance.id, instance.status) == before
+    finally:
+        reset_engine()
+        engine.dispose()
+        with admin_engine.begin() as connection:
+            connection.execute(sa.schema.DropSchema(schema, cascade=True))
