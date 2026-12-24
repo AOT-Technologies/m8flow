@@ -507,6 +507,7 @@ services:
       # The E2E gate builds this target; the production override selects prod.
       target: dev
       args:
+        M8FLOW_TEST_PAIRED_CORE: "${M8FLOW_TEST_PAIRED_CORE:-false}"
         UPSTREAM_TAG: ${UPSTREAM_TAG:-}
         # Shared base image. Override to build/test against a locally-built base.
         PYTHON_BASE: ${PYTHON_BASE:-docker.io/m8flow/m8flow-python-base:ubuntu24.04-py3.12}

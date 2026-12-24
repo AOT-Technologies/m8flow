@@ -118,11 +118,18 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 RUN python -c "from m8flow_telemetry.bootstrap import LoggingHandler; assert LoggingHandler"
 
 FROM dev-dependencies AS dev
+ARG M8FLOW_TEST_PAIRED_CORE=false
 
 RUN userdel -r ubuntu || true; groupadd -r app -g 1000 && useradd -r -u 1000 -g app -d /app -s /bin/bash app
 COPY --chown=app:app . /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system --break-system-packages --no-deps "/app/m8flow-backend"
+
+# Only the throwaway E2E stack opts into the paired core revision before release.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ "$M8FLOW_TEST_PAIRED_CORE" = "true" ]; then \
+      uv pip install --system --break-system-packages -r /app/m8flow-backend/tests/paired-core.txt; \
+    fi
 
 RUN sed -i 's/\r$//' /app/m8flow-backend/bin/run_m8flow_backend.sh \
   && sed -i 's/\r$//' /app/m8flow-backend/bin/run_m8flow_celery_worker.sh \

@@ -69,14 +69,14 @@ jobs:
         run: uv sync --frozen --group dev
 
       - name: Load Alembic revisions
-        run: uv run --frozen alembic -c migrations/alembic.ini heads
+        run: uv run --frozen --with-requirements tests/paired-core.txt alembic -c migrations/alembic.ini heads
 
       - name: Unit tests
-        run: uv run --frozen pytest -q -n auto
+        run: uv run --frozen --with-requirements tests/paired-core.txt pytest -q -n auto
 
       - name: Telemetry compatibility (locked and fresh dependencies)
         run: |
-          uv run --frozen pytest -q ../m8flow-telemetry/tests
+          uv run --frozen --with-requirements tests/paired-core.txt pytest -q ../m8flow-telemetry/tests
           uv run --isolated --no-project --with-editable ../m8flow-telemetry --with pytest \
             pytest -q ../m8flow-telemetry/tests
 
@@ -94,8 +94,9 @@ jobs:
           fi
           postgres_address=$(docker port "$postgres_container" 5432/tcp)
           M8FLOW_TEST_POSTGRES_URI="postgresql+psycopg://postgres:postgres@$postgres_address/postgres" \
-            uv run --frozen pytest -q \
+            uv run --frozen --with-requirements tests/paired-core.txt pytest -q \
               tests/integration/test_message_correlation.py \
+              tests/integration/test_lane_assignment.py \
               tests/integration/test_schema_matches_core.py \
               tests/integration/test_collaboration.py \
               tests/integration/test_collaboration_correlation.py \
@@ -109,9 +110,9 @@ jobs:
               tests/integration/test_seed_complaint.py \
               tests/integration/test_tenant_isolation.py
           M8FLOW_TEST_POSTGRES_URI="postgresql+psycopg://postgres:postgres@$postgres_address/postgres" \
-            uv run --frozen pytest -q tests/integration/test_signal_start_call_activity.py
+            uv run --frozen --with-requirements tests/paired-core.txt pytest -q tests/integration/test_signal_start_call_activity.py
           M8FLOW_TEST_POSTGRES_URI="postgresql+psycopg://postgres:postgres@$postgres_address/postgres" \
-            uv run --frozen pytest -q \
+            uv run --frozen --with-requirements tests/paired-core.txt pytest -q \
               tests/unit/m8flow_backend/test_nats_event_history_permission_migration.py \
               -k revokes_seeded_tenant_admin_event_history
 

@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+# Draft CI only. Replace this preview with the PyPI pin after m8flow-core#102 ships.
+m8flow-core @ https://github.com/AOT-Technologies/m8flow-core/archive/266405e904a1617fd348f2d6562a28d5297c15f1.tar.gz#sha256=b9a30428c5236ccdbda285254cbe1d679e7cf1616125edb19e116a2d80b3896b
