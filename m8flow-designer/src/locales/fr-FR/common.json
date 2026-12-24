@@ -64,6 +64,8 @@
     "waiting": "En attente",
     "suspended": "Suspendue",
     "terminated": "Arrêtée",
+    "cancelling": "Annulation en cours",
+    "cancelled": "Annulée",
     "notStarted": "Non démarrée"
   },
   "modelStatus": {

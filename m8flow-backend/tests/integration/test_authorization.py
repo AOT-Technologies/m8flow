@@ -56,7 +56,8 @@ def test_roles_without_start_grant_cannot_start_a_process(role):
         _start(tenant_id, users[role])
 
     assert (denied.value.status_code, denied.value.error_code) == (403, "permission_denied")
-    assert "process.start" in denied.value.message
+    # The host checks the start grant before core runs (no definition deploy for a denied user).
+    assert denied.value.message == "Not permitted to start this process model"
     assert _instance_count(tenant_id) == 0
 
 

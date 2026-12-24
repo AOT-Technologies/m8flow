@@ -25,6 +25,8 @@ export interface ConfirmDialogProps {
   onOpenChange: (open: boolean) => void
   title: React.ReactNode
   description?: React.ReactNode
+  /** Extra content under the description, such as an optional input. */
+  children?: React.ReactNode
   cancelLabel?: string
   confirmLabel?: string
   /** Called when the confirm action is activated. The dialog itself closes
@@ -90,6 +92,7 @@ function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  children,
   cancelLabel,
   confirmLabel,
   onConfirm,
@@ -122,6 +125,7 @@ function ConfirmDialog({
             {description ? (
               <AlertDialogDescription className="mt-1.5">{description}</AlertDialogDescription>
             ) : null}
+            {children ? <div className="mt-3">{children}</div> : null}
           </div>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -73,6 +73,8 @@
       "processInstanceCompleted": "dokončil(a) proces",
       "processInstanceSuspended": "pozastavil(a) proces",
       "processInstanceTerminated": "ukončil(a) proces",
+      "processInstanceCancelRequested": "požádal(a) o zrušení procesu",
+      "processInstanceCancelled": "zrušil(a) proces",
       "taskCompleted": "dokončil(a) úlohu",
       "taskClaimed": "převzal(a) úkol",
       "taskUnclaimed": "uvolnil(a) úkol",

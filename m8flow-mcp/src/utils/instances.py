@@ -71,7 +71,7 @@ async def _model_instances(
     return rows, True
 
 
-FINISHED_STATUSES = frozenset({"complete", "terminated", "error"})
+FINISHED_STATUSES = frozenset({"complete", "terminated", "cancelled", "error"})
 
 
 async def delete_instance(client: M8flowAPIClient, process_instance_id: int, token: str) -> dict[str, Any]:

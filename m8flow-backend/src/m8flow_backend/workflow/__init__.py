@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text, update
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, not_, or_, select, table, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -78,9 +78,11 @@ _TERMINAL_INSTANCE_STATUSES = frozenset(
         ProcessInstanceStatus.complete.value,
         ProcessInstanceStatus.error.value,
         ProcessInstanceStatus.terminated.value,
+        ProcessInstanceStatus.cancelled.value,
         "complete",
         "error",
         "terminated",
+        "cancelled",
     }
 )
 
@@ -1928,6 +1930,8 @@ def complete(
     )
     if terminal == "complete":
         record_process_instance_terminal(tenant_id, outcome="completed")
+    elif terminal == "cancelled":  # the last human undo task of a cancel
+        record_process_instance_terminal(tenant_id, outcome="cancelled")
     _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
     return result
 
@@ -2395,6 +2399,10 @@ def retry_instance(
                 # Clear partial writes before membership restoration commits.
                 session.rollback()
         _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
+        if _emit_process_instance_terminal_log(
+            session, tenant_id=tenant_id, process_instance_id=instance.id
+        ) == "cancelled":  # retried undo finished a cancel
+            record_process_instance_terminal(tenant_id, outcome="cancelled")
         session.commit()
         return instance
     except BpmnCoreError as exc:
@@ -2432,6 +2440,122 @@ def terminate_instance(
     )
     _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     return instance
+
+
+def cancel_instance(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    user_id: int,
+    reason: str | None = None,
+) -> ProcessInstanceModel:
+    """Cancel an instance: core undoes its completed work, then ends it ``cancelled``.
+
+    The reason is stored host-side (core has no column for it), only when this
+    call actually starts the cancel; repeating a cancel changes nothing. Core
+    holds the instance's row lock until commit, so of two cancels at the same
+    moment the later one finds the first one's row and adds none. If an
+    undo step fails, core flushes the recovery point and ``_map_execution_error``
+    commits it with the reason, so "Retry compensation" can finish the cancel.
+    """
+    from m8flow_backend.models.process_instance_cancellation import (
+        CANCEL_REASON_MAX_LENGTH,
+        ProcessInstanceCancellationModel,
+    )
+
+    reason = (reason or "").strip() or None
+    if reason is not None and len(reason) > CANCEL_REASON_MAX_LENGTH:
+        raise ApiError(
+            "invalid_cancel_reason",
+            f"Cancel reason must be at most {CANCEL_REASON_MAX_LENGTH} characters",
+            400,
+        )
+
+    def store_reason() -> bool:
+        if _was_cancelled(session, tenant_id=tenant_id, process_instance_id=process_instance_id):
+            return False
+        session.add(
+            ProcessInstanceCancellationModel(
+                m8f_tenant_id=tenant_id,
+                process_instance_id=process_instance_id,
+                user_id=user_id,
+                reason=reason,
+            )
+        )
+        session.flush()
+        return True
+
+    try:
+        with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+            instance = api.execute_command(
+                session,
+                api.CancelProcessInstanceCommand(
+                    tenant_id=tenant_id,
+                    process_instance_id=process_instance_id,
+                    user_id=user_id,
+                ),
+            )
+    except BpmnCoreError as exc:
+        if getattr(exc, "compensation_recovery_flushed", False):
+            store_reason()
+            _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
+        raise _map_execution_error(session, exc) from exc
+    if not store_reason():
+        return instance  # a repeated cancel: keep the undo tasks' links, report nothing twice
+    # Retire the stopped flow's links first, then issue links for human undo tasks.
+    _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
+    _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
+    if _emit_process_instance_terminal_log(session, tenant_id=tenant_id, process_instance_id=instance.id) == "cancelled":
+        record_process_instance_terminal(tenant_id, outcome="cancelled")
+    return instance
+
+
+def _was_cancelled(session: Session, *, tenant_id: str, process_instance_id: int) -> bool:
+    """Whether a cancel started: ``cancel_instance`` stores one row, even without a reason."""
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return (
+        session.scalar(
+            select(ProcessInstanceCancellationModel.id)
+            .where(
+                ProcessInstanceCancellationModel.m8f_tenant_id == tenant_id,
+                ProcessInstanceCancellationModel.process_instance_id == process_instance_id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _has_failed_cancel() -> Any:
+    """SQL condition: in error because an undo step of its cancel failed.
+
+    Once a cancel starts, only a failed undo step can put the instance in error.
+    """
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return and_(
+        ProcessInstanceModel.status == ProcessInstanceStatus.error.value,
+        exists().where(
+            ProcessInstanceCancellationModel.m8f_tenant_id == ProcessInstanceModel.m8f_tenant_id,
+            ProcessInstanceCancellationModel.process_instance_id == ProcessInstanceModel.id,
+        ),
+    )
+
+
+def latest_cancel_reason(session: Session, *, tenant_id: str, process_instance_id: int) -> str | None:
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return session.scalar(
+        select(ProcessInstanceCancellationModel.reason)
+        .where(
+            ProcessInstanceCancellationModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceCancellationModel.process_instance_id == process_instance_id,
+        )
+        .order_by(ProcessInstanceCancellationModel.id.desc())
+        .limit(1)
+    )
 
 
 def _delete_compensation_journal(session: Session, *, tenant_id: str, process_instance_id: int) -> None:
@@ -2476,8 +2600,8 @@ def delete_instance(
 ) -> int:
     """Permanently delete one *finished* process instance and its run data.
 
-    Only complete / terminated / error instances can be deleted; an active or
-    suspended one must be terminated first (409 otherwise), so deletion never
+    Only complete / terminated / cancelled / error instances can be deleted; an
+    active, suspended or cancelling one must be terminated first (409 otherwise), so deletion never
     races a running workflow. Core has no delete command, so this removes the
     instance through the ORM: the ProcessInstanceModel relationships cascade
     to tasks, human tasks (and their potential owners), events, metadata and
@@ -2488,6 +2612,7 @@ def delete_instance(
     from sqlalchemy import delete as sql_delete
 
     from m8flow_backend.models.external_form_request import ExternalFormRequestModel
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
     from m8flow_backend.models.native import (
         ProcessInstanceFileDataModel,
         TaskDraftDataModel,
@@ -2501,7 +2626,8 @@ def delete_instance(
         raise ApiError(
             "process_instance_not_finished",
             f"Process instance is {_instance_status_value(instance.status)}; "
-            "only complete, terminated or error instances can be deleted. Terminate it first.",
+            "only complete, terminated, cancelled or error instances can be deleted. "
+            "Terminate it first.",
             409,
         )
     _delete_compensation_journal(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
@@ -2510,6 +2636,7 @@ def delete_instance(
         TaskInstructionsForEndUserModel,
         ProcessInstanceFileDataModel,
         ExternalFormRequestModel,
+        ProcessInstanceCancellationModel,
         ProcessInstanceCalledReleases,
     ):
         session.execute(
@@ -3090,6 +3217,7 @@ def list_instances_for_designer(
     scope: str | None = None,
     user_id: int | None = None,
     completed_today: bool = False,
+    has_failed_cancel: bool | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Process Instances page (m8flow-designer). Real filters/pagination —
     NOT a wrapper around `list_instances`/`ListProcessInstancesQuery`
@@ -3140,6 +3268,8 @@ def list_instances_for_designer(
             stmt = stmt.where(ProcessInstanceModel.status == status)
         if completed_today:
             stmt = stmt.where(_completed_today_clause())
+        if has_failed_cancel is not None:
+            stmt = stmt.where(_has_failed_cancel() if has_failed_cancel else not_(_has_failed_cancel()))
         if started_by:
             from m8flow_backend.identity import TIMER_SYSTEM_USERNAME
 
@@ -3167,7 +3297,7 @@ def list_instances_for_designer(
     relation = (
         (_started_by(user_id), _assigned_to(user_id)) if user_id is not None else (sa_false(), sa_false())
     )
-    stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation))
+    stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation, _has_failed_cancel()))
     order_by = _INSTANCE_SORTS.get(sort or "", _INSTANCE_SORTS["newest"])()
     stmt = stmt.order_by(*order_by).limit(capped_per_page).offset(
         (capped_page - 1) * capped_per_page
@@ -3175,7 +3305,7 @@ def list_instances_for_designer(
 
     rows: list[dict[str, Any]] = []
     display_names: dict[tuple[str, str], str] = {}
-    for instance, username, started_by_me, assigned_to_me in session.execute(stmt):
+    for instance, username, started_by_me, assigned_to_me, failed_cancel in session.execute(stmt):
         rows.append(
             {
                 "id": instance.id,
@@ -3183,6 +3313,7 @@ def list_instances_for_designer(
                 "process_model_identifier": instance.process_model_identifier,
                 "process_model_display_name": _display_name_for_row(instance, display_names),
                 "status": instance.status,
+                "has_failed_cancel": bool(failed_cancel),
                 "started_by": _started_by_display_name(username),
                 "started_at": _iso_datetime(instance.started_at),
                 "ended_at": _iso_datetime(instance.ended_at),
@@ -3675,9 +3806,13 @@ def get_instance_detail_for_designer(
 
     error_message = None
     has_failed_compensation = False
+    has_failed_cancel = False
     if instance.status == ProcessInstanceStatus.error.value:
         has_failed_compensation = _has_failed_compensation(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
+        )
+        has_failed_cancel = bool(
+            session.scalar(select(_has_failed_cancel()).where(ProcessInstanceModel.id == process_instance_id))
         )
         error_message = _unhandled_error_message(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
@@ -3701,6 +3836,7 @@ def get_instance_detail_for_designer(
         "called_process": called_process,
         "error_message": error_message,
         "has_failed_compensation": has_failed_compensation and _compensation_only_retry_command() is not None,
+        "has_failed_cancel": has_failed_cancel,
     }
 
 
@@ -4119,6 +4255,10 @@ def list_instance_events_for_designer(
                 "occurred_at": _iso_datetime(event.occurred_at),
             }
         )
+        if event.event_type == "process_instance_cancel_requested":
+            rows[-1]["reason"] = latest_cancel_reason(
+                session, tenant_id=tenant_id, process_instance_id=process_instance_id
+            )
     for task, bpmn_process, task_name, task_identifier, task_type_ in session.execute(task_stmt):
         synthesized_type = _TASK_EVENT_BY_STATE[task.state]
         if (task.guid, synthesized_type) in seen:

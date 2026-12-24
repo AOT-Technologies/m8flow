@@ -111,14 +111,23 @@ review task is ready (blue) in the Approvers lane, so it waits for that group:
        alt="A leave request instance where the submitted request is complete and the review task waits for the Approvers group.">
 </p>
 
-## Suspend, resume, and terminate
+## Suspend, resume, terminate, and cancel
 
-You can change the course of a live instance in three ways:
+You can change the course of a live instance in four ways:
 
 - **Suspend** pauses the instance. Its tasks can't be completed until it
   resumes.
 - **Resume** continues a suspended instance.
 - **Terminate** ends the instance for good. It can't continue afterwards.
+- **Cancel** undoes the instance's completed work, then ends it as
+  `cancelled`. The compensation handlers of completed activities run, newest
+  first. While a handler waits for a person or a timer, the instance is
+  `cancelling`. If a handler fails, the instance moves to `error`, and
+  **Retry compensation** finishes the cancel. An instance with nothing to undo
+  is cancelled at once. Open tasks and external-form links close. A cancelled
+  instance can't be resumed or retried. Resume a suspended instance before
+  you cancel it. You can give a reason, which the
+  **Events** tab shows with the user who cancelled.
 
 Each change is recorded as a process instance event, listed on the
 **Events** tab of the instance.
