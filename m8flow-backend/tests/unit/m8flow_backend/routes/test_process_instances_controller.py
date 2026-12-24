@@ -1462,6 +1462,10 @@ def test_retry_is_scoped_to_the_selected_organization(client, db_session, monkey
         switch_mode=SwitchMode.COOKIE_ONLY,
     )
     monkeypatch.setattr("m8flow_backend.integrations.auth.get_auth_provider", lambda: provider)
+    # This test covers tenant scoping; the stub provider has no live directory.
+    monkeypatch.setattr(
+        "m8flow_backend.identity.refresh_directory_task_memberships", lambda *_a, **_k: None
+    )
     # Use the host-scoped cookie set by finalization for both switches.
     client.delete_cookie(SELECTED_TENANT_COOKIE_NAME)
     client.set_cookie("access_token", token)

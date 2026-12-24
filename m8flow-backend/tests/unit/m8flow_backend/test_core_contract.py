@@ -212,6 +212,8 @@ def test_host_authorization_command_keys_match_core():
     assert authorization._TASK_TENANT_COMMAND_KEYS == {
         api.TASK_OVERRIDE_COMMAND,
         api.TASK_CROSS_GROUP_COMMAND,
+        api.TASK_ANY_REASSIGN_COMMAND,
+        api.TASK_GROUP_REASSIGN_COMMAND,
     }
     assert authorization._LIFECYCLE_COMMAND_KEYS == {
         api.PROCESS_SUSPEND_COMMAND,
