@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -372,6 +372,61 @@ def correlate_message(
         raise map_bpmn_error(exc) from exc
 
 
+def _core_facts(function: Callable[..., Any], session: Session, **kwargs: Any) -> Any:
+    try:
+        return function(session, **kwargs)
+    except BpmnCoreError as exc:
+        raise map_bpmn_error(exc) from exc
+
+
+def write_process_model_facts(
+    session: Session,
+    *,
+    tenant_id: str,
+    user_id: int,
+    process_model_identifier: str,
+    values: dict[str, Any],
+    key: str | None = None,
+    delivery_id: str | None = None,
+) -> api.FactWriteResult:
+    """Save pushed facts; core queues a start for each condition that turns true."""
+    return _core_facts(
+        api.write_process_model_facts,
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        values=values,
+        key=key,
+        delivery_id=delivery_id,
+        source="push",
+        source_ref=str(user_id),
+    )
+
+
+def list_process_model_facts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_facts, session, **kwargs)
+
+
+def list_process_model_fact_log(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_fact_log, session, **kwargs)
+
+
+def list_conditional_starts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_conditional_starts, session, **kwargs)
+
+
+def list_fact_sources(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_fact_sources, session, **kwargs)
+
+
+def save_fact_source(session: Session, **kwargs: Any):
+    return _core_facts(api.save_fact_source, session, **kwargs)
+
+
+def delete_fact_source(session: Session, **kwargs: Any) -> None:
+    _core_facts(api.delete_fact_source, session, **kwargs)
+
+
 def import_definition(
     session: Session,
     *,
@@ -563,6 +618,16 @@ def reconcile_process_model_timer_starts(
     if not definition_ids:
         return
 
+    # Conditional starts watch facts only for the published definition. Core
+    # starts keys whose condition is already true and keeps per-model memory.
+    published = status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+    api.reconcile_conditional_starts(
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        active_definition_ids=[active_definition_id] if published and active_definition_id is not None else [],
+    )
+
     jobs_to_remove = delete(SchedulerJobModel).where(
         SchedulerJobModel.m8f_tenant_id == tenant_id,
         SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
@@ -694,7 +759,10 @@ def deploy_release(
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
         # A start's bootstrap deploys an existing release; publish and resume are authoring.
-        versioned.validate_bpmn(xml, authoring=resume or not bootstrap)
+        authoring = resume or not bootstrap
+        root = versioned.validate_bpmn(xml, authoring=authoring)
+        if authoring:
+            _reject_conditional_start_calls(root)
         dmn = versioned.dmn_xml(entry.contents, xml)
         digest = versions.definition_digest(entry, name)
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
@@ -738,6 +806,33 @@ def deploy_release(
             session.delete(job)
     _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=current_ids)
     session.flush()
+    # Like timer starts, every BPMN file of the release watches facts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=sorted(current_ids),
+    )
+
+
+def _reject_conditional_start_calls(root) -> None:
+    """Refuse a conditional start on a process that contains a Call Activity.
+
+    Core's scheduler starts these instances without a Call Activity resolver,
+    so every start would fail.
+    ponytail: drop once core's scheduler run accepts a resolver.
+    """
+    bpmn = f"{{{_BPMN_MODEL_NS}}}"
+    for process in root.iter(f"{bpmn}process"):
+        call = next(process.iter(f"{bpmn}callActivity"), None)
+        if call is None:
+            continue
+        for start in process.findall(f"{bpmn}startEvent"):
+            if start.find(f"{bpmn}conditionalEventDefinition") is not None:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Conditional start event '{start.get('id')}' can't start process '{process.get('id')}' "
+                    f"because it contains Call Activity '{call.get('id')}'. "
+                    "Conditional starts don't support Call Activities yet.",
+                    400,
+                )
 
 
 def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
@@ -757,6 +852,39 @@ def disable_model_start_events(session: Session, *, tenant_id: str, model_id: st
         session.delete(job)
     _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set())
     session.flush()
+    # A paused or deleted model stops watching facts and drops queued starts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=[],
+    )
+
+
+def forget_model_facts(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Drop a deleted model's fact sources, facts and start memory.
+
+    Otherwise its sources keep polling, and a new model at the same path
+    inherits facts and results it never had. The fact log stays as history,
+    without delivery ids, so a sender can use them again for the new model.
+    Call after ``disable_model_start_events``: it finds queued starts by their
+    start memory.
+    """
+    from m8flow_core.models.conditional_starts import (
+        ConditionalStartStateModel,
+        ProcessModelFactLogModel,
+        ProcessModelFactModel,
+    )
+
+    for source in list_fact_sources(session, tenant_id=tenant_id, process_model_identifier=model_id):
+        delete_fact_source(session, tenant_id=tenant_id, process_model_identifier=model_id, name=source.name)
+    for row in (ProcessModelFactModel, ConditionalStartStateModel):
+        session.execute(delete(row).where(row.m8f_tenant_id == tenant_id, row.process_model_identifier == model_id))
+    session.execute(
+        update(ProcessModelFactLogModel)
+        .where(
+            ProcessModelFactLogModel.m8f_tenant_id == tenant_id,
+            ProcessModelFactLogModel.process_model_identifier == model_id,
+        )
+        .values(delivery_id=None)
+    )
 
 
 def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
@@ -4500,7 +4628,10 @@ def _run_due_bounded(
                 signal_limit = min(signal_limit, queue_limit)
             processed += len(api.execute_command(
                 session,
-                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=signal_limit),
+                api.RunSignalDeliveriesCommand(
+                    tenant_id=tenant_id, now=now, limit=signal_limit,
+                    call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+                ),
             ))
         # Reuse the signal reservation when it was not needed, but do not
         # repoll a scheduler queue that already returned an underfilled batch.
