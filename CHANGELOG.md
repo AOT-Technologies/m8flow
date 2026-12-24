@@ -24,6 +24,8 @@ after you upgrade.
 
 ### Fixed
 
+* A lane can list several groups or users, separated by commas, such as `Approvers, Finance, bob`. Its tasks go to the members of every listed group and to every listed user; before, a lane that listed more than one group assigned its tasks to nobody. Saving or publishing a BPMN file returns `lane_warnings` with the lane names that match no group or user of the tenant, and the designer shows them. Assignment needs an `m8flow-core` release that includes this fix. See [Lanes and task owners](docs/reference/bpmn-support.md#lanes-and-task-owners).
+
 * With `m8flow-core` `1.1.0b9`, collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings. Internal messages select the matching receiver within the shared collaboration group. External delivery accepts `collaborationCorrelationKey`, and Designer preserves qualified correlation references on XML import and export. See [the beta 9 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b9).
 
 * Saving or creating a model from a template now supports inline compensation handlers in regular embedded subprocesses. The backend uses `m8flow-core` 1.1.0b9 to validate these models and run their undo handlers after the containing subprocess completes. The host migration adds the core start-state tables for existing databases.

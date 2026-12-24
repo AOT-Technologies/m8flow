@@ -72,7 +72,7 @@
     "paused": "Pausiert"
   },
   "modelVersions": {
-    "laneGroupsMissing": "Lane-Gruppen nicht gefunden: {{groups}}. Aufgaben in diesen Lanes haben keinen Besitzer.",
+    "laneGroupsMissing": "Lane-Namen ohne passende Gruppe oder passenden Benutzer: {{groups}}. Aufgaben in diesen Lanes haben keinen Besitzer.",
     "history": "Versionsverlauf",
     "historyDescription": "Zeigen Sie den Entwurf und frühere veröffentlichte Versionen dieses Prozesses an.",
     "version": "V{{version}}",

@@ -72,7 +72,7 @@
     "paused": "Paused"
   },
   "modelVersions": {
-    "laneGroupsMissing": "Lane groups not found: {{groups}}. Tasks in these lanes will have no owner.",
+    "laneGroupsMissing": "Lane names that match no group or user: {{groups}}. Tasks in these lanes will have no owner.",
     "history": "Version History",
     "historyDescription": "View the draft and previously published versions of this process.",
     "version": "V{{version}}",

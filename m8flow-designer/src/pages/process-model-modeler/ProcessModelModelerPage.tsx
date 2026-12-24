@@ -508,6 +508,9 @@ export default function ProcessModelModelerPage() {
       );
       fileRevision.current = result.working_revision ?? undefined;
       updateVersion(result);
+      setLaneWarning(result.lane_warnings?.length
+        ? t('common.modelVersions.laneGroupsMissing', { groups: result.lane_warnings.join(', ') })
+        : null);
       const stillDirty = canvasRef.current.markSaved(baseline);
       setSavePhase(stillDirty ? 'dirty' : 'saved');
     } catch (err) {
@@ -516,7 +519,7 @@ export default function ProcessModelModelerPage() {
       setSavePhase('error');
       setTimeout(() => setSavePhase('dirty'), ERROR_FLASH_MS);
     }
-  }, [modifiedId, file, effectiveTenantId, canManageCatalog, updateVersion]);
+  }, [modifiedId, file, effectiveTenantId, canManageCatalog, updateVersion, t]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

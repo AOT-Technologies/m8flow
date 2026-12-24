@@ -74,7 +74,7 @@
     "paused": "Pozastaveno"
   },
   "modelVersions": {
-    "laneGroupsMissing": "Skupiny drah nebyly nalezeny: {{groups}}. Úlohy v těchto drahách nebudou mít vlastníka.",
+    "laneGroupsMissing": "Názvy drah, které neodpovídají žádné skupině ani uživateli: {{groups}}. Úlohy v těchto drahách nebudou mít vlastníka.",
     "history": "Historie verzí",
     "historyDescription": "Zobrazte koncept a dříve publikované verze tohoto procesu.",
     "version": "V{{version}}",

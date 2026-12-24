@@ -81,6 +81,14 @@ decides who can complete it from the BPMN lane: each lane maps to a group,
 and the group's members are the task's candidates. When there's no lane, the
 process initiator is the candidate.
 
+A lane name can list several groups or users, separated by commas, for
+example `Approvers, Finance, bob`. The task goes to the members of every
+listed group and to every listed user, and any one of them can complete it.
+See [Lanes and task owners](../reference/bpmn-support.md#lanes-and-task-owners)
+for the exact matching rules. When you save or publish a model, the designer
+warns about lane names that match no group or user, because tasks in those
+lanes would have no owner.
+
 A user task binds to a form schema file: a JSON Schema file in the process
 model, with an optional companion UI schema file. The designer renders the
 form from these files.

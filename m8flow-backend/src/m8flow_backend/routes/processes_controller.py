@@ -742,6 +742,13 @@ def get_process_model_file(modified_process_model_identifier: str, file_name: st
     return response
 
 
+def _saved_file_lane_warnings(tenant_id: str, file_name: str, content: bytes | None) -> list[str]:
+    """Warn on save, not only on publish, about lane names that match nothing."""
+    if not content or not file_name.lower().endswith(".bpmn"):
+        return []
+    return unknown_lane_groups(tenant_id, content)
+
+
 @handle_api_errors
 @require_permission(
     uri="/process-models",
@@ -767,6 +774,7 @@ def put_process_model_file(modified_process_model_identifier: str, file_name: st
     row = versioned.write_file(model, file_name, content)
     row.update(versions.fields(session, model))
     session.commit()
+    row["lane_warnings"] = _saved_file_lane_warnings(tenant_id, file_name, content)
     return success_response(row, 200)
 
 
@@ -803,6 +811,7 @@ def create_process_model_file(modified_process_model_identifier: str, body: dict
     row = versioned.create_file(model, file_name.strip(), content)
     row.update(versions.fields(session, model))
     session.commit()
+    row["lane_warnings"] = _saved_file_lane_warnings(tenant_id, file_name.strip(), content)
     return success_response(row, 201)
 
 

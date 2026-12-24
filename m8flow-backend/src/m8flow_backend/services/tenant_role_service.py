@@ -1305,14 +1305,16 @@ def unknown_lane_groups(tenant_id: str, bpmn_xml: str | bytes) -> list[str]:
 
     try:
         root = SafeElementTree.fromstring(bpmn_xml)
+        lane_names = [(lane.get("name") or "").strip() for lane in root.iter(_BPMN_LANE_TAG)]
+        if not any(lane_names):
+            return []
         _tenant, organization_id = _organization_for_tenant(tenant_id)
         tenant_ref = TenantRef(id=organization_id)
         directory = _directory_admin()
         groups = directory.list_groups(tenant_ref)
         known = {str(group.identifier).strip().strip("/").split("/")[-1].strip().casefold() for group in groups}
         listed: dict[str, str] = {}
-        for lane in root.iter(_BPMN_LANE_TAG):
-            lane_name = (lane.get("name") or "").strip()
+        for lane_name in lane_names:
             if lane_name.casefold() in known:
                 continue
             # Same split as core's lane_group_names.

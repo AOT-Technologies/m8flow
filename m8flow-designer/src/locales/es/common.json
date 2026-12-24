@@ -73,7 +73,7 @@
     "paused": "En pausa"
   },
   "modelVersions": {
-    "laneGroupsMissing": "No se encontraron los grupos de carril: {{groups}}. Las tareas de estos carriles no tendrán propietario.",
+    "laneGroupsMissing": "Nombres de carril que no coinciden con ningún grupo ni usuario: {{groups}}. Las tareas de estos carriles no tendrán propietario.",
     "history": "Historial de versiones",
     "historyDescription": "Consulta el borrador y las versiones publicadas anteriormente de este proceso.",
     "version": "V{{version}}",

@@ -3163,9 +3163,10 @@ paths:
                         type: array
                         items: {type: string}
                         description: >-
-                          Group names listed in the model's lanes (comma-separated
-                          per lane) that match no directory group of the tenant.
-                          Tasks in those lanes would have no owner. Advisory only.
+                          Names listed in the model's lanes (comma-separated per
+                          lane) that match no directory group and no member of the
+                          tenant. Tasks in those lanes would have no owner.
+                          Advisory only.
         "409":
           description: Stale revision or paused process
         "428":
@@ -7191,6 +7192,14 @@ components:
         updated_at:
           type: string
           format: date-time
+        lane_warnings:
+          type: array
+          items: {type: string}
+          description: >-
+            For a saved BPMN file: names listed in its lanes (comma-separated per
+            lane) that match no directory group and no member of the tenant.
+            Tasks in those lanes would have no owner. Advisory only; empty for
+            other files.
 
     ProcessModelFileCreateRequest:
       type: object

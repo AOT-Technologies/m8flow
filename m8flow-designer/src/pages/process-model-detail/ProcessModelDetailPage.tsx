@@ -200,7 +200,10 @@ export default function ProcessModelDetailPage() {
         onAddFile={
           canCreateModelFile
             ? async (input) => {
-                await createProcessModelFile(modifiedId, input, tenantId, detail.working_revision);
+                const created = await createProcessModelFile(modifiedId, input, tenantId, detail.working_revision);
+                setLaneWarning(created.lane_warnings?.length
+                  ? t('common.modelVersions.laneGroupsMissing', { groups: created.lane_warnings.join(', ') })
+                  : '');
                 setDetail(await fetchProcessModelDetail(modifiedId, tenantId));
               }
             : undefined

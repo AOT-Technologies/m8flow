@@ -126,6 +126,9 @@ def test_versioned_model_publishes_and_restores_saved_drafts(client, db_session,
     assert saved.status_code == 200, saved.json
     assert saved.json["draft_version"] == 2
     assert saved.json["has_unpublished_changes"] is True
+    # Saving a BPMN file warns about unmatched lane names too, not only publish.
+    assert saved.json["lane_warnings"] == ["Ghost"]
+    assert lane_checks[-1] == ("t1", xml.replace(b'name="Task"', b'name="Second"'))
     unchanged = client.put(file_path, headers=revision(saved), content_type="application/octet-stream",
                            data=xml.replace(b'name="Task"', b'name="Second"'))
     assert unchanged.json["working_revision"] == saved.json["working_revision"]

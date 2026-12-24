@@ -588,6 +588,20 @@ def test_sample_multi_group_lanes_reports_only_the_unknown_name(monkeypatch):
     assert roles.unknown_lane_groups("t1", sample.read_bytes()) == ["ghost"]
 
 
+def test_unknown_lane_groups_skips_the_directory_without_named_lanes(monkeypatch):
+    def boom():
+        raise AssertionError("directory must not be called")
+
+    monkeypatch.setattr(roles, "_directory_admin", boom)
+    monkeypatch.setattr(roles, "_organization_for_tenant", lambda tenant_id: boom())
+    bpmn = b"""<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="p"><bpmn:laneSet id="ls"><bpmn:lane id="l0" /></bpmn:laneSet></bpmn:process>
+</bpmn:definitions>"""
+
+    assert roles.unknown_lane_groups("t1", bpmn) == []
+
+
 def test_unknown_lane_groups_is_empty_when_the_directory_fails(monkeypatch, caplog):
     def boom(tenant_id):
         raise ApiError("organization_not_found", "missing\nforged error", 404)
