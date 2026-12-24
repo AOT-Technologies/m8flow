@@ -102,6 +102,7 @@ jobs:
               tests/integration/test_signal_gateway.py \
               tests/integration/test_conditional_start.py \
               tests/integration/test_conditional_start_scenarios.py \
+              tests/integration/test_error_escalation_events.py \
               tests/integration/test_data_stores.py \
               tests/integration/test_signal_broadcast.py \
               tests/integration/test_scheduler.py \

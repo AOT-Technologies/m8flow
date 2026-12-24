@@ -395,7 +395,7 @@ never catches an escalation, and an escalation catcher never catches an error.
 | Situation | What happens |
 |---|---|
 | An escalation nothing catches | It's ignored and the flow continues. |
-| An error end event nothing catches | That path ends, like a plain end event. |
+| An error end event nothing catches | The error propagates out of the process, the instance enters the error state, and the following flow does not run. |
 | Caught by an interrupting catcher (an error catcher, or an escalation catcher without `isInterrupting="false"` / `cancelActivity="false"`) | The rest of the caught scope is cancelled, including waiting user tasks, and the handler runs in its place. |
 | Caught by a non-interrupting escalation catcher | The handler runs beside the main path, which keeps going. |
 

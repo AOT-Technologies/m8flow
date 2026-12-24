@@ -91,7 +91,7 @@
       "loadError": "Verfügbarkeit des erneuten Versuchs konnte nicht geladen werden",
       "actionError": "Die fehlgeschlagene Aufgabe konnte nicht erneut ausgeführt werden",
       "refreshError": "Der Wiederholungsversuch wurde verarbeitet, aber die Prozessinstanz konnte nicht aktualisiert werden. Laden Sie die Seite neu, um den aktuellen Status zu prüfen.",
-      "unavailable": "Dieser Aufgabenausfuhrung kann nicht erneut versucht werden.",
+      "unavailable": "Diese Aufgabenausführung kann nicht erneut versucht werden.",
       "count": "{{used}} von {{limit}} manuellen Wiederholungen verwendet ({{remaining}} übrig)",
       "history": "Verlauf der Wiederholungsversuche",
       "attempt": "Versuch {{number}}: {{outcome}} um {{started}}",
@@ -99,22 +99,22 @@
       "confirmTitle": "Diese Aufgabe erneut ausführen?",
       "confirmDescription": "Die fehlgeschlagene Aufgabe wird in derselben Prozessinstanz erneut ausgeführt. Externe Auswirkungen des vorherigen Versuchs können erneut auftreten.",
       "outcomes": {
-        "running": "lauuft",
+        "running": "wird ausgeführt",
         "succeeded": "erfolgreich",
         "failed": "fehlgeschlagen"
       },
       "reasons": {
         "process_not_in_error": "Die Prozessinstanz befindet sich nicht mehr im Status Error.",
-        "workflow_state_missing": "Der für den erneuten Versuch erforderliche Workflow-Status ist nicht verfugbar.",
-        "task_run_unknown": "Diese Aufgabenausfuhrung wurde nicht gefunden.",
-        "task_run_not_currently_failed": "Diese Aufgabenausfuhrung ist nicht mehr die fehlgeschlagene Aufgabe.",
-        "multiple_failed_runs": "Vor einem erneuten Versuch mussen mehrere fehlgeschlagene Ausführungen geprüft werden.",
+        "workflow_state_missing": "Der für den erneuten Versuch erforderliche Workflow-Status ist nicht verfügbar.",
+        "task_run_unknown": "Diese Aufgabenausführung wurde nicht gefunden.",
+        "task_run_not_currently_failed": "Diese Aufgabenausführung ist nicht mehr fehlgeschlagen.",
+        "multiple_failed_runs": "Mehrere fehlgeschlagene Ausführungen müssen vor dem erneuten Versuch geprüft werden.",
         "unsupported_task_type": "Nur fehlgeschlagene Service Tasks und Script Tasks können erneut ausgeführt werden.",
-        "definition_unavailable": "Die für den erneuten Versuch erforderliche Prozessdefinition ist nicht verfugbar.",
+        "definition_unavailable": "Die für den erneuten Versuch erforderliche Prozessdefinition ist nicht verfügbar.",
         "retry_limit_reached": "Das Limit für manuelle Wiederholungen wurde erreicht.",
         "retry_disabled": "Manuelle Wiederholungen sind für diese Aufgabe deaktiviert.",
-        "checkpoint_missing": "Der gespeicherte Checkpoint für den erneuten Versuch ist nicht verfugbar.",
-        "checkpoint_invalid": "Der gespeicherte Checkpoint kann nicht für den erneuten Versuch verwendet werden."
+        "checkpoint_missing": "Der gespeicherte Prüfpunkt für den erneuten Versuch ist nicht verfügbar.",
+        "checkpoint_invalid": "Der gespeicherte Prüfpunkt kann für den erneuten Versuch nicht verwendet werden."
       }
     },
     "meta": {

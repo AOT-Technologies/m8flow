@@ -20,6 +20,8 @@ after you upgrade.
 
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
 
+* Failed Service Tasks and Script Tasks can be manually retried in the same process instance. Retry counts are tracked per task execution, with a default limit of three and an optional per-task BPMN override. Each attempt is durably recorded before the task runs and appears in the instance retry history.
+
 * Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
 
 ### Changed
@@ -32,7 +34,7 @@ after you upgrade.
 
 ### Fixed
 
-* The backend uses `m8flow-core` 1.1.0b16. Files with one executable pool next to other pools publish and start as a single process again, and users named in `lane_owners` no longer join the lane's group. Run the host migration before restarting the services; see [the beta 16 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b16).
+* The backend uses `m8flow-core` 1.1.0b17. Uncaught BPMN Error End Events now put the instance into the error state instead of ending their path like plain End Events. This version also includes the beta 16 fixes for files with one executable pool next to other pools and users named in `lane_owners`. See [the beta 17 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b17).
 
 * Since `m8flow-core` 1.1.0b14, a process that begins with a signal can contain Call Activities, and invalid timer-start `timeCycle` values are rejected on publish. Run the host migration before restarting the services; see [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
 

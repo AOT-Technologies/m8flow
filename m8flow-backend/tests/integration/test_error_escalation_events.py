@@ -121,10 +121,10 @@ def test_a_uncaught_escalation_is_ignored_and_the_flow_continues():
     assert _completed(states, "After")
 
 
-def test_b_uncaught_error_end_event_ends_its_path():
+def test_b_uncaught_error_end_event_fails_the_instance_and_stops_its_path():
     status, _, states = _outcome(*_start(ERROR_END))
-    assert status == "complete"
-    assert _completed(states, "After")
+    assert status == "error"
+    assert not _completed(states, "After")
 
 
 def test_c_error_event_subprocess_handles_the_error_and_interrupts_the_main_path():

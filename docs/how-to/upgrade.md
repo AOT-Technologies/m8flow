@@ -144,6 +144,13 @@ reservation: the attempt is committed before the failed task is re-executed, so
 a later workflow error or request rollback cannot restore that attempt to the
 retry allowance after an external side effect may have occurred.
 
+This release also propagates an uncaught BPMN Error End Event as an instance
+error; the following flow no longer runs as though the event were a plain end
+event. If a model relied on that previous behavior, add a matching error
+boundary event or error event subprocess to handle the error. If the model is
+intended to end normally without error handling, replace the Error End Event
+with a plain End Event.
+
 ## Upgrade to m8flow-core 1.1.0b16
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
