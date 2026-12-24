@@ -136,6 +136,20 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b15
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Install
+the beta 15 backend and apply the host Alembic migrations through
+`task_search_variables` before restarting the services. This release adds
+manual retry of failed Service Tasks and Script Tasks in the same process
+instance, with a default limit of three attempts and an optional per-task BPMN
+override.
+
+Core saves the checkpoint needed for retry when a supported task fails.
+Instances that entered Error before this upgrade have no checkpoint, so they
+cannot be retried with the new action. They remain in Error; the upgrade does
+not reconstruct a checkpoint or replay them automatically.
+
 ## Upgrade to m8flow-core 1.1.0b14
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the

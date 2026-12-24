@@ -247,7 +247,7 @@ permissions:
   retry-failed-task-runs:
     groups: ["tenant-admin", "editor"]
     actions: [execute]
-    uri: /process-instances/*
+    uri: /process-instances/*/task-runs/*/retry
     command: task.retry
   terminate-process-instances:
     groups: ["tenant-admin", "editor"]

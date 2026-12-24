@@ -29,7 +29,7 @@ export type ProcessInstanceEventsTableProps = {
 
 const PER_PAGE_OPTIONS = [25, 50, 100];
 const DEFAULT_PER_PAGE = 50;
-const FAILED_EVENT_TYPES = new Set(['task_failed', 'process_instance_error']);
+const FAILED_EVENT_TYPES = new Set(['task_failed', 'process_instance_error', 'task_retry_failed']);
 /** Events whose task finished at that moment — the backend accepts only
  * COMPLETED / ERROR tasks for `to_task_guid`. */
 const TIME_TRAVEL_EVENT_TYPES = new Set(['task_completed', 'task_failed']);
@@ -157,13 +157,23 @@ export function ProcessInstanceEventsTable({
       width: 'minmax(0,140px)',
       render: (event) => {
         const failed = FAILED_EVENT_TYPES.has(event.event_type);
+        const eventLabel =
+          event.retry_attempt_number != null
+            ? t('processInstances.detail.retry.attempt', {
+                number: event.retry_attempt_number,
+                outcome: t(`processInstances.detail.retry.outcomes.${event.retry_outcome}`, {
+                  defaultValue: event.retry_outcome ?? event.event_type,
+                }),
+                started: formatEventTimestamp(event.occurred_at),
+              })
+            : event.event_type;
         const pill = (
           <Pill
             tone={failed ? 'error' : 'success'}
             dot={false}
             className="min-w-0 max-w-full whitespace-normal text-left leading-tight"
           >
-            <span className="min-w-0 break-all">{event.event_type}</span>
+            <span className="min-w-0 break-all">{eventLabel}</span>
           </Pill>
         );
         if (event.assignment) {
@@ -184,7 +194,7 @@ export function ProcessInstanceEventsTable({
         return (
           <button
             type="button"
-            title={t('processInstances.events.hasError')}
+            title={event.retry_attempt_number != null ? eventLabel : t('processInstances.events.hasError')}
             className="inline-flex min-w-0 max-w-full items-center gap-1"
             onClick={() => setErrorEvent(event)}
           >
@@ -270,7 +280,12 @@ export function ProcessInstanceEventsTable({
           <DataTable
             columns={columns}
             rows={events}
-            getRowKey={(event) => event.id ?? `task-${event.task_guid}-${event.event_type}`}
+            getRowKey={(event) =>
+              event.id
+              ?? (event.retry_attempt_number != null
+                ? `retry-${event.task_guid}-${event.retry_attempt_number}`
+                : `task-${event.task_guid}-${event.event_type}`)
+            }
             emptyState=""
             minWidth="1080px"
           />

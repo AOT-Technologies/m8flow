@@ -34,6 +34,7 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
   const [availability, setAvailability] = useState<TaskRetryAvailability | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -44,6 +45,7 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
     setAvailability(null);
     setLoadError(null);
     setRetryError(null);
+    setRefreshError(null);
     fetchTaskRetryAvailability(instanceId, taskRunId, tenantId)
       .then((result) => {
         if (!cancelled) setAvailability(result);
@@ -63,12 +65,9 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
     if (retrying || !availability?.available) return;
     setRetrying(true);
     setRetryError(null);
+    setRefreshError(null);
     try {
       await retryFailedTaskRun(instanceId, taskRunId, tenantId);
-      setConfirming(false);
-      await onRetried();
-      const updated = await fetchTaskRetryAvailability(instanceId, taskRunId, tenantId);
-      setAvailability(updated);
     } catch (error: unknown) {
       setRetryError(error instanceof Error ? error.message : t('processInstances.detail.retry.actionError'));
       setConfirming(false);
@@ -82,6 +81,19 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
       } catch {
         // Keep the original retry error visible if the follow-up read also fails.
       }
+      setRetrying(false);
+      return;
+    }
+
+    // The retry is committed. Keep it distinct from the best-effort reads that
+    // update the page afterward, so a refresh failure cannot invite a duplicate retry.
+    setConfirming(false);
+    setAvailability(null);
+    try {
+      await onRetried();
+      setAvailability(await fetchTaskRetryAvailability(instanceId, taskRunId, tenantId));
+    } catch {
+      setRefreshError(t('processInstances.detail.retry.refreshError'));
     } finally {
       setRetrying(false);
     }
@@ -102,7 +114,7 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
             </p>
           ) : null}
         </div>
-        {!loading && availability?.available ? (
+        {!loading && !refreshError && availability?.available ? (
           <Button type="button" variant="outline" onClick={() => setConfirming(true)} disabled={retrying}>
             {t('processInstances.detail.retry.action')}
           </Button>
@@ -112,6 +124,7 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
       {loading ? <p className="mt-2 text-sm text-muted-foreground">{t('processInstances.detail.retry.loading')}</p> : null}
       {loadError ? <Alert tone="error" className="mt-3">{loadError}</Alert> : null}
       {retryError ? <Alert tone="error" className="mt-3">{retryError}</Alert> : null}
+      {refreshError ? <Alert tone="error" className="mt-3">{refreshError}</Alert> : null}
       {!loading && availability && !availability.available ? (
         <p className="mt-2 text-sm text-muted-foreground">
           {t(`processInstances.detail.retry.reasons.${availability.reason ?? 'unavailable'}`, {
@@ -132,6 +145,12 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
                   started: timestamp(attempt.started_at),
                 })}
                 {attempt.failure_type ? ` — ${attempt.failure_type}` : ''}
+                {attempt.actor ? ` — ${attempt.actor}` : ''}
+                {attempt.failure_message ? (
+                  <span className="mt-1 block whitespace-pre-wrap break-words text-destructive">
+                    {attempt.failure_message}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

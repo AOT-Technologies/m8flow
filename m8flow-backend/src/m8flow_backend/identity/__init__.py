@@ -42,8 +42,8 @@ GLOBAL_GROUP = "super-admin"
 # Version 9 lets submitters read task data of their own instances.
 # Version 10 adds the tenant-admin message correlation grant.
 # Version 11 lets tenant admins manage task assignments (task.override).
-# Version 12 adds the task.retry grant for manually retrying failed task runs.
-TENANT_PERMISSION_SEED_VERSION = 12
+# Version 12 added manual task retry; version 13 scopes that grant to a task run.
+TENANT_PERMISSION_SEED_VERSION = 13
 
 # Permission-target URI macros used in config/permissions/m8flow.yml, expanded
 # to the same wildcard targets m8flow-core seeds. Kept in sync with the
@@ -794,7 +794,7 @@ def import_yaml(session: Session | Any = None, *, tenant_id: str | None = None, 
 # The lifecycle grant check is deliberately stricter than a generic YAML seed
 # marker: both roles that may execute lifecycle operations must be materialized.
 _LIFECYCLE_COMMANDS = frozenset(
-    {"process.suspend", "process.resume", "process.retry", "task.retry", "process.terminate"}
+    {"process.suspend", "process.resume", "process.retry", "process.terminate"}
 )
 _LIFECYCLE_GRANT_ROLES = ("editor", "tenant-admin")
 _TASK_GRANT_ROLES = ("editor", "reviewer", "submitter", "tenant-admin")
@@ -865,12 +865,13 @@ def missing_lifecycle_execute_grants(session: Session, *, tenant_id: str) -> tup
     permit. A command-less target, legacy ``create`` assignment, or explicit
     deny is not a usable lifecycle grant.
     """
-    return _missing_permission_grants(
+    missing_lifecycle = _missing_permission_grants(
         session,
         tenant_id=tenant_id,
         roles=_LIFECYCLE_GRANT_ROLES,
         commands=tuple(sorted(_LIFECYCLE_COMMANDS)),
     )
+    return missing_lifecycle
 
 
 def missing_task_execute_grants(session: Session, *, tenant_id: str) -> tuple[str, ...]:

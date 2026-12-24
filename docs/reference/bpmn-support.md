@@ -100,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b14`, which includes the
+M8Flow uses `m8flow-core==1.1.0b15`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)

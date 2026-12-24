@@ -24,9 +24,11 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # filters, response fields and assignees/assignment-action routes, optional
 # process-start variables, start_conditions, the start route's 422 response,
 # and task-run-targeted failed-task retry availability/action routes with the
-# task_run_id response field. Review the additive retry API before changing
-# this digest; the existing instance-level /retry remains compensation-only.
-_V1_CONTRACT_SHA256 = "8795450e623d71935d257b4b0e97bae6d2a4ddd54117b396a3fa63513887197f"
+# task_run_id response field. Retry attempt responses now include actor and
+# failure-message fields, and the Events response includes retry number and
+# outcome fields. Review these additive contract changes before updating this
+# digest; instance-level /retry remains compensation-only.
+_V1_CONTRACT_SHA256 = "ed1a44426ecdd5f8e51b3cb95304fc2d8d7052a7abbd89ea7777bf63ed51c891"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

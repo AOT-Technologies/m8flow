@@ -80,6 +80,7 @@ original source and form. No ZIP fixture is stored in the repository.
 | `test_tenant_isolation.py` | RLS hides other tenants' core rows; host listings are tenant-scoped; cross-tenant claims fail |
 | `test_lane_assignment.py` | BPMN lanes reach lane members only, late joiners after reconcile, and never another tenant's lane |
 | `test_service_tasks.py` | Service tasks through the host registry and a stub connector proxy: success, secret sentinels, failure recording |
+| `test_task_retry.py` | Real-core retries on PostgreSQL through host functions and V1/V2 routes: service and script failures, durable event history, downstream failure, no replay of completed tasks, zero and exhausted limits, separate loop and multi-instance run counts, and concurrent retry exclusion |
 | `test_scheduler.py` | Intermediate timer jobs created by core and released by `workflow.run_due` |
 | `test_vault_tenant_isolation.py` | Live Vault tenant-token isolation, concurrent first-use provisioning, and fresh-client reconciliation after restart |
 | `test_error_escalation_events.py` | Uncaught escalation and error end events finish the instance; error and escalation event subprocesses run only when thrown, and an interrupting one cancels the waiting user task beside it |

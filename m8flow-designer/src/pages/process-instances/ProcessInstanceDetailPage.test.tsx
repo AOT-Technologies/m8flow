@@ -78,6 +78,8 @@ function stubFetches(
       started_at: '2026-12-01T12:00:00Z',
       finished_at: '2026-12-01T12:00:01Z',
       failure_type: 'ServiceTaskExecutionError',
+      failure_message: 'Remote service timed out.',
+      actor: 'andre@example.test',
     }],
   },
   retryFailure?: { status: number; body: { error_code: string; message: string } },
@@ -490,6 +492,8 @@ describe('ProcessInstanceDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Failed task: Update CRM' })).toBeInTheDocument();
     expect(await screen.findByText('1 of 3 manual retries used (2 remaining)')).toBeInTheDocument();
     expect(screen.getByText(/Attempt 1: failed at/)).toBeInTheDocument();
+    expect(screen.getByText(/andre@example\.test/)).toBeInTheDocument();
+    expect(screen.getByText('Remote service timed out.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry task' }));
 
     const dialog = await screen.findByRole('alertdialog');
@@ -502,6 +506,49 @@ describe('ProcessInstanceDetailPage', () => {
         expect.objectContaining({ method: 'POST' }),
       );
     });
+  });
+
+  it('does not report a retry failure or offer another retry when refreshing after success fails', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(mockDetail({
+      status: 'error',
+      tasks: [{
+        guid: taskRunId,
+        task_run_id: taskRunId,
+        bpmn_identifier: 'Update_CRM',
+        bpmn_name: 'Update CRM',
+        typename: 'ServiceTask',
+        state: 'ERROR',
+        last_state_change: null,
+      }],
+    }));
+    const originalFetch = fetchMock.getMockImplementation();
+    let retrySucceeded = false;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const path = String(url);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST' && path.includes(`/task-runs/${taskRunId}/retry`)) {
+        retrySucceeded = true;
+        return Promise.resolve({ ok: true, json: async () => ({ id: 7, status: 'complete' }) });
+      }
+      if (retrySucceeded && method === 'GET' && path.includes('/m8flow/process-instances/7?')) {
+        return Promise.resolve({ ok: false, status: 503 });
+      }
+      return originalFetch!(url, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry task' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry task' }));
+
+    expect(await screen.findByText(
+      'Task retry succeeded, but the process instance could not be refreshed. Reload the page to verify its current state.',
+    )).toBeInTheDocument();
+    expect(screen.queryByText('Could not retry the failed task')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry task' })).not.toBeInTheDocument();
   });
 
   it('does not load task retry availability for a non-error instance', async () => {
@@ -614,6 +661,8 @@ describe('ProcessInstanceDetailPage', () => {
             started_at: '2026-12-01T12:00:00Z',
             finished_at: '2026-12-01T12:00:01Z',
             failure_type: 'ServiceTaskExecutionError',
+            failure_message: 'Remote service timed out.',
+            actor: 'andre@example.test',
           }],
         },
       ],

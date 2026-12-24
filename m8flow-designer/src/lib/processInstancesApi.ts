@@ -180,6 +180,8 @@ export type TaskRetryAttempt = {
   started_at: string;
   finished_at: string | null;
   failure_type: string | null;
+  failure_message: string | null;
+  actor: string | null;
 };
 
 export type TaskRetryAvailability = {
@@ -265,6 +267,8 @@ export type ProcessInstanceEventRow = {
   task_identifier: string | null;
   task_type: string | null;
   event_type: string;
+  retry_attempt_number?: number | null;
+  retry_outcome?: 'running' | 'succeeded' | 'failed' | null;
   user: string;
   occurred_at: string | null;
   error_message: string | null;

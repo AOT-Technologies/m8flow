@@ -7,10 +7,13 @@ import CommandStack from 'diagram-js/lib/command/CommandStack';
 import EventBus from 'diagram-js/lib/core/EventBus';
 import UpdateModdlePropertiesHandler from 'bpmn-js/lib/features/modeling/cmd/UpdateModdlePropertiesHandler';
 import { describe, expect, it, vi } from 'vitest';
+import { useService } from 'bpmn-js-properties-panel';
+import { TextFieldEntry } from '@bpmn-io/properties-panel';
 import spiffModdle from 'bpmn-js-spiffworkflow/app/spiffworkflow/moddle/spiffworkflow.json';
 import m8flowModdle from '../lib/moddle/m8flow.json';
 import {
   manualRetriesValue,
+  ManualRetryPropertiesBehavior,
   ManualRetryPropertiesProvider,
   manualRetryPropertiesModule,
   setManualRetries,
@@ -33,7 +36,7 @@ function harness(taskType = 'bpmn:ServiceTask') {
   const eventBus = new EventBus();
   const commandStack = new CommandStack(eventBus, { instantiate: (Handler: any) => new Handler() });
   commandStack.register('element.updateModdleProperties', new UpdateModdlePropertiesHandler({}));
-  return { moddle, definitions, element, commandStack };
+  return { moddle, definitions, element, commandStack, eventBus };
 }
 
 describe('task-level manual retry property', () => {
@@ -82,6 +85,49 @@ describe('task-level manual retry property', () => {
     expect(manualRetriesValue(element)).toBe('0');
   });
 
+  it.each(['bpmn:UserTask', 'bpmn:BusinessRuleTask'])(
+    'removes a copied retry override when replacing a task with %s',
+    (replacementType) => {
+      const { moddle, element, commandStack, eventBus } = harness();
+      setManualRetries(element, '4', moddle, commandStack);
+      const replacementBusinessObject = moddle.create(replacementType, { id: 'task' });
+      replacementBusinessObject.extensionElements = element.businessObject.extensionElements;
+      const replacement = { type: replacementType, businessObject: replacementBusinessObject };
+      new (ManualRetryPropertiesBehavior as any)(eventBus, moddle, commandStack);
+      commandStack.register('shape.replace', {
+        execute: () => undefined,
+        revert: () => undefined,
+      });
+      commandStack.execute('shape.replace', { newShape: replacement });
+
+      expect(manualRetriesValue(replacement)).toBe('');
+      commandStack.undo();
+      expect(manualRetriesValue(replacement)).toBe('4');
+      commandStack.redo();
+      expect(manualRetriesValue(replacement)).toBe('');
+    },
+  );
+
+  it.each(['bpmn:ServiceTask', 'bpmn:ScriptTask'])(
+    'preserves the retry override when replacing a task with %s',
+    (replacementType) => {
+      const { moddle, element, commandStack, eventBus } = harness();
+      setManualRetries(element, '4', moddle, commandStack);
+      const replacementBusinessObject = moddle.create(replacementType, { id: 'task' });
+      replacementBusinessObject.extensionElements = element.businessObject.extensionElements;
+      const replacement = { type: replacementType, businessObject: replacementBusinessObject };
+
+      new (ManualRetryPropertiesBehavior as any)(eventBus, moddle, commandStack);
+      commandStack.register('shape.replace', {
+        execute: () => undefined,
+        revert: () => undefined,
+      });
+      commandStack.execute('shape.replace', { newShape: replacement });
+
+      expect(manualRetriesValue(replacement)).toBe('4');
+    },
+  );
+
   it('offers the retry setting only for Service Tasks and Script Tasks', () => {
     const panel = { registerProvider: vi.fn() };
     const provider = new (ManualRetryPropertiesProvider as any)(panel, (value: string) => value);
@@ -91,5 +137,26 @@ describe('task-level manual retry property', () => {
     }
     expect(provider.getGroups(harness('bpmn:UserTask').element)([])).toEqual([]);
     expect(manualRetryPropertiesModule.manualRetryPropertiesProvider[1]).toBe(ManualRetryPropertiesProvider);
+  });
+
+  it('renders the system default in the help text using diagram translator interpolation', () => {
+    const { element } = harness();
+    const translate = vi.fn((text: string, values?: { count: number }) =>
+      values ? text.replace('{count}', String(values.count)) : text);
+    vi.mocked(useService).mockImplementation(((name: string) => ({
+      moddle: {},
+      commandStack: {},
+      debounceInput: vi.fn(),
+      translate,
+    } as Record<string, any>)[name]) as any);
+    const panel = { registerProvider: vi.fn() };
+    const provider = new (ManualRetryPropertiesProvider as any)(panel, translate);
+    const group = provider.getGroups(element)([])[0];
+
+    group.entries[0].component({ element });
+
+    expect(TextFieldEntry).toHaveBeenCalledWith(expect.objectContaining({
+      description: 'Maximum additional manual attempts for this task. Leave empty to use the system default (3); 0 disables manual retry.',
+    }));
   });
 });

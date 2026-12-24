@@ -1659,7 +1659,11 @@ def test_failed_task_retry_maps_core_rejections_to_api_contract(
     from m8flow_backend import workflow
     from m8flow_backend.errors import ApiError
 
-    monkeypatch.setattr(workflow, "_acting_tenant_membership", lambda *args, **kwargs: nullcontext())
+    monkeypatch.setattr(
+        workflow,
+        "_acting_tenant_membership",
+        lambda *args, **kwargs: nullcontext(),
+    )
     monkeypatch.setattr(
         workflow.api,
         "execute_command",
@@ -1681,6 +1685,8 @@ def test_task_retry_availability_route_returns_core_attempt_history(client, db_s
     from datetime import datetime, timezone
     from types import SimpleNamespace
 
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
     from m8flow_backend import workflow
 
     editor, token = _login_user(
@@ -1696,6 +1702,21 @@ def test_task_retry_availability_route_returns_core_attempt_history(client, db_s
     )
     db_session.commit()
     started_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    db_session.add(
+        TaskRetryAttemptModel(
+            m8f_tenant_id="t1",
+            process_instance_id=instance.id,
+            task_run_id="5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
+            attempt_number=3,
+            actor_user_id=editor.id,
+            started_at=started_at,
+            finished_at=started_at,
+            outcome="failed",
+            failure_type="ServiceTaskExecutionError",
+            failure_message="The service is still unavailable.",
+        )
+    )
+    db_session.commit()
     monkeypatch.setattr(
         workflow,
         "task_retry_availability",
@@ -1736,6 +1757,8 @@ def test_task_retry_availability_route_returns_core_attempt_history(client, db_s
                 "started_at": started_at.isoformat(),
                 "finished_at": started_at.isoformat(),
                 "failure_type": "ServiceTaskExecutionError",
+                "failure_message": "The service is still unavailable.",
+                "actor": "editor-task-retry-availability",
             }
         ],
     }
@@ -1840,6 +1863,64 @@ def test_task_retry_routes_enforce_permission_and_tenant_scope(
     assert hidden.get_json()["error_code"] == "not_found"
     availability.assert_not_called()
     retry.assert_not_called()
+
+
+@pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
+def test_task_retry_permission_check_and_route_require_dedicated_grant(
+    client, db_session, api_version
+):
+    from sqlalchemy import select
+
+    from m8flow_core.models.permission_target import PermissionTargetModel
+
+    editor, token = _login_user(
+        client,
+        db_session,
+        username=f"editor-task-retry-dedicated-{api_version}",
+        groups=["t1:editor"],
+        tenant_id="t1",
+    )
+    task_retry_target = db_session.scalars(
+        select(PermissionTargetModel).where(
+            PermissionTargetModel.command == "task.retry",
+            PermissionTargetModel.resource_id == (
+                "/process-instances/%/task-runs/%/retry"
+            ),
+        )
+    ).first()
+    assert task_retry_target is not None
+
+    # Simulate a tenant that still has the former broad task.retry target after
+    # seeding, while keeping its normal process.retry permission materialized.
+    # Neither row may satisfy the new dedicated retry capability.
+    task_retry_target.resource_id = "/process-instances/%"
+    db_session.commit()
+
+    task_run_id = "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca"
+    permission_uri = "/process-instances/{id}/task-runs/{task_run_id}/retry"
+    checked = client.post(
+        f"/{api_version}/permissions-check",
+        json={"requests_to_check": {permission_uri: ["POST"]}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert checked.status_code == 200, checked.get_json()
+    assert checked.get_json()["results"][permission_uri]["POST"] is False
+
+    instance = _seed_instance(
+        db_session,
+        tenant_id="t1",
+        initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval",
+        start=int(time.time()),
+        status="error",
+    )
+    db_session.commit()
+    denied = client.post(
+        f"/{api_version}/m8flow/process-instances/{instance.id}/task-runs/{task_run_id}/retry",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert denied.status_code == 403, denied.get_json()
+    assert denied.get_json()["error_code"] == "permission_denied"
 
 
 def test_compensation_retry_uses_command_eligibility_instead_of_journal_precheck(client, db_session, monkeypatch):
@@ -2739,6 +2820,233 @@ def test_instance_detail_shows_latest_manual_task_retry_failure(client, db_sessi
 
     assert response.status_code == 200, response.get_json()
     assert response.get_json()["error_message"] == "The service is still unavailable."
+
+
+def test_events_include_task_retry_history_after_instance_completes(client, db_session):
+    from datetime import datetime, timedelta, timezone
+
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
+    username = "editor-completed-task-retry-history"
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username=username)
+    instance.status = "complete"
+    started_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db_session.add_all(
+        [
+            TaskRetryAttemptModel(
+                m8f_tenant_id="t1",
+                process_instance_id=instance.id,
+                task_run_id=tasks["Script_1"].guid,
+                attempt_number=1,
+                actor_user_id=instance.process_initiator_id,
+                started_at=started_at,
+                finished_at=started_at + timedelta(seconds=2),
+                outcome="succeeded",
+            ),
+            TaskRetryAttemptModel(
+                m8f_tenant_id="t1",
+                process_instance_id=instance.id,
+                task_run_id=tasks["Script_1"].guid,
+                attempt_number=2,
+                actor_user_id=instance.process_initiator_id,
+                started_at=started_at + timedelta(minutes=1),
+                finished_at=started_at + timedelta(minutes=1, seconds=2),
+                outcome="failed",
+                failure_type="WorkflowTaskException",
+                failure_message="The script still cannot process this record.",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        f"/v1.0/m8flow/process-instances/{instance.id}/events",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200, response.get_json()
+    retry_events = [
+        event
+        for event in response.get_json()["results"]
+        if event.get("retry_attempt_number") is not None
+    ]
+    assert [event["retry_attempt_number"] for event in retry_events] == [1, 2]
+    assert [event["retry_outcome"] for event in retry_events] == ["succeeded", "failed"]
+    assert [event["event_type"] for event in retry_events] == [
+        "task_retry_succeeded",
+        "task_retry_failed",
+    ]
+    assert all(event["user"] == username for event in retry_events)
+    assert retry_events[0]["error_message"] is None
+    assert retry_events[1]["error_message"] == "The script still cannot process this record."
+
+
+@pytest.mark.parametrize(
+    (
+        "attempt_outcome",
+        "retried_task_key",
+        "failed_task_key",
+        "failure_message",
+        "expected_message",
+    ),
+    [
+        (
+            "failed",
+            "Script_1",
+            "Script_1",
+            "ScriptTask: retry still raises",
+            "ScriptTask: retry still raises",
+        ),
+        (
+            "succeeded",
+            "Service_1",
+            "Script_1",
+            None,
+            "ScriptTask failed after the retried task completed.",
+        ),
+    ],
+    ids=["retried-script-fails", "later-script-fails-after-retry"],
+)
+def test_task_retry_persists_script_failure_for_detail_and_events(
+    client,
+    db_session,
+    monkeypatch,
+    attempt_outcome,
+    retried_task_key,
+    failed_task_key,
+    failure_message,
+    expected_message,
+):
+    """Retry errors must not depend on the detail-only retry-ledger fallback."""
+    from contextlib import nullcontext
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import Mock
+
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
+    from m8flow_backend import workflow
+
+    token, instance, tasks = _seed_mixed_task_events(
+        client,
+        db_session,
+        username=f"editor-script-retry-error-{attempt_outcome}-{retried_task_key}",
+    )
+    started_at = datetime.now(timezone.utc) - timedelta(seconds=2)
+
+    def execute_retry(session, command):
+        assert isinstance(command, workflow.api.RetryFailedTaskCommand)
+        session.add(
+            TaskRetryAttemptModel(
+                m8f_tenant_id="t1",
+                process_instance_id=instance.id,
+                task_run_id=tasks[retried_task_key].guid,
+                attempt_number=1,
+                actor_user_id=instance.process_initiator_id,
+                started_at=started_at,
+                finished_at=started_at + timedelta(seconds=1),
+                outcome=attempt_outcome,
+                failure_type="WorkflowTaskException" if failure_message else None,
+                failure_message=failure_message,
+            )
+        )
+        session.add_all(
+            [
+                ProcessInstanceEventModel(
+                    m8f_tenant_id="t1",
+                    process_instance_id=instance.id,
+                    event_type="process_instance_retried",
+                    occurred_at=started_at,
+                    user_id=instance.process_initiator_id,
+                ),
+                ProcessInstanceEventModel(
+                    m8f_tenant_id="t1",
+                    process_instance_id=instance.id,
+                    event_type="task_failed",
+                    occurred_at=started_at + timedelta(milliseconds=500),
+                    task_guid=tasks[failed_task_key].guid,
+                ),
+                ProcessInstanceEventModel(
+                    m8f_tenant_id="t1",
+                    process_instance_id=instance.id,
+                    event_type="process_instance_error",
+                    occurred_at=started_at + timedelta(seconds=1),
+                    user_id=instance.process_initiator_id,
+                ),
+            ]
+        )
+        session.flush()
+        return instance
+
+    monkeypatch.setattr(workflow, "_acting_tenant_membership", lambda *args, **kwargs: nullcontext())
+    monkeypatch.setattr(workflow.api, "execute_command", execute_retry)
+    monkeypatch.setattr(workflow, "_emit_external_form_requests", Mock())
+
+    workflow.retry_failed_task_run(
+        db_session,
+        tenant_id="t1",
+        process_instance_id=instance.id,
+        task_run_id=tasks[retried_task_key].guid,
+        user_id=instance.process_initiator_id,
+    )
+    db_session.commit()
+
+    detail = client.get(
+        f"/v1.0/m8flow/process-instances/{instance.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert detail.status_code == 200, detail.get_json()
+    assert detail.get_json()["error_message"] == expected_message
+
+    events = client.get(
+        f"/v1.0/m8flow/process-instances/{instance.id}/events",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert events.status_code == 200, events.get_json()
+    failure = next(
+        event
+        for event in events.get_json()["results"]
+        if event["event_type"] == "task_failed"
+        and event["task_guid"] == tasks[failed_task_key].guid
+        and event["error_message"] == expected_message
+    )
+    assert failure["error_message"] == expected_message
+
+
+def test_instance_detail_keeps_retried_completed_task_out_of_failed_task_list(client, db_session):
+    """A historical failure remains in event history but does not override the
+    task's current completed state after a successful retry."""
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+
+    token, instance, tasks = _seed_mixed_task_events(
+        client, db_session, username="editor-detail-task-retry-then-failure"
+    )
+    retried_task = tasks["Script_1"]
+    db_session.add(
+        ProcessInstanceEventModel(
+            m8f_tenant_id="t1",
+            process_instance_id=instance.id,
+            event_type="task_failed",
+            occurred_at=datetime.fromtimestamp(101.0, UTC),
+            task_guid=retried_task.guid,
+        )
+    )
+    db_session.commit()
+
+    response = client.get(
+        f"/v1.0/m8flow/process-instances/{instance.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200, response.get_json()
+    task_states = {
+        task["bpmn_identifier"]: task["state"] for task in response.get_json()["tasks"]
+    }
+    assert task_states["Script_1"] == "COMPLETED"
+    assert task_states["Service_1"] == "ERROR"
+    assert [identifier for identifier, state in task_states.items() if state == "ERROR"] == [
+        "Service_1"
+    ]
 
 
 def test_instance_detail_to_task_guid_keeps_only_tasks_finished_by_then(client, db_session):

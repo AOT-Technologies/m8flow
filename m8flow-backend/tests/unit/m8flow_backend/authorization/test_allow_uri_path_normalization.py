@@ -242,12 +242,9 @@ def test_task_review_submit_shapes_use_canonical_target_and_no_group_fallback(
         ("/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/process-instances/{id}/resume", "/process-instances/{id}"),
         ("/process-instances/{id}/terminate", "/process-instances/{id}"),
-        ("/process-instances/{id}/task-runs/{task_run_id}/retry", "/process-instances/{id}"),
-        ("/process-instances/{id}/task-runs/{task_run_id}/retry-availability", "/process-instances/{id}"),
         ("/process-instances/42/suspend", "/process-instances/42"),
         ("/process-instances/42/resume", "/process-instances/42"),
         ("/process-instances/42/terminate", "/process-instances/42"),
-        ("/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry", "/process-instances/42"),
         ("/process-instances/42/terminate/", "/process-instances/42"),
     ],
 )
@@ -266,6 +263,8 @@ def test_lifecycle_route_regex_matches_canonical_paths(path, expected_instance):
         "/process-instances/for-me",
         "/process-instances/42/events",
         "/process-instances/42/unknown",
+        "/process-instances/42/task-runs/not-a-run/retry",
+        "/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry-availability",
         "/process-instances/42/task-runs/not-a-run/retry/extra",
         "/process-instances/42/suspend/extra",
         "/v3.0/process-instances/42/suspend",
@@ -308,8 +307,6 @@ def test_unsupported_version_prefix_does_not_normalize_to_a_granted_resource(
     [
         ("/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/process-instances/42/retry", "/process-instances/42"),
-        ("/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry", "/process-instances/42"),
-        ("/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry-availability", "/process-instances/42"),
     ],
 )
 def test_supported_versioned_lifecycle_routes_normalize_before_matching(
@@ -328,7 +325,6 @@ def test_supported_versioned_lifecycle_routes_normalize_before_matching(
         ("/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/process-instances/{id}/resume", "/process-instances/{id}"),
         ("/process-instances/{id}/terminate", "/process-instances/{id}"),
-        ("/process-instances/{id}/task-runs/{task_run_id}/retry", "/process-instances/{id}"),
         ("/process-instances/42/suspend", "/process-instances/42"),
         ("/process-instances/42/resume", "/process-instances/42"),
         ("/process-instances/42/terminate", "/process-instances/42"),
@@ -336,7 +332,6 @@ def test_supported_versioned_lifecycle_routes_normalize_before_matching(
         ("/v2.0/process-instances/{id}/suspend", "/process-instances/{id}"),
         ("/v2.0/process-instances/{id}/resume", "/process-instances/{id}"),
         ("/v2.0/process-instances/{id}/terminate", "/process-instances/{id}"),
-        ("/v2.0/process-instances/{id}/task-runs/{task_run_id}/retry", "/process-instances/{id}"),
         ("/v2.0/process-instances/42/suspend", "/process-instances/42"),
         ("/v2.0/process-instances/42/resume", "/process-instances/42"),
         ("/v2.0/process-instances/42/terminate", "/process-instances/42"),
@@ -356,6 +351,74 @@ def test_allow_uri_remaps_lifecycle_post_to_execute_for_versioned_and_unversione
 
     assert authorization.allow_uri(regular_user, "POST", path, session=object()) is True
     assert seen == [("execute", expected_target)]
+
+
+@pytest.mark.parametrize("version_prefix", API_VERSION_PREFIXES)
+@pytest.mark.parametrize(
+    ("route", "action"),
+    [
+        ("/process-instances/{id}/task-runs/{task_run_id}/retry", "POST"),
+        ("/process-instances/{id}/task-runs/{task_run_id}/retry-availability", "execute"),
+    ],
+)
+def test_task_retry_routes_use_only_the_dedicated_grant(
+    version_prefix, route, action, regular_user, monkeypatch
+):
+    seen = []
+    monkeypatch.setattr(
+        authorization, "_has_task_retry_grant",
+        lambda _session, _user: seen.append("task.retry") or True,
+    )
+
+    assert authorization.allow_uri(
+        regular_user,
+        action,
+        f"{version_prefix}{route.format(id='42', task_run_id='run-1')}",
+        session=object(),
+    ) is True
+    assert seen == ["task.retry"]
+
+
+def test_task_retry_route_does_not_fall_back_to_process_instance_execute_grant(
+    regular_user, monkeypatch
+):
+    seen = []
+    monkeypatch.setattr(
+        authorization, "_has_task_retry_grant",
+        lambda _session, _user: seen.append("task.retry") or False,
+    )
+    monkeypatch.setattr(
+        authorization, "_resource_permitted",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("generic grant checked")),
+    )
+
+    assert authorization.allow_uri(
+        regular_user,
+        "POST",
+        "/v2.0/process-instances/42/task-runs/run-1/retry",
+        session=object(),
+    ) is False
+    assert seen == ["task.retry"]
+
+
+def test_task_retry_grant_ignores_legacy_broad_task_retry_target(regular_user, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        authorization,
+        "_user_grants",
+        lambda _session, _user: (
+            SimpleNamespace(
+                command="task.retry",
+                resource_type="tenant",
+                resource_id="/process-instances/%",
+                permission="execute",
+                grant_type="permit",
+            ),
+        ),
+    )
+
+    assert authorization._has_task_retry_grant(object(), regular_user) is False
 
 
 @pytest.mark.parametrize(

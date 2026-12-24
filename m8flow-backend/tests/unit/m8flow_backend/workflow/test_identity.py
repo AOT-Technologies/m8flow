@@ -397,7 +397,7 @@ def test_existing_permission_seed_is_upgraded_for_manual_task_retry(db_session):
 
     tenant_id = "tenant-without-task-retry-grant"
     identity.ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
-    db_session.add(M8flowTenantPermissionSeedModel(m8f_tenant_id=tenant_id, seed_version=11))
+    db_session.add(M8flowTenantPermissionSeedModel(m8f_tenant_id=tenant_id, seed_version=12))
     db_session.flush()
 
     assert identity.tenant_permission_seed_current(db_session, tenant_id=tenant_id) is False
@@ -405,7 +405,7 @@ def test_existing_permission_seed_is_upgraded_for_manual_task_retry(db_session):
     db_session.flush()
 
     task_retry_grants = db_session.scalars(
-        select(PermissionTargetModel.command)
+        select(PermissionTargetModel.resource_id)
         .join(PermissionAssignmentModel, PermissionAssignmentModel.permission_target_id == PermissionTargetModel.id)
         .join(PrincipalModel, PrincipalModel.id == PermissionAssignmentModel.principal_id)
         .join(GroupModel, GroupModel.id == PrincipalModel.group_id)
@@ -414,7 +414,10 @@ def test_existing_permission_seed_is_upgraded_for_manual_task_retry(db_session):
         .where(PermissionAssignmentModel.permission == "execute")
         .where(PermissionAssignmentModel.grant_type == "permit")
     ).all()
-    assert len(task_retry_grants) == 2
+    assert task_retry_grants == [
+        "/process-instances/%/task-runs/%/retry",
+        "/process-instances/%/task-runs/%/retry",
+    ]
     assert identity.tenant_permission_seed_current(db_session, tenant_id=tenant_id) is True
     assert identity.missing_lifecycle_execute_grants(db_session, tenant_id=tenant_id) == ()
 

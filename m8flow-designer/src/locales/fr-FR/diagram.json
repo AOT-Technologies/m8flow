@@ -394,6 +394,8 @@
   "Loop Maximum": "Maximum de la boucle",
   "Manual task": "Tâche manuelle",
   "Manual Task": "Tâche manuelle",
+  "Max manual retries": "Nombre maximal de nouvelles tentatives manuelles",
+  "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.": "Nombre maximal de tentatives manuelles suppl?mentaires pour cette t?che. Laissez vide pour utiliser la valeur par d?faut du syst?me ({count}) ; 0 d?sactive les nouvelles tentatives manuelles.",
   "Match none": "Ne correspond à aucune valeur",
   "Match one": "Correspond à l’une des valeurs",
   "Matching Conditions": "Conditions de correspondance",

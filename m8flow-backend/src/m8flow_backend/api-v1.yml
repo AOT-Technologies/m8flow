@@ -7473,7 +7473,7 @@ components:
         error_message:
           type: string
           nullable: true
-          description: Recorded automatic-task failure text for task_failed / process_instance_error rows.
+          description: Recorded failure text for task_failed, process_instance_error, and task_retry_failed rows.
         bpmn_process:
           type: string
           nullable: true
@@ -7504,6 +7504,16 @@ components:
           format: date-time
           nullable: true
           description: UTC ISO-8601 timestamp.
+        retry_attempt_number:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Manual task retry attempt number; present on synthetic task retry history rows.
+        retry_outcome:
+          type: string
+          nullable: true
+          enum: [running, succeeded, failed]
+          description: Manual task retry outcome; present on synthetic task retry history rows.
 
     ProcessInstanceEventsResponse:
       type: object
@@ -7589,6 +7599,14 @@ components:
         failure_type:
           type: string
           nullable: true
+        failure_message:
+          type: string
+          nullable: true
+          description: Sanitized failure details recorded for this retry attempt.
+        actor:
+          type: string
+          nullable: true
+          description: Display name or username of the user who requested this retry.
 
     TaskRetryAvailabilityResponse:
       type: object

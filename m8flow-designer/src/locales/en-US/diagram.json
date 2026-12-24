@@ -394,6 +394,8 @@
   "Loop Maximum": "Loop Maximum",
   "Manual task": "Manual task",
   "Manual Task": "Manual Task",
+  "Max manual retries": "Max manual retries",
+  "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.": "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.",
   "Match none": "Match none",
   "Match one": "Match one",
   "Matching Conditions": "Matching Conditions",

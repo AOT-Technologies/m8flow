@@ -104,6 +104,51 @@ const failedAndLinked: ProcessInstanceEventRow[] = [
 describe('ProcessInstanceEventsTable failures, links and filters', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('shows retry history and retry failure details in the Events tab', async () => {
+    const user = userEvent.setup();
+    const retryRows: ProcessInstanceEventRow[] = [
+      {
+        id: null,
+        task_guid: 'g-script',
+        bpmn_process: 'Process_approval',
+        task_name: 'Compute total',
+        task_identifier: 'Script_1',
+        task_type: 'ScriptTask',
+        event_type: 'task_retry_succeeded',
+        retry_attempt_number: 1,
+        retry_outcome: 'succeeded',
+        user: 'Andre Example',
+        occurred_at: new Date(1_783_380_930 * 1000).toISOString(),
+        error_message: null,
+      },
+      {
+        id: null,
+        task_guid: 'g-script',
+        bpmn_process: 'Process_approval',
+        task_name: 'Compute total',
+        task_identifier: 'Script_1',
+        task_type: 'ScriptTask',
+        event_type: 'task_retry_failed',
+        retry_attempt_number: 2,
+        retry_outcome: 'failed',
+        user: 'Andre Example',
+        occurred_at: new Date(1_783_380_931 * 1000).toISOString(),
+        error_message: 'Script still fails',
+      },
+    ];
+    render(
+      <MemoryRouter>
+        <ProcessInstanceEventsTable instanceId={7} events={retryRows} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Attempt 1: succeeded/)).toBeInTheDocument();
+    expect(screen.getByText(/Attempt 2: failed/)).toBeInTheDocument();
+    expect(screen.getAllByText('Andre Example')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /Attempt 2: failed/ }));
+    expect(await screen.findByText('Script still fails')).toBeInTheDocument();
+  });
+
   it('links task timestamps to the time-travel view', () => {
     render(
       <MemoryRouter>

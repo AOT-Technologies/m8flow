@@ -87,6 +87,7 @@
       "loading": "Checking retry availability…",
       "loadError": "Could not load retry availability",
       "actionError": "Could not retry the failed task",
+      "refreshError": "Task retry succeeded, but the process instance could not be refreshed. Reload the page to verify its current state.",
       "unavailable": "This task run cannot be retried.",
       "count": "{{used}} of {{limit}} manual retries used ({{remaining}} remaining)",
       "history": "Retry attempt history",

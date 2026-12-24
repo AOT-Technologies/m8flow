@@ -474,7 +474,7 @@ def retry_process_instance(process_instance_id: int):
 @handle_api_errors
 @require_permission(
     action="execute",
-    uri="/process-instances/{process_instance_id}",
+    uri="/process-instances/{process_instance_id}/task-runs/{task_run_id}/retry",
     forbidden_message="Not permitted to retry tasks in this process instance",
 )
 def get_task_retry_availability(process_instance_id: int, task_run_id: str):
@@ -489,6 +489,12 @@ def get_task_retry_availability(process_instance_id: int, task_run_id: str):
         process_instance_id=instance.id,
         task_run_id=task_run_id,
         user_id=user.id,
+    )
+    attempt_details = workflow.task_retry_attempt_details(
+        session,
+        tenant_id=instance.m8f_tenant_id,
+        process_instance_id=instance.id,
+        task_run_id=task_run_id,
     )
     return success_response(
         {
@@ -506,6 +512,10 @@ def get_task_retry_availability(process_instance_id: int, task_run_id: str):
                         attempt.finished_at.isoformat() if attempt.finished_at is not None else None
                     ),
                     "failure_type": attempt.failure_type,
+                    "actor": attempt_details.get(attempt.attempt_number, {}).get("actor"),
+                    "failure_message": attempt_details.get(attempt.attempt_number, {}).get(
+                        "failure_message"
+                    ),
                 }
                 for attempt in availability.attempts
             ],
@@ -517,7 +527,7 @@ def get_task_retry_availability(process_instance_id: int, task_run_id: str):
 @handle_api_errors
 @require_permission(
     action="execute",
-    uri="/process-instances/{process_instance_id}",
+    uri="/process-instances/{process_instance_id}/task-runs/{task_run_id}/retry",
     forbidden_message="Not permitted to retry tasks in this process instance",
 )
 def retry_failed_task_run(process_instance_id: int, task_run_id: str):

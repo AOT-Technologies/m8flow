@@ -57,6 +57,28 @@ export function setManualRetries(element: any, value: string, moddle: any, comma
   });
 }
 
+/**
+ * bpmn-js copies shared extensionElements when replacing an element. Clear
+ * the retry override inside that replace command when the new element type
+ * cannot use it, preserving undo/redo as one replacement action.
+ */
+export function ManualRetryPropertiesBehavior(this: any, eventBus: any, moddle: any, commandStack: any) {
+  eventBus.on('commandStack.shape.replace.postExecute', (event: any) => {
+    const replacement = event.context.newShape;
+    const businessObject = replacement?.businessObject;
+    if (
+      businessObject
+      && !is(businessObject, 'bpmn:ServiceTask')
+      && !is(businessObject, 'bpmn:ScriptTask')
+      && manualRetriesValue(replacement) !== ''
+    ) {
+      setManualRetries(replacement, '', moddle, commandStack);
+    }
+  });
+}
+
+(ManualRetryPropertiesBehavior as any).$inject = ['eventBus', 'moddle', 'commandStack'];
+
 function ManualRetriesEntry(props: any) {
   const moddle = useService('moddle');
   const commandStack = useService('commandStack');
@@ -68,7 +90,7 @@ function ManualRetriesEntry(props: any) {
     debounce,
     label: translate('Max manual retries'),
     description: translate(
-      'Maximum additional manual attempts for this task. Leave empty to use the system default ({{count}}); 0 disables manual retry.',
+      'Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.',
       { count: MANUAL_RETRIES_DEFAULT },
     ),
     getValue: () => manualRetriesValue(props.element),
@@ -100,6 +122,7 @@ export function ManualRetryPropertiesProvider(this: any, propertiesPanel: any, t
 (ManualRetryPropertiesProvider as any).$inject = ['propertiesPanel', 'translate'];
 
 export const manualRetryPropertiesModule = {
-  __init__: ['manualRetryPropertiesProvider'],
+  __init__: ['manualRetryPropertiesProvider', 'manualRetryPropertiesBehavior'],
   manualRetryPropertiesProvider: ['type', ManualRetryPropertiesProvider],
+  manualRetryPropertiesBehavior: ['type', ManualRetryPropertiesBehavior],
 };
