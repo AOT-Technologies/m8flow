@@ -71,7 +71,7 @@ def assignee_choices(
         if selected is None and len(groups) == 1 and not tenant_members:
             selected = groups[0]
         if tenant_members:
-            members = directory.list_members(tenant_ref, query=query, limit=100)
+            members = directory.list_members(tenant_ref=tenant_ref, query=query, limit=100)
         else:
             members = directory.list_group_members(selected) if selected is not None else []
     except ProviderUnavailable as exc:

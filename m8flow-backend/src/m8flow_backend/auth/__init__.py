@@ -590,7 +590,9 @@ def sync_groups_from_token(
             # Serialize token-derived role sync with a task request's live
             # directory reconciliation. Only verified directory snapshots may
             # add workflow-lane memberships for a directory-managed tenant.
-            session.scalars(select(UserModel).where(UserModel.id == user.id).with_for_update()).one()
+            # FOR NO KEY UPDATE serializes membership syncs without blocking foreign-key
+            # checks on the user row, e.g. Core inserting a process instance in its own session.
+            session.scalars(select(UserModel).where(UserModel.id == user.id).with_for_update(key_share=True)).one()
         identity.sync_groups(
             session, user=user, group_identifiers=active.group_identifiers, tenant_id=str(active.tenant_id),
         )

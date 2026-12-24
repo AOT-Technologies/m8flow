@@ -357,7 +357,7 @@ def _find_directory_member(directory, tenant_ref, user: UserModel):
     seen_subjects: set[str] = set()
     offset = 0
     while True:
-        members = directory.list_members(tenant_ref, limit=100, offset=offset)
+        members = directory.list_members(tenant_ref=tenant_ref, limit=100, offset=offset)
         for candidate in members:
             if candidate.subject == user.service_id:
                 return candidate
@@ -384,7 +384,9 @@ def refresh_directory_task_memberships(
     from m8flow_backend.integrations.auth.core import AuthService
     from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
 
-    session.scalars(select(UserModel).where(UserModel.id == user.id).with_for_update()).one()
+    # FOR NO KEY UPDATE serializes membership syncs without blocking foreign-key
+    # checks on the user row, e.g. Core inserting a process instance in its own session.
+    session.scalars(select(UserModel).where(UserModel.id == user.id).with_for_update(key_share=True)).one()
     try:
         directory = AuthService(get_auth_provider()).directory_admin
     except AttributeError as exc:

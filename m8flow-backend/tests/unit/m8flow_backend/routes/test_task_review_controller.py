@@ -634,7 +634,7 @@ def _seed_finance_queue(client, db_session, monkeypatch):
     directory_users = {name: User(name, name) for name in users}
     directory_users["disabled"] = User("disabled", "disabled", enabled=False)
     directory = SimpleNamespace(
-        list_members=lambda _tenant, **kwargs: list(directory_users.values()),
+        list_members=lambda *, tenant_ref, **kwargs: list(directory_users.values()),
         list_groups=lambda _tenant: [finance, audit],
         list_group_members=lambda group: [
             directory_users[name] for name in (
@@ -2193,7 +2193,7 @@ def test_scheduler_releases_disabled_or_removed_owner_without_a_request(client, 
             raise UserNotFound(username)
         return User(username, username, enabled=False)
 
-    directory = SimpleNamespace(get_member=get_member, list_members=lambda *args, **kwargs: [])
+    directory = SimpleNamespace(get_member=get_member, list_members=lambda *, tenant_ref, **kwargs: [])
     monkeypatch.setattr(
         "m8flow_backend.integrations.auth.get_auth_provider",
         lambda: SimpleNamespace(directory_admin=directory),
