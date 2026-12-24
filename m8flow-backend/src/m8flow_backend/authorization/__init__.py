@@ -47,6 +47,7 @@ _TASK_REVIEW_READ_POSTS = frozenset(
 )
 _TASK_COMMAND_KEYS = frozenset({"task.claim", "task.complete", "task.unclaim", "task.reassign"})
 _TASK_TENANT_COMMAND_KEYS = frozenset({"task.override", "task.reassign_cross_group"})
+_TASK_RETRY_PERMISSION_URI = "/process-instances/%/task-runs/%/retry"
 _TASK_REVIEW_PREFIX = "/m8flow/task-review-access"
 _TASK_REVIEW_ACTION = re.compile(
     rf"{_TASK_REVIEW_PREFIX}/([0-9]+)/(claim|unclaim|reassign|take-over|assignees|submit-claimed)"
@@ -60,6 +61,9 @@ _TASK_REVIEW_ACTION = re.compile(
 # aliases by permission checks.
 _LIFECYCLE_ROUTE = re.compile(
     r"(/process-instances/[^/]+)/(?:suspend|resume|terminate|cancel|retry)/?"
+)
+_TASK_RETRY_ROUTE = re.compile(
+    r"/process-instances/[^/]+/task-runs/[^/]+/retry(?:-availability)?/?"
 )
 _PROCESS_MODEL_VERSION_ROUTE = re.compile(
     r"/m8flow/process-models/([^/]+)/(versions|publish|working-version|start)"
@@ -207,6 +211,16 @@ class HostAuthorizationPolicy:
             decision = _task_command_decision(session, user, request)
             if decision is not None:
                 return decision
+        if request.command_key == "task.retry":
+            permission = str(getattr(request.permission, "value", request.permission))
+            if permission != "execute":
+                return api.AuthorizationDecision(allowed=False, reason="task_retry_requires_execute")
+            if request.tenant_id != current_tenant_id_or_none():
+                return api.AuthorizationDecision(allowed=False, reason="task_retry_requires_active_tenant")
+            return api.AuthorizationDecision(
+                allowed=_has_task_retry_grant(session, user),
+                reason="host_yaml_task_retry",
+            )
         if request.command_key in _LIFECYCLE_COMMAND_KEYS:
             resource_type = str(getattr(request.resource_type, "value", request.resource_type))
             permission = str(getattr(request.permission, "value", request.permission))
@@ -417,6 +431,19 @@ def allow_uri(
     if path == MESSAGE_CORRELATION_PATH and action == "create":
         action = "execute"
     action, path = _process_model_version_permission(action, path)
+    if _TASK_RETRY_ROUTE.fullmatch(path):
+        if action == "create":
+            action = "execute"
+        if action != "execute":
+            return False
+        if actor_is_super_admin(user):
+            return True
+        db_session = session
+        if db_session is None:
+            from flask import g
+
+            db_session = getattr(g, "db_session", None)
+        return db_session is not None and _has_task_retry_grant(db_session, user)
     lifecycle_route = _LIFECYCLE_ROUTE.fullmatch(path)
     if lifecycle_route:
         target = lifecycle_route.group(1)
@@ -502,6 +529,29 @@ def allow_uri(
     if not group_fallback:
         return False
     return _group_identifier_fallback(user, path, action)
+
+
+def _has_task_retry_grant(session: Session, user: UserModel) -> bool:
+    """Require the dedicated task-run grant, never a process lifecycle grant.
+
+    Older tenants may still have the former broad ``task.retry`` target
+    materialized. Match only the canonical task-run target so that stale rows
+    cannot make a removed dedicated grant appear allowed.
+    """
+    decision: bool | None = None
+    for grant in _user_grants(session, user):
+        if (
+            grant.command != "task.retry"
+            or grant.resource_type != "tenant"
+            or grant.resource_id != _TASK_RETRY_PERMISSION_URI
+            or grant.permission not in {"execute", "all"}
+        ):
+            continue
+        if grant.grant_type == "deny":
+            return False
+        if grant.grant_type == "permit":
+            decision = True
+    return decision is True
 
 
 def can_override_tasks(session: Session, user: UserModel, tenant_id: str) -> bool:

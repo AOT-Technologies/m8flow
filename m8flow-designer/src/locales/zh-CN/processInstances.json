@@ -83,6 +83,40 @@
       "suspend": "挂起",
       "resume": "恢复"
     },
+    "retry": {
+      "title": "重试失败的任务",
+      "task": "失败的任务：{{task}}",
+      "action": "重试任务",
+      "loading": "正在检查是否可以重试…",
+      "loadError": "无法加载重试状态",
+      "actionError": "无法重试失败的任务",
+      "refreshError": "重试请求已处理，但无法刷新流程实例。请重新加载页面以查看当前状态。",
+      "unavailable": "无法重试此任务执行记录。",
+      "count": "已使用 {{used}}/{{limit}} 次手动重试（剩余 {{remaining}} 次）",
+      "history": "重试记录",
+      "attempt": "第 {{number}} 次尝试：{{outcome}}，时间 {{started}}",
+      "retrying": "正在重试…",
+      "confirmTitle": "重试此任务？",
+      "confirmDescription": "失败的任务将在同一流程实例中重新运行。上次尝试产生的外部影响可能会再次发生。",
+      "outcomes": {
+        "running": "运行中",
+        "succeeded": "成功",
+        "failed": "失败"
+      },
+      "reasons": {
+        "process_not_in_error": "流程实例已不处于错误状态。",
+        "workflow_state_missing": "无法获取重试所需的工作流状态。",
+        "task_run_unknown": "未找到此任务执行记录。",
+        "task_run_not_currently_failed": "此任务执行已不再是当前失败的任务。",
+        "multiple_failed_runs": "重试前需要检查多个失败的任务执行记录。",
+        "unsupported_task_type": "只能重试失败的服务任务和脚本任务。",
+        "definition_unavailable": "无法获取重试所需的流程定义。",
+        "retry_limit_reached": "已达到手动重试次数上限。",
+        "retry_disabled": "此任务已禁用手动重试。",
+        "checkpoint_missing": "无法获取重试所需的已保存检查点。",
+        "checkpoint_invalid": "无法使用已保存的检查点进行重试。"
+      }
+    },
     "meta": {
       "updated": "更新时间",
       "lastMilestone": "最近里程碑",

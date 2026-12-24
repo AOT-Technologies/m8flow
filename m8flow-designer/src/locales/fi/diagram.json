@@ -394,6 +394,8 @@
   "Loop Maximum": "Silmukan enimmäismäärä",
   "Manual task": "Manuaalinen tehtävä",
   "Manual Task": "Manuaalinen tehtävä",
+  "Max manual retries": "Manuaalisten uudelleenyritysten enimmäismäärä",
+  "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.": "Tehtävän manuaalisten lisäyritysten enimmäismäärä. Jätä tyhjäksi käyttääksesi järjestelmän oletusarvoa ({count}); 0 poistaa manuaalisen uudelleenyrityksen käytöstä.",
   "Match none": "Ei vastaa mitään",
   "Match one": "Vastaa yhtä",
   "Matching Conditions": "Täsmäytysehdot",

@@ -43,7 +43,8 @@ GLOBAL_GROUP = "super-admin"
 # Version 10 adds the tenant-admin message correlation grant.
 # Version 11 lets tenant admins manage task assignments (task.override).
 # Version 12 adds the process.cancel lifecycle grant (tenant-admin, editor).
-TENANT_PERMISSION_SEED_VERSION = 12
+# Version 13 added manual task retry; version 14 scopes that grant to a task run.
+TENANT_PERMISSION_SEED_VERSION = 14
 
 # Permission-target URI macros used in config/permissions/m8flow.yml, expanded
 # to the same wildcard targets m8flow-core seeds. Kept in sync with the
@@ -865,12 +866,13 @@ def missing_lifecycle_execute_grants(session: Session, *, tenant_id: str) -> tup
     permit. A command-less target, legacy ``create`` assignment, or explicit
     deny is not a usable lifecycle grant.
     """
-    return _missing_permission_grants(
+    missing_lifecycle = _missing_permission_grants(
         session,
         tenant_id=tenant_id,
         roles=_LIFECYCLE_GRANT_ROLES,
         commands=tuple(sorted(_LIFECYCLE_COMMANDS)),
     )
+    return missing_lifecycle
 
 
 def missing_task_execute_grants(session: Session, *, tenant_id: str) -> tuple[str, ...]:

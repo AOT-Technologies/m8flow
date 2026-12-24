@@ -302,6 +302,7 @@ describe('useCapabilities', () => {
       '/process-groups': { POST: true, PUT: false, DELETE: true },
       '/process-models/{id}/copy': { POST: true },
       '/process-instances/{id}/suspend': { POST: true },
+      '/process-instances/{id}/task-runs/{task_run_id}/retry': { POST: true },
       '/process-instances/{id}/resume': { POST: false },
       '/process-instances/{id}/terminate': { POST: true },
       '/process-instances/{id}/cancel': { POST: true },
@@ -328,6 +329,7 @@ describe('useCapabilities', () => {
     expect(request['/process-models/{id}/copy']).toEqual(['POST']);
     expect(request['/process-instances/{id}/terminate']).toEqual(['POST']);
     expect(request['/process-instances/{id}/cancel']).toEqual(['POST']);
+    expect(request['/process-instances/{id}/task-runs/{task_run_id}/retry']).toEqual(['POST']);
     expect(request['/process-instances/{id}']).toEqual(['DELETE']);
     expect(request['/m8flow/tenants/{id}/groups/{group}/roles/{role}']).toEqual(['PUT', 'DELETE']);
     expect(result.current.canCreateProcessModels).toBe(true);
@@ -337,6 +339,7 @@ describe('useCapabilities', () => {
     expect(result.current.canResumeProcessInstances).toBe(false);
     expect(result.current.canTerminateProcessInstances).toBe(true);
     expect(result.current.canCancelProcessInstances).toBe(true);
+    expect(result.current.canRetryFailedTaskRuns).toBe(true);
     expect(result.current.canDeleteProcessInstances).toBe(true);
     expect(result.current.canCreateTemplates).toBe(true);
     expect(result.current.canImportTemplates).toBe(false);

@@ -220,8 +220,74 @@ def test_host_authorization_command_keys_match_core():
         api.PROCESS_TERMINATE_COMMAND,
         api.PROCESS_CANCEL_COMMAND,
     }
+    assert api.TASK_RETRY_COMMAND not in authorization._LIFECYCLE_COMMAND_KEYS
     # HostAuthorizationPolicy matches the import command by literal.
     assert api.PROCESS_DEFINITION_IMPORT_COMMAND == "process_definition.import"
+
+
+def test_core_manual_task_retry_contract_is_available():
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+    from m8flow_core.services.manual_task_retries import (
+        DEFAULT_MANUAL_RETRIES,
+        M8FLOW_BPMN_NAMESPACE,
+    )
+
+    assert api.TASK_RETRY_COMMAND == "task.retry"
+    assert dataclasses.is_dataclass(api.GetTaskRetryAvailabilityQuery)
+    assert {
+        field.name for field in dataclasses.fields(api.GetTaskRetryAvailabilityQuery)
+    } == {"tenant_id", "process_instance_id", "task_run_id", "user_id"}
+    assert dataclasses.is_dataclass(api.RetryFailedTaskCommand)
+    assert {field.name for field in dataclasses.fields(api.RetryFailedTaskCommand)} >= {
+        "tenant_id",
+        "process_instance_id",
+        "task_run_id",
+        "user_id",
+    }
+    assert dataclasses.is_dataclass(api.TaskRetryAvailability)
+    assert {field.name for field in dataclasses.fields(api.TaskRetryAvailability)} >= {
+        "available",
+        "reason",
+        "attempt_limit",
+        "attempts_used",
+        "attempts_remaining",
+        "attempts",
+    }
+    assert DEFAULT_MANUAL_RETRIES == 3
+    assert M8FLOW_BPMN_NAMESPACE == "urn:m8flow:bpmn:extensions"
+    assert {
+        "task_run_id",
+        "attempt_number",
+        "actor_user_id",
+        "started_at",
+        "finished_at",
+        "outcome",
+        "failure_type",
+        "failure_message",
+    } <= set(TaskRetryAttemptModel.__table__.columns.keys())
+
+
+def test_core_reads_manual_retry_overrides_written_by_the_modeler():
+    from m8flow_core.services.manual_task_retries import manual_retry_limits
+
+    source = '''<bpmn:definitions
+        xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+        xmlns:m8flow="urn:m8flow:bpmn:extensions">
+      <bpmn:process id="Process_1" isExecutable="true">
+        <bpmn:serviceTask id="Service_1">
+          <bpmn:extensionElements>
+            <m8flow:manualRetries>5</m8flow:manualRetries>
+          </bpmn:extensionElements>
+        </bpmn:serviceTask>
+        <bpmn:scriptTask id="Script_1">
+          <bpmn:extensionElements>
+            <m8flow:manualRetries>0</m8flow:manualRetries>
+          </bpmn:extensionElements>
+        </bpmn:scriptTask>
+      </bpmn:process>
+    </bpmn:definitions>'''
+
+    assert manual_retry_limits(source) == {"Service_1": 5, "Script_1": 0}
 
 
 def test_authorization_request_carries_the_fields_the_host_policy_reads():

@@ -492,10 +492,34 @@ def test_lifecycle_commands_use_direct_process_instance_resource_grants(db_sessi
         assert policy.authorize(db_session, request).allowed is True
 
 
-def test_lifecycle_commands_use_seeded_tenant_route_fallback(db_session):
+def test_task_retry_requires_dedicated_task_run_grant(db_session, monkeypatch):
+    """A generic process-instance task.retry target cannot authorize retries."""
+    user = _provision_tenant_role(db_session, username="direct-task-retry", group_name="direct-task-retry")
+    _grant_resource_permission(
+        db_session,
+        user=user,
+        group_name="direct-task-retry",
+        command="task.retry",
+        resource_type="process_instance",
+        resource_id="42",
+        permission="execute",
+    )
+    request = build_authorization_request(
+        tenant_id=_TENANT_ID,
+        actor_user_id=user.id,
+        command_key="task.retry",
+        resource_id=42,
+    )
+
+    monkeypatch.setattr("m8flow_backend.authorization.current_tenant_id_or_none", lambda: _TENANT_ID)
+    assert HostAuthorizationPolicy().authorize(db_session, request).allowed is False
+
+
+def test_lifecycle_commands_use_seeded_tenant_route_fallback(db_session, monkeypatch):
     """Host YAML route grants authorize core's concrete lifecycle requests."""
     user = _provision_tenant_role(db_session, username="route-lifecycle", group_name="editor")
     policy = HostAuthorizationPolicy()
+    monkeypatch.setattr("m8flow_backend.authorization.current_tenant_id_or_none", lambda: _TENANT_ID)
 
     for command in ("process.suspend", "process.resume", "process.retry", "process.terminate"):
         for resource_id in (
@@ -520,6 +544,14 @@ def test_lifecycle_commands_use_seeded_tenant_route_fallback(db_session):
         assert _resource_path_permitted(
             db_session, user, "execute", "/process-instances/42"
         ) is True
+
+    task_retry = build_authorization_request(
+        tenant_id=_TENANT_ID,
+        actor_user_id=user.id,
+        command_key="task.retry",
+        resource_id=42,
+    )
+    assert policy.authorize(db_session, task_retry).allowed is True
 
 
 def test_lifecycle_commands_reject_legacy_create_requests(db_session):

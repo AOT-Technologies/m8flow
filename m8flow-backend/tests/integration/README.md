@@ -80,9 +80,10 @@ original source and form. No ZIP fixture is stored in the repository.
 | `test_tenant_isolation.py` | RLS hides other tenants' core rows; host listings are tenant-scoped; cross-tenant claims fail |
 | `test_lane_assignment.py` | BPMN lanes reach lane members only, late joiners after reconcile, and never another tenant's lane |
 | `test_service_tasks.py` | Service tasks through the host registry and a stub connector proxy: success, secret sentinels, failure recording |
+| `test_task_retry.py` | Real-core retries on PostgreSQL through host functions and V1/V2 routes: service and script failures, durable attempt and event history across downstream failures, no replay of completed tasks, zero and exhausted limits, separate loop and multi-instance run counts, and concurrent retry exclusion |
 | `test_scheduler.py` | Intermediate timer jobs created by core and released by `workflow.run_due` |
 | `test_vault_tenant_isolation.py` | Live Vault tenant-token isolation, concurrent first-use provisioning, and fresh-client reconciliation after restart |
-| `test_error_escalation_events.py` | Uncaught escalation and error end events finish the instance; error and escalation event subprocesses run only when thrown, and an interrupting one cancels the waiting user task beside it |
+| `test_error_escalation_events.py` | Uncaught escalation continues the flow; an uncaught error end event fails the instance and stops its path; error and escalation event subprocesses run only when thrown, and an interrupting one cancels the waiting user task beside it |
 | `test_signal_event_subprocess.py` | Signal event subprocess save/publish/start, scope interruption, repeatable non-interrupting handlers, and human tasks across persisted transitions |
 | `test_signal_broadcast.py` | Three waiting instances plus a Signal Start per throw, catch/boundary/event-gateway delivery, no late replay or cross-tenant delivery, bounded Celery polling, exactly-once concurrent Signal Start polls, and catalog upgrade, publication lifecycle and release identity |
 | `test_multi_instance_bpmn.py` | Sequential and parallel multi-instance loops: collection and cardinality inputs, output mapping errors, completion conditions, and a parallel review through claim and complete in which each iteration keeps its own data |

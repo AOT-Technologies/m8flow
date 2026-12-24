@@ -195,7 +195,15 @@ def failing_step():
                               "(an unknown variable), so the instance stops in Error.")
     d.start("StartEvent_1", "Claim raised", 0, A)
     d.user("Activity_approve_request", "E2E Approve Request", 1, A, form="e2e-flow-review", ui=False)
-    d.script("Activity_fail", "E2E Failing Step", 2, A, code="e2e_result = e2e_undefined_variable + 1")
+    failed_task = d.script("Activity_fail", "E2E Failing Step", 2, A,
+                           code="e2e_result = e2e_undefined_variable + 1")
+    # Exercise the modeler's per-task override end to end: this script may be
+    # manually retried once, even though the system default is three.
+    failed_task.attrs += ' xmlns:m8flow="urn:m8flow:bpmn:extensions"'
+    failed_task.ext = (
+        "<bpmn:extensionElements><m8flow:manualRetries>1</m8flow:manualRetries>"
+        "</bpmn:extensionElements>"
+    )
     d.end("EndEvent_1", "Done", 3, A)
     d.flow("StartEvent_1", "Activity_approve_request", fid="Flow_1")
     d.flow("Activity_approve_request", "Activity_fail", fid="Flow_2")

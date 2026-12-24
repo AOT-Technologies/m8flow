@@ -102,11 +102,13 @@ jobs:
               tests/integration/test_signal_gateway.py \
               tests/integration/test_conditional_start.py \
               tests/integration/test_conditional_start_scenarios.py \
+              tests/integration/test_error_escalation_events.py \
               tests/integration/test_data_stores.py \
               tests/integration/test_signal_broadcast.py \
               tests/integration/test_scheduler.py \
               tests/integration/test_catalog_migration.py \
               tests/integration/test_seed_complaint.py \
+              tests/integration/test_task_retry.py \
               tests/integration/test_tenant_isolation.py
           M8FLOW_TEST_POSTGRES_URI="postgresql+psycopg://postgres:postgres@$postgres_address/postgres" \
             uv run --frozen pytest -q tests/integration/test_signal_start_call_activity.py

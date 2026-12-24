@@ -84,6 +84,40 @@
       "suspend": "Suspender",
       "resume": "Reanudar"
     },
+    "retry": {
+      "title": "Reintento de tarea fallida",
+      "task": "Tarea fallida: {{task}}",
+      "action": "Reintentar tarea",
+      "loading": "Comprobando si se puede reintentar…",
+      "loadError": "No se pudo cargar la disponibilidad del reintento",
+      "actionError": "No se pudo reintentar la tarea fallida",
+      "refreshError": "La solicitud de reintento se procesó, pero no se pudo actualizar la instancia del proceso. Recargue la página para comprobar su estado actual.",
+      "unavailable": "No se puede reintentar esta ejecución de tarea.",
+      "count": "Se usaron {{used}} de {{limit}} reintentos manuales (quedan {{remaining}})",
+      "history": "Historial de intentos",
+      "attempt": "Intento {{number}}: {{outcome}} a las {{started}}",
+      "retrying": "Reintentando…",
+      "confirmTitle": "¿Reintentar esta tarea?",
+      "confirmDescription": "La tarea fallida se ejecutará de nuevo en esta instancia del proceso. Los efectos externos del intento anterior pueden repetirse.",
+      "outcomes": {
+        "running": "en curso",
+        "succeeded": "correcto",
+        "failed": "fallido"
+      },
+      "reasons": {
+        "process_not_in_error": "La instancia del proceso ya no está en estado Error.",
+        "workflow_state_missing": "El estado del flujo de trabajo necesario para reintentar no está disponible.",
+        "task_run_unknown": "No se encontró esta ejecución de tarea.",
+        "task_run_not_currently_failed": "Esta ejecución ya no es la tarea fallida.",
+        "multiple_failed_runs": "Hay que revisar varias ejecuciones fallidas antes de reintentar.",
+        "unsupported_task_type": "Solo se pueden reintentar tareas de servicio y de script fallidas.",
+        "definition_unavailable": "La definición del proceso necesaria para reintentar no está disponible.",
+        "retry_limit_reached": "Se alcanzó el límite de reintentos manuales.",
+        "retry_disabled": "Los reintentos manuales están deshabilitados para esta tarea.",
+        "checkpoint_missing": "El punto de control guardado necesario para reintentar no está disponible.",
+        "checkpoint_invalid": "No se puede usar el punto de control guardado para reintentar."
+      }
+    },
     "meta": {
       "updated": "Actualizado",
       "lastMilestone": "Último hito",

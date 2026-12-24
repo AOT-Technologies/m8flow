@@ -2267,6 +2267,26 @@ def _unhandled_error_message(
     return _failure_messages(session, tenant_id=tenant_id, process_instance_id=process_instance_id)[1]
 
 
+def _latest_failed_task_retry_message(
+    session: Session, *, tenant_id: str, process_instance_id: int
+) -> str | None:
+    """Return the latest failed manual task-retry message for instance detail."""
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
+    attempt = session.execute(
+        select(TaskRetryAttemptModel.outcome, TaskRetryAttemptModel.failure_message)
+        .where(
+            TaskRetryAttemptModel.m8f_tenant_id == tenant_id,
+            TaskRetryAttemptModel.process_instance_id == process_instance_id,
+        )
+        .order_by(TaskRetryAttemptModel.id.desc())
+        .limit(1)
+    ).first()
+    if attempt is None or attempt.outcome != "failed" or not attempt.failure_message:
+        return None
+    return _sanitize_automatic_step_failure_detail(attempt.failure_message)
+
+
 def suspend_instance(
     session: Session,
     *,
@@ -2316,6 +2336,242 @@ def _has_failed_compensation(session: Session, *, tenant_id: str, process_instan
         record.status == "failed"
         for record in api.execute_query(session, query(tenant_id, process_instance_id))
     )
+
+
+def task_retry_availability(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    task_run_id: str,
+    user_id: int,
+) -> api.TaskRetryAvailability:
+    """Return core's retry eligibility and attempt history for one task run."""
+    try:
+        with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+            return api.execute_query(
+                session,
+                api.GetTaskRetryAvailabilityQuery(
+                    tenant_id=tenant_id,
+                    process_instance_id=process_instance_id,
+                    task_run_id=task_run_id,
+                    user_id=user_id,
+                ),
+            )
+    except BpmnCoreError as exc:
+        raise map_bpmn_error(exc) from exc
+
+
+def task_retry_attempt_details(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    task_run_id: str,
+) -> dict[int, dict[str, str | None]]:
+    """Return host-visible audit fields omitted by core's eligibility summary."""
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+    from m8flow_core.models.user import UserModel
+
+    rows = session.execute(
+        select(
+            TaskRetryAttemptModel.attempt_number,
+            TaskRetryAttemptModel.failure_message,
+            UserModel.display_name,
+            UserModel.username,
+        )
+        .outerjoin(UserModel, UserModel.id == TaskRetryAttemptModel.actor_user_id)
+        .where(
+            TaskRetryAttemptModel.m8f_tenant_id == tenant_id,
+            TaskRetryAttemptModel.process_instance_id == process_instance_id,
+            TaskRetryAttemptModel.task_run_id == task_run_id,
+        )
+    ).all()
+    return {
+        attempt_number: {
+            "actor": display_name or username,
+            "failure_message": (
+                _sanitize_automatic_step_failure_detail(failure_message)
+                if failure_message
+                else None
+            ),
+        }
+        for attempt_number, failure_message, display_name, username in rows
+    }
+
+
+def _task_retry_error(session: Session, exc: BpmnCoreError) -> ApiError:
+    """Keep the task-retry API errors stable and separate from compensation retry."""
+    from m8flow_core.errors import (
+        NonRetryableTaskError,
+        RetryInstanceStateError,
+        TaskRetryLimitExceededError,
+    )
+
+    if isinstance(exc, RetryInstanceStateError):
+        return ApiError("invalid_instance_state", str(exc), 409)
+    if isinstance(exc, NonRetryableTaskError):
+        return ApiError("non_retryable_activity", str(exc), 409)
+    if isinstance(exc, TaskRetryLimitExceededError):
+        return ApiError("retry_limit_reached", str(exc), 409)
+    return _map_execution_error(session, exc)
+
+
+def _record_task_retry_failure(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    task_run_id: str,
+    attempt: Any,
+) -> None:
+    """Persist retry failure details for the Designer error banner and Events tab.
+
+    Core keeps the selected task run's failure message on its retry-attempt
+    row. If that task succeeded but a later automatic task failed while core
+    advanced the workflow, the attempt is successful and core currently only
+    exposes the later task's ``task_failed`` event. Record a task-specific
+    fallback in that case so the host never leaves the Error message empty.
+    """
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+    from m8flow_core.models.task import TaskModel
+    from m8flow_core.models.task_definition import TaskDefinitionModel
+
+    from m8flow_backend.models.process_instance_error import ProcessInstanceErrorModel
+
+    process_status = session.scalar(
+        select(ProcessInstanceModel.status).where(
+            ProcessInstanceModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceModel.id == process_instance_id,
+        )
+    )
+    if process_status != ProcessInstanceStatus.error.value:
+        return
+
+    if attempt.outcome == "failed":
+        task_guid = attempt.task_run_id or task_run_id
+        message = (
+            _sanitize_automatic_step_failure_detail(attempt.failure_message)
+            if attempt.failure_message
+            else "The retried task failed."
+        )
+    elif attempt.outcome == "succeeded":
+        later_failure = session.execute(
+            select(ProcessInstanceEventModel.task_guid)
+            .where(
+                ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
+                ProcessInstanceEventModel.process_instance_id == process_instance_id,
+                ProcessInstanceEventModel.event_type == "task_failed",
+                ProcessInstanceEventModel.occurred_at >= attempt.started_at,
+                ProcessInstanceEventModel.task_guid.is_not(None),
+            )
+            .order_by(
+                ProcessInstanceEventModel.occurred_at.desc(),
+                ProcessInstanceEventModel.id.desc(),
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        if later_failure is None:
+            return
+        task_guid = later_failure
+        task = session.execute(
+            select(
+                TaskDefinitionModel.typename,
+                TaskDefinitionModel.bpmn_name,
+                TaskDefinitionModel.bpmn_identifier,
+            )
+            .join(TaskModel, TaskModel.task_definition_id == TaskDefinitionModel.id)
+            .where(
+                TaskModel.m8f_tenant_id == tenant_id,
+                TaskModel.process_instance_id == process_instance_id,
+                TaskModel.guid == task_guid,
+            )
+            .limit(1)
+        ).first()
+        task_type = task.typename if task and task.typename else "Workflow task"
+        task_name = task.bpmn_name if task and task.bpmn_name else None
+        task_id = task.bpmn_identifier if task and task.bpmn_identifier else None
+        label = (
+            f"{task_type} '{task_name}'"
+            if task_name
+            else f"{task_type} '{task_id}'"
+            if task_id
+            else task_type
+        )
+        message = f"{label} failed after the retried task completed."
+    else:
+        return
+
+    # A service-task callback may already have persisted a more useful message
+    # in its own committed session. Keep it and avoid adding a duplicate row.
+    already_recorded = session.scalar(
+        select(ProcessInstanceErrorModel.id)
+        .where(
+            ProcessInstanceErrorModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceErrorModel.process_instance_id == process_instance_id,
+            ProcessInstanceErrorModel.task_guid == task_guid,
+            ProcessInstanceErrorModel.created_at >= attempt.started_at,
+        )
+        .limit(1)
+    )
+    if already_recorded is not None:
+        return
+    _record_process_instance_error(
+        session,
+        tenant_id=tenant_id,
+        process_instance_id=process_instance_id,
+        task_guid=task_guid,
+        message=message,
+    )
+
+
+def retry_failed_task_run(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    task_run_id: str,
+    user_id: int,
+) -> ProcessInstanceModel:
+    """Retry one failed Service Task or Script Task using core's pinned checkpoint."""
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
+
+    try:
+        with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+            instance = api.execute_command(
+                session,
+                api.RetryFailedTaskCommand(
+                    tenant_id=tenant_id,
+                    process_instance_id=process_instance_id,
+                    task_run_id=task_run_id,
+                    user_id=user_id,
+                    commit_attempt=True,
+                ),
+            )
+        attempt = session.execute(
+            select(TaskRetryAttemptModel)
+            .where(
+                TaskRetryAttemptModel.m8f_tenant_id == tenant_id,
+                TaskRetryAttemptModel.process_instance_id == process_instance_id,
+                TaskRetryAttemptModel.task_run_id == task_run_id,
+            )
+            .order_by(TaskRetryAttemptModel.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if attempt is not None:
+            _record_task_retry_failure(
+                session,
+                tenant_id=tenant_id,
+                process_instance_id=process_instance_id,
+                task_run_id=task_run_id,
+                attempt=attempt,
+            )
+        _emit_external_form_requests(
+            session, tenant_id=tenant_id, process_instance_id=instance.id
+        )
+        return instance
+    except BpmnCoreError as exc:
+        raise _task_retry_error(session, exc) from exc
 
 
 def _compensation_only_retry_command() -> Callable[..., object] | None:
@@ -3716,6 +3972,9 @@ def get_instance_detail_for_designer(
     for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows:
         diagram_identifier = bpmn_identifier.removeprefix(collaboration_prefix)
         called_process_identifier = called_process_by_task_id.get(diagram_identifier)
+        diagram_state = state
+        if guid in failed_task_guids and state != "COMPLETED":
+            diagram_state = "ERROR"
         if called_process_identifier is None and "CallActivity" in str(typename):
             # Keep compatibility for instances whose source BPMN is no longer
             # available, or for core releases that store the called process in
@@ -3724,10 +3983,15 @@ def get_instance_detail_for_designer(
         tasks.append(
             {
                 "guid": guid,
+                "task_run_id": str(guid) if guid is not None else None,
                 "bpmn_identifier": diagram_identifier,
                 "bpmn_name": bpmn_name,
                 "typename": typename,
-                "state": "ERROR" if guid in failed_task_guids else state,
+                # A task can have an earlier task_failed event and later
+                # complete after a manual retry. Keep the failure in the event
+                # history, but let the task row's current completed state win
+                # for the diagram and active failed-task panel.
+                "state": diagram_state,
                 "last_state_change": _last_state_change(properties_json),
                 "called_process_identifier": called_process_identifier,
             }
@@ -3817,6 +4081,10 @@ def get_instance_detail_for_designer(
         error_message = _unhandled_error_message(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
         )
+        if error_message is None:
+            error_message = _latest_failed_task_retry_message(
+                session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
+            )
         if error_message is None and has_failed_compensation:
             error_message = "A compensation handler failed. Resolve the cause before retrying."
 
@@ -4182,6 +4450,7 @@ def list_instance_events_for_designer(
     from m8flow_core.models.bpmn_process import BpmnProcessModel
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
     from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+    from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
     from m8flow_core.models.task import TaskModel
     from m8flow_core.models.task_definition import TaskDefinitionModel
     from m8flow_core.models.user import UserModel
@@ -4278,6 +4547,55 @@ def list_instance_events_for_designer(
             }
         )
 
+    retry_rows = session.execute(
+        select(
+            TaskRetryAttemptModel,
+            UserModel.display_name,
+            UserModel.username,
+            *task_columns,
+        )
+        .outerjoin(UserModel, UserModel.id == TaskRetryAttemptModel.actor_user_id)
+        .outerjoin(
+            TaskModel,
+            (TaskModel.guid == TaskRetryAttemptModel.task_run_id)
+            & (TaskModel.m8f_tenant_id == tenant_id)
+            & (TaskModel.process_instance_id == process_instance_id),
+        )
+        .outerjoin(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
+        .outerjoin(BpmnProcessModel, BpmnProcessModel.id == TaskModel.bpmn_process_id)
+        .outerjoin(
+            BpmnProcessDefinitionModel,
+            BpmnProcessDefinitionModel.id == BpmnProcessModel.bpmn_process_definition_id,
+        )
+        .where(
+            TaskRetryAttemptModel.m8f_tenant_id == tenant_id,
+            TaskRetryAttemptModel.process_instance_id == process_instance_id,
+        )
+        .order_by(TaskRetryAttemptModel.started_at, TaskRetryAttemptModel.id)
+    ).all()
+    for attempt, actor_display, actor_username, bpmn_process, task_name, task_identifier, task_type_ in retry_rows:
+        rows.append(
+            {
+                "id": None,
+                "task_guid": attempt.task_run_id,
+                "bpmn_process": bpmn_process,
+                "task_name": task_name,
+                "task_identifier": task_identifier,
+                "task_type": task_type_,
+                "event_type": f"task_retry_{attempt.outcome}",
+                "category": "task",
+                "user": actor_display or actor_username or "system",
+                "occurred_at": _iso_datetime(attempt.finished_at or attempt.started_at),
+                "error_message": (
+                    _sanitize_automatic_step_failure_detail(attempt.failure_message)
+                    if attempt.failure_message
+                    else None
+                ),
+                "retry_attempt_number": attempt.attempt_number,
+                "retry_outcome": attempt.outcome,
+            }
+        )
+
     for row in rows:
         if row["event_type"] == "task_failed":
             row["error_message"] = (
@@ -4287,7 +4605,7 @@ def list_instance_events_for_designer(
             )
         elif row["event_type"] == "process_instance_error":
             row["error_message"] = message_by_event.get(row["id"])
-        else:
+        elif not row["event_type"].startswith("task_retry_"):
             row["error_message"] = None
 
     # ponytail: merge/filter/paginate in Python -- fine for hundreds of tasks per
@@ -4298,6 +4616,7 @@ def list_instance_events_for_designer(
             datetime.fromisoformat(r["occurred_at"]) if r["occurred_at"] else datetime.min.replace(tzinfo=timezone.utc),
             r["id"] is None,
             r["id"] or 0,
+            r.get("retry_attempt_number") or 0,
         )
     )
     filter_options = {

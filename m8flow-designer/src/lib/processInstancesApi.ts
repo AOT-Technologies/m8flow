@@ -119,6 +119,8 @@ export function fetchProcessInstanceOwnerOptions(
 
 export type ProcessInstanceTaskState = {
   guid: string;
+  /** Stable identity of this task execution run, used by manual retry. */
+  task_run_id?: string | null;
   bpmn_identifier: string;
   bpmn_name: string | null;
   typename: string;
@@ -172,6 +174,58 @@ export function fetchProcessInstanceDetail(
   return apiGet<ProcessInstanceDetail>(processInstanceDetailPath(id, tenantId, toTaskGuid, bpmnProcessIdentifier));
 }
 
+export type TaskRetryAttempt = {
+  attempt_number: number;
+  outcome: 'running' | 'succeeded' | 'failed';
+  started_at: string;
+  finished_at: string | null;
+  failure_type: string | null;
+  failure_message: string | null;
+  actor: string | null;
+};
+
+export type TaskRetryAvailability = {
+  available: boolean;
+  reason: string | null;
+  attempt_limit: number | null;
+  attempts_used: number | null;
+  attempts_remaining: number | null;
+  attempts: TaskRetryAttempt[];
+};
+
+export type TaskRetryResult = {
+  id: number;
+  status: string;
+  task_run_id: string;
+};
+
+function taskRetryPath(
+  id: number,
+  taskRunId: string,
+  action: 'retry-availability' | 'retry',
+  tenantId?: string | null,
+): string {
+  const base = `/m8flow/process-instances/${id}/task-runs/${encodeURIComponent(taskRunId)}/${action}`;
+  return tenantId ? `${base}?tenantId=${encodeURIComponent(tenantId)}` : base;
+}
+
+export function fetchTaskRetryAvailability(
+  id: number,
+  taskRunId: string,
+  tenantId?: string | null,
+): Promise<TaskRetryAvailability> {
+  return apiGet<TaskRetryAvailability>(taskRetryPath(id, taskRunId, 'retry-availability', tenantId));
+}
+
+export async function retryFailedTaskRun(
+  id: number,
+  taskRunId: string,
+  tenantId?: string | null,
+): Promise<TaskRetryResult> {
+  const response = await apiFetch(taskRetryPath(id, taskRunId, 'retry', tenantId), { method: 'POST' });
+  return (await response.json()) as TaskRetryResult;
+}
+
 export type DeleteProcessInstanceResult = { id: number; deleted: boolean };
 
 export function deleteProcessInstancePath(id: number, tenantId?: string | null): string {
@@ -213,6 +267,8 @@ export type ProcessInstanceEventRow = {
   task_identifier: string | null;
   task_type: string | null;
   event_type: string;
+  retry_attempt_number?: number | null;
+  retry_outcome?: 'running' | 'succeeded' | 'failed' | null;
   user: string;
   occurred_at: string | null;
   error_message: string | null;

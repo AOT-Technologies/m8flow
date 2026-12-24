@@ -224,6 +224,7 @@ def test_allow_uri_lifecycle_remap_for_versioned_and_unversioned(db_session):
             f"{prefix}/process-instances/42/suspend",
             f"{prefix}/process-instances/42/resume",
             f"{prefix}/process-instances/42/terminate",
+            f"{prefix}/process-instances/42/task-runs/5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca/retry",
             f"{prefix}/process-instances/{{id}}/terminate",
         ):
             assert allow_uri(submitter, "POST", path, session=db_session) is False, (prefix, path)

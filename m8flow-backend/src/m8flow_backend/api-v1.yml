@@ -3057,6 +3057,71 @@ paths:
             A compensation handler failed and recovery was saved (compensation_failed),
             or an unexpected execution error occurred (bpmn_core_error or internal_server_error).
 
+  /process-instances/{process_instance_id}/task-runs/{task_run_id}/retry-availability:
+    get:
+      summary: Check whether a failed task run can be retried
+      operationId: m8flow_backend.routes.process_instances_controller.get_task_retry_availability
+      tags:
+        - ProcessInstances
+      parameters:
+        - name: process_instance_id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: task_run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Retry eligibility and attempt history for this task run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRetryAvailabilityResponse"
+        "403":
+          description: Not permitted to retry tasks in this process instance
+        "404":
+          description: Process instance not found
+
+  /process-instances/{process_instance_id}/task-runs/{task_run_id}/retry:
+    post:
+      summary: Retry a failed task run
+      operationId: m8flow_backend.routes.process_instances_controller.retry_failed_task_run
+      tags:
+        - ProcessInstances
+      parameters:
+        - name: process_instance_id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: task_run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The same process instance after the retry attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRetryResponse"
+        "403":
+          description: Not permitted to retry tasks in this process instance
+        "404":
+          description: Process instance or task run not found
+        "409":
+          description: >-
+            The instance is not in Error (invalid_instance_state), the selected
+            activity is not retryable (non_retryable_activity), or its retry
+            limit has been reached (retry_limit_reached).
+
   /process-models/{modified_process_model_identifier}:
     get:
       summary: Processes page — process model detail
@@ -7607,6 +7672,11 @@ components:
         guid:
           type: string
           description: TaskModel.guid (Spiff task id).
+        task_run_id:
+          type: string
+          nullable: true
+          format: uuid
+          description: Stable runtime task-run identifier used by the task retry API.
         bpmn_identifier:
           type: string
           description: The BPMN XML element id this runtime task corresponds to.
@@ -7727,7 +7797,7 @@ components:
         error_message:
           type: string
           nullable: true
-          description: Recorded automatic-task failure text for task_failed / process_instance_error rows.
+          description: Recorded failure text for task_failed, process_instance_error, and task_retry_failed rows.
         reason:
           type: string
           nullable: true
@@ -7762,6 +7832,16 @@ components:
           format: date-time
           nullable: true
           description: UTC ISO-8601 timestamp.
+        retry_attempt_number:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Manual task retry attempt number; present on synthetic task retry history rows.
+        retry_outcome:
+          type: string
+          nullable: true
+          enum: [running, succeeded, failed]
+          description: Manual task retry outcome; present on synthetic task retry history rows.
 
     ProcessInstanceEventsResponse:
       type: object
@@ -7826,6 +7906,85 @@ components:
           type: integer
         status:
           type: string
+
+    TaskRetryAttemptSummary:
+      type: object
+      required: [attempt_number, outcome, started_at]
+      properties:
+        attempt_number:
+          type: integer
+          minimum: 1
+        outcome:
+          type: string
+          enum: [running, succeeded, failed]
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        failure_type:
+          type: string
+          nullable: true
+        failure_message:
+          type: string
+          nullable: true
+          description: Sanitized failure details recorded for this retry attempt.
+        actor:
+          type: string
+          nullable: true
+          description: Display name or username of the user who requested this retry.
+
+    TaskRetryAvailabilityResponse:
+      type: object
+      required: [available, attempts]
+      properties:
+        available:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          enum:
+            - process_not_in_error
+            - workflow_state_missing
+            - task_run_unknown
+            - task_run_not_currently_failed
+            - multiple_failed_runs
+            - unsupported_task_type
+            - definition_unavailable
+            - retry_limit_reached
+            - checkpoint_missing
+            - checkpoint_invalid
+        attempt_limit:
+          type: integer
+          nullable: true
+          minimum: 0
+        attempts_used:
+          type: integer
+          nullable: true
+          minimum: 0
+        attempts_remaining:
+          type: integer
+          nullable: true
+          minimum: 0
+        attempts:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskRetryAttemptSummary"
+
+    TaskRetryResponse:
+      type: object
+      required: [id, status, task_run_id]
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          description: Current process instance status after the attempt.
+        task_run_id:
+          type: string
+          format: uuid
 
     ProcessInstanceCompletableTaskRow:
       type: object

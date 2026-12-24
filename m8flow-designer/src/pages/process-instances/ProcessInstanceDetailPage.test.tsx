@@ -8,6 +8,7 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SessionFixtureContext } from '@/components/session/testSupport';
+import type { TaskRetryAvailability } from '@/lib/processInstancesApi';
 import { activeTenantFromContext, capabilitiesFromContext } from '@/components/session/testSupport';
 
 const mockUseActiveTenant = vi.fn();
@@ -63,11 +64,46 @@ function emptyList() {
   return { results: [] };
 }
 
-function stubFetches(detail: Record<string, unknown> | { errorStatus: number }) {
+function stubFetches(
+  detail: Record<string, unknown> | { errorStatus: number },
+  retryAvailability: TaskRetryAvailability | TaskRetryAvailability[] = {
+    available: true,
+    reason: null,
+    attempt_limit: 3,
+    attempts_used: 1,
+    attempts_remaining: 2,
+    attempts: [{
+      attempt_number: 1,
+      outcome: 'failed',
+      started_at: '2026-12-01T12:00:00Z',
+      finished_at: '2026-12-01T12:00:01Z',
+      failure_type: 'ServiceTaskExecutionError',
+      failure_message: 'Remote service timed out.',
+      actor: 'andre@example.test',
+    }],
+  },
+  retryFailure?: { status: number; body: { error_code: string; message: string } },
+) {
+  const availabilitySequence = Array.isArray(retryAvailability) ? retryAvailability : [retryAvailability];
+  let availabilityReads = 0;
   return vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const path = String(url);
     const method = (init?.method ?? 'GET').toUpperCase();
+    if (path.includes('/retry-availability')) {
+      const next = availabilitySequence[Math.min(availabilityReads++, availabilitySequence.length - 1)];
+      return Promise.resolve({
+        ok: true,
+        json: async () => next,
+      });
+    }
     if (method === 'POST') {
+      if (path.includes('/task-runs/') && retryFailure) {
+        return Promise.resolve({
+          ok: false,
+          status: retryFailure.status,
+          json: async () => retryFailure.body,
+        });
+      }
       return Promise.resolve({
         ok: true,
         json: async () => ({ id: 7, status: 'terminated' }),
@@ -435,6 +471,246 @@ describe('ProcessInstanceDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Process Instance ID: 7' });
     expect(screen.queryByRole('button', { name: 'Retry compensation' })).not.toBeInTheDocument();
+  });
+
+  it('shows task retry availability and history, then retries the selected task run after confirmation', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(mockDetail({
+      status: 'error',
+      error_message: 'Service failed',
+      tasks: [{
+        guid: taskRunId,
+        task_run_id: taskRunId,
+        bpmn_identifier: 'Update_CRM',
+        bpmn_name: 'Update CRM',
+        typename: 'ServiceTask',
+        state: 'ERROR',
+        last_state_change: null,
+      }],
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+
+    expect(await screen.findByRole('heading', { name: 'Failed task: Update CRM' })).toBeInTheDocument();
+    expect(await screen.findByText('1 of 3 manual retries used (2 remaining)')).toBeInTheDocument();
+    expect(screen.getByText(/Attempt 1: failed at/)).toBeInTheDocument();
+    expect(screen.getByText(/andre@example\.test/)).toBeInTheDocument();
+    expect(screen.getByText('Remote service timed out.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry task' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('External effects from the previous attempt may happen again.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry task' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(`/process-instances/7/task-runs/${taskRunId}/retry?tenantId=t1`),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+  });
+
+  it('uses a neutral message when refresh fails after a retry leaves the instance in error', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(mockDetail({
+      status: 'error',
+      tasks: [{
+        guid: taskRunId,
+        task_run_id: taskRunId,
+        bpmn_identifier: 'Update_CRM',
+        bpmn_name: 'Update CRM',
+        typename: 'ServiceTask',
+        state: 'ERROR',
+        last_state_change: null,
+      }],
+    }));
+    const originalFetch = fetchMock.getMockImplementation();
+    let retryRequestCompleted = false;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const path = String(url);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'POST' && path.includes(`/task-runs/${taskRunId}/retry`)) {
+        retryRequestCompleted = true;
+        return Promise.resolve({ ok: true, json: async () => ({ id: 7, status: 'error' }) });
+      }
+      if (retryRequestCompleted && method === 'GET' && path.includes('/m8flow/process-instances/7?')) {
+        return Promise.resolve({ ok: false, status: 503 });
+      }
+      return originalFetch!(url, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry task' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry task' }));
+
+    expect(await screen.findByText(
+      'The retry request completed, but the process instance could not be refreshed. Reload the page to verify its current state.',
+    )).toBeInTheDocument();
+    expect(screen.queryByText('Could not retry the failed task')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry task' })).not.toBeInTheDocument();
+  });
+
+  it('does not load task retry availability for a non-error instance', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(mockDetail({
+      status: 'waiting',
+      tasks: [{
+        guid: taskRunId,
+        task_run_id: taskRunId,
+        bpmn_identifier: 'Update_CRM',
+        bpmn_name: 'Update CRM',
+        typename: 'ServiceTask',
+        state: 'ERROR',
+        last_state_change: null,
+      }],
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+
+    await screen.findByRole('heading', { name: 'Process Instance ID: 7' });
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/retry-availability'), expect.anything());
+  });
+
+  it('does not load task retry availability without retry permission', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(mockDetail({
+      status: 'error',
+      tasks: [{
+        guid: taskRunId,
+        bpmn_identifier: 'Update_CRM',
+        bpmn_name: 'Update CRM',
+        typename: 'ServiceTask',
+        state: 'ERROR',
+        last_state_change: null,
+      }],
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: false });
+
+    await screen.findByRole('heading', { name: 'Process Instance ID: 7' });
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/retry-availability'), expect.anything());
+  });
+
+  it('shows the retry limit reason and hides the action when no attempts remain', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(
+      mockDetail({
+        status: 'error',
+        tasks: [{
+          guid: taskRunId,
+          bpmn_identifier: 'Update_CRM',
+          bpmn_name: 'Update CRM',
+          typename: 'ScriptTask',
+          state: 'ERROR',
+          last_state_change: null,
+        }],
+      }),
+      {
+        available: false,
+        reason: 'retry_limit_reached',
+        attempt_limit: 3,
+        attempts_used: 3,
+        attempts_remaining: 0,
+        attempts: [],
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+
+    expect(await screen.findByText('The manual retry limit has been reached.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry task' })).not.toBeInTheDocument();
+  });
+
+  it('explains that manual retry is disabled when the task retry limit is zero', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(
+      mockDetail({
+        status: 'error',
+        tasks: [{
+          guid: taskRunId,
+          bpmn_identifier: 'Update_CRM',
+          bpmn_name: 'Update CRM',
+          typename: 'ScriptTask',
+          state: 'ERROR',
+          last_state_change: null,
+        }],
+      }),
+      {
+        available: false,
+        reason: 'retry_limit_reached',
+        attempt_limit: 0,
+        attempts_used: 0,
+        attempts_remaining: 0,
+        attempts: [],
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+
+    expect(await screen.findByText('Manual retry is disabled for this task.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry task' })).not.toBeInTheDocument();
+  });
+
+  it('refreshes availability when a retry is rejected after the final attempt was consumed', async () => {
+    const taskRunId = '5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca';
+    const fetchMock = stubFetches(
+      mockDetail({
+        status: 'error',
+        tasks: [{
+          guid: taskRunId,
+          task_run_id: taskRunId,
+          bpmn_identifier: 'Update_CRM',
+          bpmn_name: 'Update CRM',
+          typename: 'ServiceTask',
+          state: 'ERROR',
+          last_state_change: null,
+        }],
+      }),
+      [
+        {
+          available: true,
+          reason: null,
+          attempt_limit: 1,
+          attempts_used: 0,
+          attempts_remaining: 1,
+          attempts: [],
+        },
+        {
+          available: false,
+          reason: 'retry_limit_reached',
+          attempt_limit: 1,
+          attempts_used: 1,
+          attempts_remaining: 0,
+          attempts: [{
+            attempt_number: 1,
+            outcome: 'failed',
+            started_at: '2026-12-01T12:00:00Z',
+            finished_at: '2026-12-01T12:00:01Z',
+            failure_type: 'ServiceTaskExecutionError',
+            failure_message: 'Remote service timed out.',
+            actor: 'andre@example.test',
+          }],
+        },
+      ],
+      { status: 409, body: { error_code: 'retry_limit_reached', message: 'Retry limit reached.' } },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithOutlet({ ...editorCtx, canRetryFailedTaskRuns: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry task' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry task' }));
+
+    expect(await screen.findByText('The manual retry limit has been reached.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry task' })).not.toBeInTheDocument();
   });
 
   it('confirms terminate via the dialog then posts and refreshes', async () => {

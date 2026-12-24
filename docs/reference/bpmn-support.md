@@ -100,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b16`, which includes the
+M8Flow uses `m8flow-core==1.1.0b17`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
@@ -320,6 +320,25 @@ This action requires a core version that supports `compensation_only` on
 compensation handler when it executes and rejects an ineligible retry before
 running any ordinary service-task recovery.
 
+### Manual retry limits for failed tasks
+
+Service Tasks and Script Tasks can set **Max manual retries** in the modeler.
+The value is the maximum number of additional manual attempts for one task
+execution. An empty value uses the system default of 3; `0` disables manual
+retry for that task. The setting is stored as
+`m8flow:manualRetries` inside the task's BPMN `extensionElements` using the
+`urn:m8flow:bpmn:extensions` namespace. Other task types do not expose this
+setting.
+
+On an instance in Error, an authorized operator can retry the failed task run
+from the instance detail page. The retry continues the same instance from its
+saved checkpoint and pinned process definition; completed earlier tasks are
+not run again. Each accepted attempt is recorded in retry history, including
+attempts that fail again. The **Retry** action is available only for failed
+Service Task and Script Task runs while attempts remain. Other instance states
+continue to use their existing actions, such as **Resume** for Suspended
+instances.
+
 ### Multi-instance activities
 
 A multi-instance activity runs once per item of the collection variable named in
@@ -376,7 +395,7 @@ never catches an escalation, and an escalation catcher never catches an error.
 | Situation | What happens |
 |---|---|
 | An escalation nothing catches | It's ignored and the flow continues. |
-| An error end event nothing catches | That path ends, like a plain end event. |
+| An error end event nothing catches | The error propagates out of the process, the instance enters the error state, and the following flow does not run. |
 | Caught by an interrupting catcher (an error catcher, or an escalation catcher without `isInterrupting="false"` / `cancelActivity="false"`) | The rest of the caught scope is cancelled, including waiting user tasks, and the handler runs in its place. |
 | Caught by a non-interrupting escalation catcher | The handler runs beside the main path, which keeps going. |
 

@@ -136,6 +136,27 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b17
+
+Stop the backend and workers before upgrading, then install the beta 17 backend
+and restart the services. The host opts into core's durable retry-attempt
+reservation: the attempt is committed before the failed task is re-executed, so
+a later workflow error or request rollback cannot restore that attempt to the
+retry allowance after an external side effect may have occurred.
+
+This release also propagates an uncaught BPMN Error End Event as an instance
+error; the following flow no longer runs as though the event were a plain end
+event. If a model relied on that previous behavior, add a matching error
+boundary event or error event subprocess to handle the error. If the model is
+intended to end normally without error handling, replace the Error End Event
+with a plain End Event.
+
+Connector timeouts now raise a BPMN error with code `ConnectorTimeout`, which a
+matching Error Boundary Event can catch. Error Boundary Events always interrupt
+their scope; `cancelActivity="false"` does not make an error boundary
+non-interrupting. Failed connector calls may now show only the HTTP status (for
+example, `HTTP 401`) without the response body.
+
 ## Upgrade to m8flow-core 1.1.0b16
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
@@ -153,6 +174,20 @@ For rollback to beta 14, first let every `cancelling` instance finish, because
 beta 14 doesn't know the `cancelling` and `cancelled` statuses. Then downgrade
 the schema to `task_search_variables` with the beta 16 backend still installed.
 This removes the stored cancel reasons.
+
+## Upgrade to m8flow-core 1.1.0b15
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Install
+the beta 15 backend and apply the host Alembic migrations through
+`task_search_variables` before restarting the services. This release adds
+manual retry of failed Service Tasks and Script Tasks in the same process
+instance, with a default limit of three attempts and an optional per-task BPMN
+override.
+
+Core saves the checkpoint needed for retry when a supported task fails.
+Instances that entered Error before this upgrade have no checkpoint, so they
+cannot be retried with the new action. They remain in Error; the upgrade does
+not reconstruct a checkpoint or replay them automatically.
 
 ## Upgrade to m8flow-core 1.1.0b14
 

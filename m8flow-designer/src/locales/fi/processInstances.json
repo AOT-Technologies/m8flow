@@ -83,6 +83,40 @@
       "suspend": "Jäädytä",
       "resume": "Jatka"
     },
+    "retry": {
+      "title": "Epäonnistuneen tehtävän uudelleenyritys",
+      "task": "Epäonnistunut tehtävä: {{task}}",
+      "action": "Yritä tehtävää uudelleen",
+      "loading": "Tarkistetaan uudelleenyrityksen saatavuutta…",
+      "loadError": "Uudelleenyrityksen saatavuutta ei voitu ladata",
+      "actionError": "Epäonnistunutta tehtävää ei voitu yrittää uudelleen",
+      "refreshError": "Uudelleenyrityspyyntö käsiteltiin, mutta prosessi-instanssia ei voitu päivittää. Lataa sivu uudelleen tarkistaaksesi sen nykyisen tilan.",
+      "unavailable": "Tätä tehtävän suoritusta ei voi yrittää uudelleen.",
+      "count": "Käytetty {{used}}/{{limit}} manuaalista uudelleenyritystä (jäljellä {{remaining}})",
+      "history": "Uudelleenyritysten historia",
+      "attempt": "Yritys {{number}}: {{outcome}} klo {{started}}",
+      "retrying": "Yritetään uudelleen…",
+      "confirmTitle": "Yritetäänkö tehtävää uudelleen?",
+      "confirmDescription": "Epäonnistunut tehtävä suoritetaan uudelleen tässä prosessi-instanssissa. Edellisen yrityksen ulkoiset vaikutukset voivat toistua.",
+      "outcomes": {
+        "running": "käynnissä",
+        "succeeded": "onnistui",
+        "failed": "epäonnistui"
+      },
+      "reasons": {
+        "process_not_in_error": "Prosessi-instanssi ei ole enää Error-tilassa.",
+        "workflow_state_missing": "Uudelleenyritykseen tarvittavaa työnkulun tilaa ei ole saatavilla.",
+        "task_run_unknown": "Tehtävän suoritusta ei löytynyt.",
+        "task_run_not_currently_failed": "Tämä suoritus ei ole enää epäonnistunut tehtävä.",
+        "multiple_failed_runs": "Useita epäonnistuneita suorituksia on tarkistettava ennen uudelleenyritystä.",
+        "unsupported_task_type": "Vain epäonnistuneita Service Task- ja Script Task -tehtäviä voi yrittää uudelleen.",
+        "definition_unavailable": "Uudelleenyritykseen tarvittavaa prosessimäärittelyä ei ole saatavilla.",
+        "retry_limit_reached": "Manuaalisten uudelleenyritysten raja on saavutettu.",
+        "retry_disabled": "Manuaalinen uudelleenyritys ei ole käytössä tässä tehtävässä.",
+        "checkpoint_missing": "Uudelleenyritykseen tarvittavaa tallennettua tarkistuspistettä ei ole saatavilla.",
+        "checkpoint_invalid": "Tallennettua tarkistuspistettä ei voi käyttää uudelleenyritykseen."
+      }
+    },
     "meta": {
       "updated": "Päivitetty",
       "lastMilestone": "Viimeisin virstanpylväs",

@@ -394,6 +394,8 @@
   "Loop Maximum": "Maximální počet opakování",
   "Manual task": "Ruční úloha",
   "Manual Task": "Ruční úloha",
+  "Max manual retries": "Maximální počet ručních opakování",
+  "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.": "Maximální počet dalších ručních pokusů pro tuto úlohu. Ponechte prázdné pro systémovou výchozí hodnotu ({count}); 0 zakáže ruční opakování.",
   "Match none": "Neodpovídá žádné",
   "Match one": "Odpovídá jedné",
   "Matching Conditions": "Podmínky shody",

@@ -497,6 +497,86 @@ def retry_process_instance(process_instance_id: int):
 
 @handle_api_errors
 @require_permission(
+    action="execute",
+    uri="/process-instances/{process_instance_id}/task-runs/{task_run_id}/retry",
+    forbidden_message="Not permitted to retry tasks in this process instance",
+)
+def get_task_retry_availability(process_instance_id: int, task_run_id: str):
+    """Return whether one failed task run can be retried and its attempt history."""
+    task_run_id = task_run_id.lower()
+    user = require_current_user()
+    session = g.db_session
+    tenant_id = require_tenant_id(user)
+    instance = _instance_or_404(session, process_instance_id, tenant_id, user, manage=True)
+    availability = workflow.task_retry_availability(
+        session,
+        tenant_id=instance.m8f_tenant_id,
+        process_instance_id=instance.id,
+        task_run_id=task_run_id,
+        user_id=user.id,
+    )
+    attempt_details = workflow.task_retry_attempt_details(
+        session,
+        tenant_id=instance.m8f_tenant_id,
+        process_instance_id=instance.id,
+        task_run_id=task_run_id,
+    )
+    return success_response(
+        {
+            "available": availability.available,
+            "reason": availability.reason.value if availability.reason is not None else None,
+            "attempt_limit": availability.attempt_limit,
+            "attempts_used": availability.attempts_used,
+            "attempts_remaining": availability.attempts_remaining,
+            "attempts": [
+                {
+                    "attempt_number": attempt.attempt_number,
+                    "outcome": attempt.outcome,
+                    "started_at": attempt.started_at.isoformat(),
+                    "finished_at": (
+                        attempt.finished_at.isoformat() if attempt.finished_at is not None else None
+                    ),
+                    "failure_type": attempt.failure_type,
+                    "actor": attempt_details.get(attempt.attempt_number, {}).get("actor"),
+                    "failure_message": attempt_details.get(attempt.attempt_number, {}).get(
+                        "failure_message"
+                    ),
+                }
+                for attempt in availability.attempts
+            ],
+        },
+        200,
+    )
+
+
+@handle_api_errors
+@require_permission(
+    action="execute",
+    uri="/process-instances/{process_instance_id}/task-runs/{task_run_id}/retry",
+    forbidden_message="Not permitted to retry tasks in this process instance",
+)
+def retry_failed_task_run(process_instance_id: int, task_run_id: str):
+    """Retry a specific failed task run in the existing process instance."""
+    task_run_id = task_run_id.lower()
+    user = require_current_user()
+    session = g.db_session
+    tenant_id = require_tenant_id(user)
+    instance = _instance_or_404(session, process_instance_id, tenant_id, user, manage=True)
+    retried = workflow.retry_failed_task_run(
+        session,
+        tenant_id=instance.m8f_tenant_id,
+        process_instance_id=instance.id,
+        task_run_id=task_run_id,
+        user_id=user.id,
+    )
+    session.flush()
+    return success_response(
+        {"id": retried.id, "status": retried.status, "task_run_id": task_run_id}, 200
+    )
+
+
+@handle_api_errors
+@require_permission(
     uri="/process-instances/{process_instance_id}",
     forbidden_message="Not permitted to delete this process instance",
 )

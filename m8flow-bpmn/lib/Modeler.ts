@@ -21,6 +21,8 @@ import {
 // @ts-expect-error missing type declarations
 import spiffworkflow from 'bpmn-js-spiffworkflow/app/spiffworkflow';
 import spiffModdleExtension from 'bpmn-js-spiffworkflow/app/spiffworkflow/moddle/spiffworkflow.json';
+// @ts-expect-error JSON moddle descriptor is loaded by Vite.
+import m8flowModdleExtension from './moddle/m8flow.json';
 
 import 'bpmn-js/dist/assets/diagram-js.css';
 import 'bpmn-js/dist/assets/bpmn-js.css';
@@ -37,6 +39,7 @@ import { droppedConstructReplaceFilterModule } from './features/droppedConstruct
 import { droppedConstructPanelModule } from './features/droppedConstructPanel';
 import { externalFormPropertiesModule } from './features/externalFormPropertiesProvider';
 import { callActivityDataMappingsModule } from './features/callActivityDataMappings';
+import { manualRetryPropertiesModule } from './features/manualRetryProperties';
 import {
   createPrePostScriptOverlay,
   fixUnresolvedReferences,
@@ -57,6 +60,7 @@ export default function Modeler(options: Record<string, any> = {}) {
     ...options,
     moddleExtensions: {
       spiffworkflow: spiffModdleExtension,
+      m8flow: m8flowModdleExtension,
       ...options.moddleExtensions,
     },
   };
@@ -82,6 +86,8 @@ Modeler.prototype._m8flowModules = [
   externalFormPropertiesModule,
   // Adds standard BPMN input/output association editors to Call Activities.
   callActivityDataMappingsModule,
+  // Edits the core-defined task-level manual retry limit extension.
+  manualRetryPropertiesModule,
   // Must register after `spiffworkflow` — it finds-and-replaces the
   // `service_task_properties` group spiffworkflow's own provider already
   // pushed (same "runs later in the getGroups middleware chain" trick

@@ -244,22 +244,73 @@ test.describe('Process flow: multi-step and conditional workflows', { tag: ['@wo
       test.info().annotations.push({ type: 'note', description: '"Errors needing review" is not shown to the reviewer.' });
     }
 
-    const editorView = await withPage(browser, editorCredentials(), async (ed) => {
-      const result = await backendFetch(ed, `/v1.0/m8flow/process-instances/${id}`);
-      return result.status === 200 ? (result.body as { status: string }) : undefined;
+    const failedRun = (await asAdmin(browser, (admin) => instanceDetail(admin, id))).tasks.find(
+      (candidate) => candidate.bpmn_identifier === 'Activity_fail' && /^error$/i.test(candidate.state),
+    );
+    if (!failedRun) throw new Error('The failed Script Task run is missing from instance detail.');
+    const taskRunId = failedRun.task_run_id || failedRun.guid;
+    const availabilityPath = `/v1.0/m8flow/process-instances/${id}/task-runs/${encodeURIComponent(taskRunId)}/retry-availability`;
+    const availability = await asAdmin(browser, async (admin) => {
+      const result = await backendFetch(admin, availabilityPath);
+      expect(result.status, 'the failed Script Task run has a retry availability record').toBe(200);
+      return result.body as {
+        available: boolean;
+        reason?: string | null;
+        attempt_limit: number;
+        attempts_used: number;
+        attempts: { attempt_number: number; outcome: string }[];
+      };
     });
-    test.info().annotations.push({
-      type: 'editor-permission',
-      description: `Editor sees instance #${id} as "${editorView?.status ?? 'not readable'}" (editor permission issue, to be fixed).`,
+    expect(availability.available).toBe(true);
+    expect(availability.attempt_limit).toBe(1);
+    expect(availability.attempts_used).toBe(0);
+
+    await useSession(page, tenantAdminCredentials());
+    await page.goto(`/process-instances/${id}`);
+    await expect(page.getByRole('heading', { name: 'Failed task: E2E Failing Step' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry task' })).toBeVisible();
+    await page.getByRole('button', { name: 'Retry task' }).click();
+    const retryDialog = page.getByRole('alertdialog', { name: 'Retry this task?' });
+    await expect(retryDialog).toBeVisible();
+    const retryResponsePromise = page.waitForResponse((response) =>
+      response.url().includes(`/process-instances/${id}/task-runs/${taskRunId}/retry`)
+      && response.request().method() === 'POST',
+    );
+    await retryDialog.getByRole('button', { name: 'Retry task' }).click();
+    const retryResponse = await retryResponsePromise;
+    expect(retryResponse.status()).toBe(200);
+    expect(await retryResponse.json()).toMatchObject({ id, status: 'error', task_run_id: taskRunId });
+    await expect(page.getByText(/Attempt 1: failed at/)).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const result = await backendFetch(page, availabilityPath);
+        expect(result.status).toBe(200);
+        return (result.body as { attempts_used: number }).attempts_used;
+      })
+      .toBe(1);
+    const afterRetry = await instanceDetail(page, id);
+    expect(afterRetry.id).toBe(id);
+    expect(afterRetry.status).toBe('error');
+    expect(afterRetry.tasks.filter((task) => task.bpmn_identifier === 'Activity_approve_request')).toHaveLength(1);
+    expect(afterRetry.tasks.find((task) => task.bpmn_identifier === 'Activity_approve_request')?.state).toMatch(/^completed$/i);
+    const retryHistory = await backendFetch(page, availabilityPath);
+    expect(retryHistory.body).toMatchObject({
+      available: false,
+      reason: 'retry_limit_reached',
+      attempt_limit: 1,
+      attempts_used: 1,
+      attempts_remaining: 0,
     });
-    const retry = await asAdmin(browser, async (ed) => (await backendFetch(ed, `/v1.0/m8flow/process-instances/${id}/retry`, { method: 'POST' })).status);
-    test.info().annotations.push({ type: 'gap', description: `No retry action in the designer; POST .../retry returned ${retry}.` });
+    expect((retryHistory.body as { attempts: { attempt_number: number; outcome: string }[] }).attempts).toEqual([
+      expect.objectContaining({ attempt_number: 1, outcome: 'failed' }),
+    ]);
 
     logResult('FLW-40', {
       scenario: 'Script task fails after the approval',
       actions: ['Login to M8Flow as Editor and start the process', 'Login to M8Flow as Reviewer', 'Open the task, enter an approval note and Submit', 'Open Home'],
-      expected: 'Submit shows an error; "Errors needing review" goes up by 1',
-      actual: `Instance #${id}: error shown "${uiMessage}"; errors needing review ${before.errors_needing_review ?? '—'} -> ${(await homeStats(page)).errors_needing_review ?? after.errors_needing_review ?? '—'}; editor sees "${editorView?.status ?? 'not readable'}"`,
+      expected: 'Submit shows the task failure; the Designer offers a task-run retry; the retry is logged in the same Error instance without rerunning the completed approval',
+      actual: `Instance #${id}: failure shown "${uiMessage}"; errors needing review ${before.errors_needing_review ?? '—'} -> ${after.errors_needing_review ?? '—'}; retry attempt ${availability.attempts_used} -> ${(retryHistory.body as { attempts_used: number }).attempts_used}; instance remains Error; completed approval remains completed`,
       messages: [uiMessage],
     });
   });

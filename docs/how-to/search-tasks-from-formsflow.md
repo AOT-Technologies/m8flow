@@ -111,7 +111,7 @@ business key, or general `orQueries`, and it sorts by one key.
 
 ## Enable variable search for a tenant
 
-1. Install the pinned core package (`m8flow-core==1.1.0b16`) and apply the host
+1. Install the pinned core package (`m8flow-core==1.1.0b17`) and apply the host
    Alembic migrations. Keep the feature off during the backfill.
 2. Prepare BPMN XML containing the model's full approved allowlist. Place a
    `<m8flow:searchVariable name="amount" type="number"/>` in the process's BPMN
