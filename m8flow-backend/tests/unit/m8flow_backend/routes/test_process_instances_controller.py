@@ -12,24 +12,12 @@ from datetime import UTC, datetime
 import pytest
 
 from m8flow_backend.auth import encode_auth_token
-from m8flow_backend.identity import (
-    ensure_membership,
-    ensure_tenant,
-    ensure_user,
-    import_yaml,
-    sync_groups,
-)
+from m8flow_backend.identity import ensure_membership, ensure_tenant, ensure_user, import_yaml, sync_groups
 from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
 
 
 def _login_user(
-    client,
-    db_session,
-    *,
-    username: str,
-    groups: list[str],
-    tenant_id: str,
-    v1_role: str = "user",
+    client, db_session, *, username: str, groups: list[str], tenant_id: str, v1_role: str = "user"
 ):
     from m8flow_core.services.authorization import ensure_v1_role
 
@@ -40,14 +28,10 @@ def _login_user(
         service="https://example.test/realms/m8flow",
         service_id=username,
     )
-    ensure_membership(
-        db_session, user, ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
-    )
+    ensure_membership(db_session, user, ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id))
     sync_groups(db_session, user=user, group_identifiers=groups, tenant_id=tenant_id)
     import_yaml(db_session, tenant_id=tenant_id)
-    ensure_v1_role(
-        db_session, tenant_id=tenant_id, role_name=v1_role, user_ids=(user.id,)
-    )
+    ensure_v1_role(db_session, tenant_id=tenant_id, role_name=v1_role, user_ids=(user.id,))
     db_session.commit()
     token = encode_auth_token(user=user)
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
@@ -78,13 +62,9 @@ def _seed_instance(
         bpmn_process_definition_id=bpmn_process_definition_id,
         status=status,
         started_at=datetime.fromtimestamp(start, UTC) if start is not None else None,
-        ended_at=datetime.fromtimestamp(start + 60, UTC)
-        if start is not None and terminal
-        else None,
+        ended_at=datetime.fromtimestamp(start + 60, UTC) if start is not None and terminal else None,
         created_at=datetime.fromtimestamp(now, UTC),
-        updated_at=datetime.fromtimestamp(
-            updated_at if updated_at is not None else now, UTC
-        ),
+        updated_at=datetime.fromtimestamp(updated_at if updated_at is not None else now, UTC),
         last_milestone_bpmn_name=last_milestone_bpmn_name,
     )
     db_session.add(instance)
@@ -192,10 +172,7 @@ def test_editor_lists_instances_with_pagination(client, db_session):
     assert response.status_code == 200
     body = response.get_json()
     assert body["pagination"] == {"count": 2, "total": 2, "pages": 1}
-    assert [row["status"] for row in body["results"]] == [
-        "running",
-        "complete",
-    ]  # newest first
+    assert [row["status"] for row in body["results"]] == ["running", "complete"]  # newest first
     assert body["results"][0]["started_by"] == "editor"
 
 
@@ -227,9 +204,7 @@ def test_status_and_search_filters(client, db_session):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert by_status.status_code == 200
-    assert [r["process_model_identifier"] for r in by_status.get_json()["results"]] == [
-        "onboarding/new-hire"
-    ]
+    assert [r["process_model_identifier"] for r in by_status.get_json()["results"]] == ["onboarding/new-hire"]
 
     by_search = client.get(
         "/v1.0/m8flow/process-instances?search=invoice",
@@ -272,18 +247,11 @@ def test_home_card_filters_active_and_completed_today(client, db_session):
         "live/waiting",
     }
 
-    today = client.get(
-        "/v1.0/m8flow/process-instances?status=complete&completed=today",
-        headers=headers,
-    )
+    today = client.get("/v1.0/m8flow/process-instances?status=complete&completed=today", headers=headers)
     assert today.status_code == 200
-    assert [r["process_model_identifier"] for r in today.get_json()["results"]] == [
-        "done/today"
-    ]
+    assert [r["process_model_identifier"] for r in today.get_json()["results"]] == ["done/today"]
 
-    bad = client.get(
-        "/v1.0/m8flow/process-instances?completed=yesterday", headers=headers
-    )
+    bad = client.get("/v1.0/m8flow/process-instances?completed=yesterday", headers=headers)
     assert bad.status_code == 400
 
 
@@ -339,10 +307,7 @@ def test_reviewer_gets_empty_page(client, db_session):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
-    assert response.get_json() == {
-        "results": [],
-        "pagination": {"count": 0, "total": 0, "pages": 0},
-    }
+    assert response.get_json() == {"results": [], "pagination": {"count": 0, "total": 0, "pages": 0}}
 
 
 def test_super_admin_lists_all_tenants_without_cookie(client, db_session):
@@ -352,11 +317,7 @@ def test_super_admin_lists_all_tenants_without_cookie(client, db_session):
     below), because resolve_read_tenant_id delegates them to require_tenant_id.
     """
     user, token = _login_user(
-        client,
-        db_session,
-        username="super-admin",
-        groups=["super-admin"],
-        tenant_id="t1",
+        client, db_session, username="super-admin", groups=["super-admin"], tenant_id="t1"
     )
     now = int(time.time())
     _seed_instance(
@@ -392,17 +353,11 @@ def test_super_admin_lists_all_tenants_without_cookie(client, db_session):
     assert {row["tenant_id"] for row in scoped.get_json()["results"]} == {"t1"}
 
 
-def test_super_admin_opens_any_tenants_instance_detail_without_cookie(
-    client, db_session
-):
+def test_super_admin_opens_any_tenants_instance_detail_without_cookie(client, db_session):
     """Detail + every tab open cross-tenant under All Tenants. Instance ids are
     globally unique, so no tenant is needed to resolve one."""
     user, token = _login_user(
-        client,
-        db_session,
-        username="super-admin",
-        groups=["super-admin"],
-        tenant_id="t1",
+        client, db_session, username="super-admin", groups=["super-admin"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -415,19 +370,11 @@ def test_super_admin_opens_any_tenants_instance_detail_without_cookie(
     client.delete_cookie(SELECTED_TENANT_COOKIE_NAME)
 
     headers = {"Authorization": f"Bearer {token}"}
-    detail = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers
-    )
+    detail = client.get(f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers)
     assert detail.status_code == 200
     assert detail.get_json()["tenant_id"] == "t2"
 
-    for tab in (
-        "events",
-        "milestones",
-        "completable-tasks",
-        "pending-tasks",
-        "completed-tasks",
-    ):
+    for tab in ("events", "milestones", "completable-tasks", "pending-tasks", "completed-tasks"):
         response = client.get(
             f"/v1.0/m8flow/process-instances/{instance.id}/{tab}", headers=headers
         )
@@ -438,11 +385,7 @@ def test_super_admin_lifecycle_write_still_requires_concrete_tenant(client, db_s
     """Reads relax under All Tenants; writes must not. A lifecycle change has
     to land in exactly one tenant."""
     user, token = _login_user(
-        client,
-        db_session,
-        username="super-admin",
-        groups=["super-admin"],
-        tenant_id="t1",
+        client, db_session, username="super-admin", groups=["super-admin"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -494,9 +437,7 @@ def test_tenant_isolation_across_instances(client, db_session):
         headers={"Authorization": f"Bearer {token1}"},
     )
     body = response.get_json()
-    assert [r["process_model_identifier"] for r in body["results"]] == [
-        "finance/invoice-approval"
-    ]
+    assert [r["process_model_identifier"] for r in body["results"]] == ["finance/invoice-approval"]
 
 
 def test_editor_gets_instance_detail_with_bpmn_xml_and_task_states(client, db_session):
@@ -539,14 +480,10 @@ def test_editor_gets_instance_detail_with_bpmn_xml_and_task_states(client, db_se
     assert tasks_by_id == {"StartEvent_1": "COMPLETED", "Activity_1": "WAITING"}
 
 
-def test_called_child_diagram_follows_file_read_on_the_child_model(
-    client, db_session, monkeypatch
-):
+def test_called_child_diagram_follows_file_read_on_the_child_model(client, db_session, monkeypatch):
     from m8flow_backend.routes import process_instances_controller as controller
 
-    user, token = _login_user(
-        client, db_session, username="editor-668", groups=["t1:editor"], tenant_id="t1"
-    )
+    user, token = _login_user(client, db_session, username="editor-668", groups=["t1:editor"], tenant_id="t1")
     instance = _seed_instance(
         db_session,
         tenant_id="t1",
@@ -561,24 +498,17 @@ def test_called_child_diagram_follows_file_read_on_the_child_model(
         seen["bpmn_process_identifier"] = kwargs["bpmn_process_identifier"]
         return {
             "process_model_identifier": "finance/parent",
-            "called_process": {
-                "bpmn_process_identifier": "Child",
-                "process_model_identifier": "finance/child",
-            },
+            "called_process": {"bpmn_process_identifier": "Child", "process_model_identifier": "finance/child"},
             "bpmn_xml": _DIAGRAM_WITH_LOGIC_XML,
             "tasks": [],
         }
 
     checked = []
-    monkeypatch.setattr(
-        controller.workflow, "get_instance_detail_for_designer", child_detail
-    )
+    monkeypatch.setattr(controller.workflow, "get_instance_detail_for_designer", child_detail)
     monkeypatch.setattr(
         controller,
         "user_has_permission",
-        lambda _user, method, uri, session=None: (
-            checked.append(uri) or uri.endswith("/finance/parent")
-        ),
+        lambda _user, method, uri, session=None: checked.append(uri) or uri.endswith("/finance/parent"),
     )
 
     response = client.get(
@@ -593,9 +523,7 @@ def test_called_child_diagram_follows_file_read_on_the_child_model(
     assert "secret_total" not in response.get_json()["bpmn_xml"]
 
 
-def test_instance_detail_without_definition_has_null_bpmn_xml_and_no_tasks(
-    client, db_session
-):
+def test_instance_detail_without_definition_has_null_bpmn_xml_and_no_tasks(client, db_session):
     user, token = _login_user(
         client, db_session, username="editor5", groups=["t1:editor"], tenant_id="t1"
     )
@@ -637,11 +565,7 @@ def test_instance_from_another_tenant_is_404_not_leaked(client, db_session):
     """Tenant isolation on the detail route: an instance that exists, just
     not in the caller's tenant, must 404 like it doesn't exist at all."""
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-other-tenant",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-other-tenant", groups=["t2:editor"], tenant_id="t2"
     )
     other_instance = _seed_instance(
         db_session,
@@ -653,11 +577,7 @@ def test_instance_from_another_tenant_is_404_not_leaked(client, db_session):
     db_session.commit()
 
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-t1-detail",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-t1-detail", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -734,16 +654,11 @@ def _seed_pending_task(
     db_session.add(bpmn_process)
     db_session.flush()
     task_identifier = task_name
-    if (
-        db_session.query(TaskDefinitionModel)
-        .filter_by(
-            m8f_tenant_id=tenant_id,
-            bpmn_process_definition_id=definition.id,
-            bpmn_identifier=task_identifier,
-        )
-        .first()
-        is not None
-    ):
+    if db_session.query(TaskDefinitionModel).filter_by(
+        m8f_tenant_id=tenant_id,
+        bpmn_process_definition_id=definition.id,
+        bpmn_identifier=task_identifier,
+    ).first() is not None:
         task_identifier = f"{task_name}_{uuid.uuid4().hex[:8]}"
     task_definition = TaskDefinitionModel(
         m8f_tenant_id=tenant_id,
@@ -776,9 +691,7 @@ def _seed_pending_task(
         completed=completed,
         completed_by_user_id=completed_by_user_id,
         created_at=datetime.fromtimestamp(now, UTC),
-        updated_at=datetime.fromtimestamp(
-            updated_at if updated_at is not None else now, UTC
-        ),
+        updated_at=datetime.fromtimestamp(updated_at if updated_at is not None else now, UTC),
     )
     db_session.add(task)
     db_session.flush()
@@ -832,11 +745,7 @@ def test_timer_started_instances_filter_by_scheduler_label_or_system_username(
     from m8flow_backend.identity import TIMER_SYSTEM_USERNAME, ensure_user
 
     _, token = _login_user(
-        client,
-        db_session,
-        username="timer-list-admin",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="timer-list-admin", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     scheduler = ensure_user(
         db_session,
@@ -972,11 +881,7 @@ def test_owners_route_returns_distinct_sorted_usernames(client, db_session):
 
 def test_owners_route_is_tenant_scoped(client, db_session):
     user1, token1 = _login_user(
-        client,
-        db_session,
-        username="owner-t1",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="owner-t1", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     user2 = _seed_other_user(db_session, tenant_id="t2", username="owner-t2")
     now = int(time.time())
@@ -1010,11 +915,7 @@ def test_owners_route_is_tenant_scoped(client, db_session):
 
 def test_owners_route_empty_for_denied_caller(client, db_session):
     _user, token = _login_user(
-        client,
-        db_session,
-        username="reviewer-owners",
-        groups=["t1:reviewer"],
-        tenant_id="t1",
+        client, db_session, username="reviewer-owners", groups=["t1:reviewer"], tenant_id="t1"
     )
     db_session.commit()
 
@@ -1036,11 +937,7 @@ def test_editor_lists_instance_events_with_task_definition_columns(client, db_se
     from m8flow_core.models.task_definition import TaskDefinitionModel
 
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-events",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-events", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1063,13 +960,13 @@ def test_editor_lists_instance_events_with_task_definition_columns(client, db_se
     task_def.bpmn_name = None
 
     db_session.add(
-        WorkItemModel(
-            m8f_tenant_id="t1",
-            process_instance_id=instance.id,
-            task_guid=task.guid,
-            task_status="COMPLETED",
-            completed=True,
-            created_at=datetime.fromtimestamp(1, UTC),
+            WorkItemModel(
+                m8f_tenant_id="t1",
+                process_instance_id=instance.id,
+                task_guid=task.guid,
+                task_status="COMPLETED",
+                completed=True,
+                created_at=datetime.fromtimestamp(1, UTC),
         )
     )
     db_session.add(
@@ -1123,15 +1020,8 @@ def test_instance_events_include_every_bpmn_task_type(client, db_session):
     bookkeeping (BpmnStartTask, BoundaryEventJoin) and unreached (FUTURE)
     tasks stay hidden; the
     real task_failed event is not duplicated and carries the recorded error."""
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-events-all"
-    )
-    _add_error(
-        db_session,
-        instance=instance,
-        task_guid=tasks["Service_1"].guid,
-        message="proxy said 502",
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-events-all")
+    _add_error(db_session, instance=instance, task_guid=tasks["Service_1"].guid, message="proxy said 502")
 
     response = client.get(
         f"/v1.0/m8flow/process-instances/{instance.id}/events",
@@ -1161,9 +1051,7 @@ def test_instance_events_include_every_bpmn_task_type(client, db_session):
 
 
 def test_instance_events_filter_and_paginate(client, db_session):
-    token, instance, _tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-events-page"
-    )
+    token, instance, _tasks = _seed_mixed_task_events(client, db_session, username="editor-events-page")
 
     response = client.get(
         f"/v1.0/m8flow/process-instances/{instance.id}/events?event_type=task_completed&per_page=1&page=2",
@@ -1186,11 +1074,7 @@ def test_instance_events_filter_and_paginate(client, db_session):
 
 def test_instance_events_missing_instance_is_404(client, db_session):
     _user, token = _login_user(
-        client,
-        db_session,
-        username="editor-events-404",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-events-404", groups=["t1:editor"], tenant_id="t1"
     )
     db_session.commit()
 
@@ -1203,11 +1087,7 @@ def test_instance_events_missing_instance_is_404(client, db_session):
 
 def test_instance_events_from_another_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-events-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-events-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -1219,11 +1099,7 @@ def test_instance_events_from_another_tenant_is_404(client, db_session):
     db_session.commit()
 
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-events-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-events-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -1236,11 +1112,7 @@ def test_instance_events_from_another_tenant_is_404(client, db_session):
 
 def test_editor_lists_one_current_milestone_not_a_history(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-milestones",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-milestones", groups=["t1:editor"], tenant_id="t1"
     )
     start = 1_783_380_927
     instance = _seed_instance(
@@ -1277,11 +1149,7 @@ def test_editor_lists_one_current_milestone_not_a_history(client, db_session):
 
 def test_milestones_empty_when_last_milestone_unset(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-milestones-empty",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-milestones-empty", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1303,11 +1171,7 @@ def test_milestones_empty_when_last_milestone_unset(client, db_session):
 
 def test_instance_milestones_from_another_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-milestones-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-milestones-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -1320,11 +1184,7 @@ def test_instance_milestones_from_another_tenant_is_404(client, db_session):
     db_session.commit()
 
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-milestones-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-milestones-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -1339,11 +1199,7 @@ def test_editor_suspends_and_resumes_instance(client, db_session):
     """Editor uses the default V1 user role — host YAML / allow_uri must
     be enough; do not require the core V1 admin role."""
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-lifecycle",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-lifecycle", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1372,11 +1228,7 @@ def test_editor_suspends_and_resumes_instance(client, db_session):
 
 def test_editor_terminates_instance(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-terminate",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-terminate", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1398,11 +1250,7 @@ def test_editor_terminates_instance(client, db_session):
 
 def test_terminate_complete_instance_is_409(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-terminate-complete",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-terminate-complete", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1424,11 +1272,7 @@ def test_terminate_complete_instance_is_409(client, db_session):
 
 def test_viewer_cannot_suspend_instance(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="viewer-lifecycle",
-        groups=["t1:viewer"],
-        tenant_id="t1",
+        client, db_session, username="viewer-lifecycle", groups=["t1:viewer"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1448,16 +1292,10 @@ def test_viewer_cannot_suspend_instance(client, db_session):
     assert response.get_json()["error_code"] == "permission_denied"
 
 
-def test_submitter_cannot_suspend_instance_with_process_create_grant(
-    client, db_session
-):
+def test_submitter_cannot_suspend_instance_with_process_create_grant(client, db_session):
     """The generic process-instance create grant must not authorize lifecycle writes."""
     user, token = _login_user(
-        client,
-        db_session,
-        username="submitter-lifecycle",
-        groups=["t1:submitter"],
-        tenant_id="t1",
+        client, db_session, username="submitter-lifecycle", groups=["t1:submitter"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1478,15 +1316,9 @@ def test_submitter_cannot_suspend_instance_with_process_create_grant(
 
 
 @pytest.mark.parametrize("role", ["viewer", "submitter"])
-def test_retry_permission_denial_does_not_reveal_instance_existence(
-    client, db_session, role
-):
+def test_retry_permission_denial_does_not_reveal_instance_existence(client, db_session, role):
     user, token = _login_user(
-        client,
-        db_session,
-        username=f"{role}-retry",
-        groups=[f"t1:{role}"],
-        tenant_id="t1",
+        client, db_session, username=f"{role}-retry", groups=[f"t1:{role}"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -1499,12 +1331,8 @@ def test_retry_permission_denial_does_not_reveal_instance_existence(
     db_session.commit()
     headers = {"Authorization": f"Bearer {token}"}
 
-    existing = client.post(
-        f"/v1.0/m8flow/process-instances/{instance.id}/retry", headers=headers
-    )
-    missing = client.post(
-        f"/v1.0/m8flow/process-instances/{instance.id + 1}/retry", headers=headers
-    )
+    existing = client.post(f"/v1.0/m8flow/process-instances/{instance.id}/retry", headers=headers)
+    missing = client.post(f"/v1.0/m8flow/process-instances/{instance.id + 1}/retry", headers=headers)
 
     assert existing.status_code == missing.status_code == 403
     assert existing.get_json() == missing.get_json()
@@ -1513,16 +1341,10 @@ def test_retry_permission_denial_does_not_reveal_instance_existence(
 
 def test_retry_masks_instances_outside_management_scope(client, db_session):
     editor, token = _login_user(
-        client,
-        db_session,
-        username="editor-retry",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-retry", groups=["t1:editor"], tenant_id="t1"
     )
     other = _seed_other_user(db_session, tenant_id="t1", username="other-initiator")
-    outside = _seed_other_user(
-        db_session, tenant_id="t2", username="other-tenant-initiator"
-    )
+    outside = _seed_other_user(db_session, tenant_id="t2", username="other-tenant-initiator")
     own, assigned, cross_tenant = [
         _seed_instance(
             db_session,
@@ -1534,19 +1356,12 @@ def test_retry_masks_instances_outside_management_scope(client, db_session):
         )
         for tenant_id, initiator in (("t1", editor), ("t1", other), ("t2", outside))
     ]
-    _seed_pending_task(
-        db_session,
-        tenant_id="t1",
-        process_instance_id=assigned.id,
-        assignee_user_id=editor.id,
-    )
+    _seed_pending_task(db_session, tenant_id="t1", process_instance_id=assigned.id, assignee_user_id=editor.id)
     db_session.commit()
     headers = {"Authorization": f"Bearer {token}"}
 
     def retry(instance_id):
-        return client.post(
-            f"/v1.0/m8flow/process-instances/{instance_id}/retry", headers=headers
-        )
+        return client.post(f"/v1.0/m8flow/process-instances/{instance_id}/retry", headers=headers)
 
     missing = retry(cross_tenant.id + 1)
     assert missing.status_code == 404
@@ -1568,10 +1383,7 @@ def compensation_retry_dispatch(monkeypatch):
 
     from m8flow_core.models.process_instance import ProcessInstanceModel
     from m8flow_core.models.user import UserModel
-    from m8flow_core.services.tenant_users import (
-        tenant_identifiers_for,
-        user_belongs_to_tenant,
-    )
+    from m8flow_core.services.tenant_users import tenant_identifiers_for, user_belongs_to_tenant
 
     from m8flow_backend import workflow
 
@@ -1585,9 +1397,7 @@ def compensation_retry_dispatch(monkeypatch):
     def complete(session, command):
         assert command.compensation_only is True
         user = session.get(UserModel, command.user_id)
-        assert user_belongs_to_tenant(
-            user, tenant_identifiers_for(session, command.tenant_id)
-        )
+        assert user_belongs_to_tenant(user, tenant_identifiers_for(session, command.tenant_id))
         instance = session.get(ProcessInstanceModel, command.process_instance_id)
         assert instance.m8f_tenant_id == command.tenant_id
         instance.status = "complete"
@@ -1607,9 +1417,7 @@ def compensation_retry_dispatch(monkeypatch):
     return dispatch
 
 
-def test_retry_is_scoped_to_the_selected_organization(
-    client, db_session, monkeypatch, compensation_retry_dispatch
-):
+def test_retry_is_scoped_to_the_selected_organization(client, db_session, monkeypatch, compensation_retry_dispatch):
     from types import SimpleNamespace
 
     import jwt
@@ -1617,26 +1425,16 @@ def test_retry_is_scoped_to_the_selected_organization(
 
     from m8flow_backend.integrations.auth.base.models import IssuerRef, TenantRef
     from m8flow_backend.integrations.auth.core.switching import SwitchMode
-    from m8flow_backend.integrations.auth.keycloak.claims import (
-        verified_claims_from_payload,
-    )
+    from m8flow_backend.integrations.auth.keycloak.claims import verified_claims_from_payload
 
     editor, _ = _login_user(
-        client,
-        db_session,
-        username="multi-org-retry",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="multi-org-retry", groups=["t1:editor"], tenant_id="t1"
     )
     ensure_tenant(db_session, tenant_id="t2", slug="t2")
     instances = {
         tenant: _seed_instance(
-            db_session,
-            tenant_id=tenant,
-            initiator_id=editor.id,
-            process_model_identifier="finance/invoice-approval",
-            start=int(time.time()),
-            status="error",
+            db_session, tenant_id=tenant, initiator_id=editor.id,
+            process_model_identifier="finance/invoice-approval", start=int(time.time()), status="error",
         )
         for tenant in ("t1", "t2")
     }
@@ -1648,30 +1446,22 @@ def test_retry_is_scoped_to_the_selected_organization(
         "preferred_username": editor.username,
         "exp": int(time.time()) + 3600,
         "m8flow_tenant_alias": "t1",
-        "organization": {
-            tenant: {"id": tenant, "groups": ["editor"]} for tenant in instances
-        },
+        "organization": {tenant: {"id": tenant, "groups": ["editor"]} for tenant in instances},
     }
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode(payload, private_key, algorithm="RS256")
 
     def verify_token(encoded):
-        return verified_claims_from_payload(
-            jwt.decode(encoded, private_key.public_key(), algorithms=["RS256"])
-        )
+        return verified_claims_from_payload(jwt.decode(encoded, private_key.public_key(), algorithms=["RS256"]))
 
     provider = SimpleNamespace(
         verify_token=verify_token,
-        list_memberships=lambda *, username: (
-            verified_claims_from_payload(payload).memberships
-        ),
+        list_memberships=lambda *, username: verified_claims_from_payload(payload).memberships,
         default_tenant_ref=lambda: TenantRef(alias="m8flow"),
         default_issuer=lambda: IssuerRef(value="m8flow"),
         switch_mode=SwitchMode.COOKIE_ONLY,
     )
-    monkeypatch.setattr(
-        "m8flow_backend.integrations.auth.get_auth_provider", lambda: provider
-    )
+    monkeypatch.setattr("m8flow_backend.integrations.auth.get_auth_provider", lambda: provider)
     # Use the host-scoped cookie set by finalization for both switches.
     client.delete_cookie(SELECTED_TENANT_COOKIE_NAME)
     client.set_cookie("access_token", token)
@@ -1679,21 +1469,13 @@ def test_retry_is_scoped_to_the_selected_organization(
     completed = set()
 
     def retry(tenant):
-        return client.post(
-            f"/v1.0/m8flow/process-instances/{instances[tenant].id}/retry",
-            headers=headers,
-        )
+        return client.post(f"/v1.0/m8flow/process-instances/{instances[tenant].id}/retry", headers=headers)
 
     for tenant, other in (("t2", "t1"), ("t1", "t2")):
-        finalized = client.get(
-            "/v1.0/login",
-            query_string={
-                "authentication_identifier": "m8flow",
-                "tenant_finalization": "1",
-                "tenant": tenant,
-                "redirect_url": "/app",
-            },
-        )
+        finalized = client.get("/v1.0/login", query_string={
+            "authentication_identifier": "m8flow", "tenant_finalization": "1",
+            "tenant": tenant, "redirect_url": "/app",
+        })
         assert finalized.status_code == 302, finalized.get_json()
         assert any(
             cookie.startswith(f"{SELECTED_TENANT_COOKIE_NAME}={tenant};")
@@ -1711,9 +1493,7 @@ def test_retry_is_scoped_to_the_selected_organization(
         assert compensation_retry_dispatch.call_count == len(completed) + 1
         command = compensation_retry_dispatch.call_args.args[1]
         assert (command.tenant_id, command.process_instance_id, command.user_id) == (
-            tenant,
-            instances[tenant].id,
-            editor.id,
+            tenant, instances[tenant].id, editor.id,
         )
         completed.add(tenant)
         db_session.expire_all()
@@ -1723,27 +1503,15 @@ def test_retry_is_scoped_to_the_selected_organization(
         assert client.get("/v1.0/tasks", headers=headers).status_code == 200
 
 
-def test_super_admin_retry_requires_a_matching_concrete_tenant(
-    client, db_session, compensation_retry_dispatch
-):
+def test_super_admin_retry_requires_a_matching_concrete_tenant(client, db_session, compensation_retry_dispatch):
     admin, token = _login_user(
-        client,
-        db_session,
-        username="super-admin-retry",
-        groups=["super-admin"],
-        tenant_id="t1",
+        client, db_session, username="super-admin-retry", groups=["super-admin"], tenant_id="t1"
     )
-    outside = _seed_other_user(
-        db_session, tenant_id="t2", username="t2-retry-initiator"
-    )
+    outside = _seed_other_user(db_session, tenant_id="t2", username="t2-retry-initiator")
     instances = [
         _seed_instance(
-            db_session,
-            tenant_id=tenant,
-            initiator_id=initiator.id,
-            process_model_identifier="finance/invoice-approval",
-            start=int(time.time()),
-            status="error",
+            db_session, tenant_id=tenant, initiator_id=initiator.id,
+            process_model_identifier="finance/invoice-approval", start=int(time.time()), status="error",
         )
         for tenant, initiator in (("t1", admin), ("t2", outside))
     ]
@@ -1753,15 +1521,9 @@ def test_super_admin_retry_requires_a_matching_concrete_tenant(
     headers = {"Authorization": f"Bearer {token}"}
     path = f"/v1.0/m8flow/process-instances/{instances[1].id}/retry"
 
-    for query, status_code, error_code in (
-        ("", 400, "tenant_required"),
-        ("?tenantId=t1", 404, "not_found"),
-    ):
+    for query, status_code, error_code in (("", 400, "tenant_required"), ("?tenantId=t1", 404, "not_found")):
         denied = client.post(path + query, headers=headers)
-        assert (denied.status_code, denied.get_json()["error_code"]) == (
-            status_code,
-            error_code,
-        )
+        assert (denied.status_code, denied.get_json()["error_code"]) == (status_code, error_code)
         compensation_retry_dispatch.assert_not_called()
         db_session.expire_all()
         assert [instance.status for instance in instances] == ["error", "error"]
@@ -1777,31 +1539,15 @@ def test_super_admin_retry_requires_a_matching_concrete_tenant(
     assert admin.external_user_id == previous_membership
 
 
-def test_workflow_retry_checks_scope_and_permission_before_compensation(
-    client, db_session, monkeypatch
-):
+def test_workflow_retry_checks_scope_and_permission_before_compensation(client, db_session, monkeypatch):
     from unittest.mock import Mock
 
     from m8flow_backend import workflow
     from m8flow_backend.errors import ApiError
 
-    editor, _ = _login_user(
-        client,
-        db_session,
-        username="editor-host-retry",
-        groups=["t1:editor"],
-        tenant_id="t1",
-    )
-    viewer, _ = _login_user(
-        client,
-        db_session,
-        username="viewer-host-retry",
-        groups=["t1:viewer"],
-        tenant_id="t1",
-    )
-    outside = _seed_other_user(
-        db_session, tenant_id="t2", username="outside-host-retry"
-    )
+    editor, _ = _login_user(client, db_session, username="editor-host-retry", groups=["t1:editor"], tenant_id="t1")
+    viewer, _ = _login_user(client, db_session, username="viewer-host-retry", groups=["t1:viewer"], tenant_id="t1")
+    outside = _seed_other_user(db_session, tenant_id="t2", username="outside-host-retry")
     own, hidden, cross_tenant = [
         _seed_instance(
             db_session,
@@ -1821,17 +1567,11 @@ def test_workflow_retry_checks_scope_and_permission_before_compensation(
 
     def retry(tenant_id, process_instance_id, user_id):
         return workflow.retry_instance(
-            db_session,
-            tenant_id=tenant_id,
-            process_instance_id=process_instance_id,
-            user_id=user_id,
+            db_session, tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id
         )
 
     for tenant_id, instance_id in (
-        ("t1", cross_tenant_id + 1),
-        ("t1", cross_tenant_id),
-        ("t2", cross_tenant_id),
-        ("t1", hidden_id),
+        ("t1", cross_tenant_id + 1), ("t1", cross_tenant_id), ("t2", cross_tenant_id), ("t1", hidden_id)
     ):
         with pytest.raises(ApiError) as denied:
             retry(tenant_id, instance_id, editor_id)
@@ -1852,9 +1592,7 @@ def test_workflow_retry_checks_scope_and_permission_before_compensation(
     eligibility.assert_not_called()
 
 
-def test_task_retry_availability_and_command_use_the_task_run_target(
-    db_session, monkeypatch
-):
+def test_task_retry_availability_and_command_use_the_task_run_target(db_session, monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -1880,16 +1618,8 @@ def test_task_retry_availability_and_command_use_the_task_run_target(
     assert availability.available is True
     query = execute_query.call_args.args[1]
     assert isinstance(query, workflow.api.GetTaskRetryAvailabilityQuery)
-    assert (
-        query.tenant_id,
-        query.process_instance_id,
-        query.task_run_id,
-        query.user_id,
-    ) == (
-        "t1",
-        41,
-        "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
-        7,
+    assert (query.tenant_id, query.process_instance_id, query.task_run_id, query.user_id) == (
+        "t1", 41, "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca", 7,
     )
 
     retried = workflow.retry_failed_task_run(
@@ -1901,17 +1631,10 @@ def test_task_retry_availability_and_command_use_the_task_run_target(
     )
     command = execute_command.call_args.args[1]
     assert isinstance(command, workflow.api.RetryFailedTaskCommand)
-    assert (
-        command.tenant_id,
-        command.process_instance_id,
-        command.task_run_id,
-        command.user_id,
-    ) == (
-        "t1",
-        41,
-        "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
-        7,
+    assert (command.tenant_id, command.process_instance_id, command.task_run_id, command.user_id) == (
+        "t1", 41, "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca", 7,
     )
+    assert command.commit_attempt is True
     assert retried.id == 41
     emit.assert_called_once_with(db_session, tenant_id="t1", process_instance_id=41)
     assert tenant_context.call_count == 2
@@ -1955,16 +1678,11 @@ def test_failed_task_retry_maps_core_rejections_to_api_contract(
             task_run_id="5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca",
             user_id=7,
         )
-    assert (rejected.value.error_code, rejected.value.status_code) == (
-        error_code,
-        status_code,
-    )
+    assert (rejected.value.error_code, rejected.value.status_code) == (error_code, status_code)
 
 
 @pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
-def test_task_retry_availability_route_returns_core_attempt_history(
-    client, db_session, monkeypatch, api_version
-):
+def test_task_retry_availability_route_returns_core_attempt_history(client, db_session, monkeypatch, api_version):
     from datetime import datetime, timezone
     from types import SimpleNamespace
 
@@ -1973,11 +1691,7 @@ def test_task_retry_availability_route_returns_core_attempt_history(
     from m8flow_backend import workflow
 
     editor, token = _login_user(
-        client,
-        db_session,
-        username="editor-task-retry-availability",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-task-retry-availability", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -2053,19 +1767,13 @@ def test_task_retry_availability_route_returns_core_attempt_history(
 
 
 @pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
-def test_failed_task_retry_route_retries_same_instance(
-    client, db_session, monkeypatch, api_version
-):
+def test_failed_task_retry_route_retries_same_instance(client, db_session, monkeypatch, api_version):
     from unittest.mock import Mock
 
     from m8flow_backend import workflow
 
     editor, token = _login_user(
-        client,
-        db_session,
-        username="editor-task-retry-action",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-task-retry-action", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -2086,11 +1794,7 @@ def test_failed_task_retry_route_retries_same_instance(
 
     assert response.status_code == 200, response.get_json()
     task_run_id = task_run_id.lower()
-    assert response.get_json() == {
-        "id": instance.id,
-        "status": "error",
-        "task_run_id": task_run_id,
-    }
+    assert response.get_json() == {"id": instance.id, "status": "error", "task_run_id": task_run_id}
     retry.assert_called_once()
     assert retry.call_args.args[0] is not None
     assert retry.call_args.kwargs == {
@@ -2111,23 +1815,15 @@ def test_task_retry_routes_enforce_permission_and_tenant_scope(
     from m8flow_backend import workflow
 
     editor, editor_token = _login_user(
-        client,
-        db_session,
-        username=f"editor-task-retry-scope-{api_version}-{action}",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username=f"editor-task-retry-scope-{api_version}-{action}",
+        groups=["t1:editor"], tenant_id="t1",
     )
     _, viewer_token = _login_user(
-        client,
-        db_session,
-        username=f"viewer-task-retry-scope-{api_version}-{action}",
-        groups=["t1:viewer"],
-        tenant_id="t1",
+        client, db_session, username=f"viewer-task-retry-scope-{api_version}-{action}",
+        groups=["t1:viewer"], tenant_id="t1",
     )
     outside = _seed_other_user(
-        db_session,
-        tenant_id="t2",
-        username=f"outside-task-retry-scope-{api_version}-{action}",
+        db_session, tenant_id="t2", username=f"outside-task-retry-scope-{api_version}-{action}"
     )
     own = _seed_instance(
         db_session,
@@ -2152,9 +1848,7 @@ def test_task_retry_routes_enforce_permission_and_tenant_scope(
     monkeypatch.setattr(workflow, "task_retry_availability", availability)
     monkeypatch.setattr(workflow, "retry_failed_task_run", retry)
     task_run_id = "5cb0e5b1-64f6-4219-9e3d-5e1d57eeb6ca"
-    path = (
-        f"/{api_version}/m8flow/process-instances/{{}}/task-runs/{task_run_id}/{action}"
-    )
+    path = f"/{api_version}/m8flow/process-instances/{{}}/task-runs/{task_run_id}/{action}"
 
     forbidden = client.get if action == "retry-availability" else client.post
     denied = forbidden(
@@ -2192,8 +1886,9 @@ def test_task_retry_permission_check_and_route_require_dedicated_grant(
     task_retry_target = db_session.scalars(
         select(PermissionTargetModel).where(
             PermissionTargetModel.command == "task.retry",
-            PermissionTargetModel.resource_id
-            == ("/process-instances/%/task-runs/%/retry"),
+            PermissionTargetModel.resource_id == (
+                "/process-instances/%/task-runs/%/retry"
+            ),
         )
     ).first()
     assert task_retry_target is not None
@@ -2231,9 +1926,7 @@ def test_task_retry_permission_check_and_route_require_dedicated_grant(
     assert denied.get_json()["error_code"] == "permission_denied"
 
 
-def test_compensation_retry_uses_command_eligibility_instead_of_journal_precheck(
-    client, db_session, monkeypatch
-):
+def test_compensation_retry_uses_command_eligibility_instead_of_journal_precheck(client, db_session, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -2242,42 +1935,24 @@ def test_compensation_retry_uses_command_eligibility_instead_of_journal_precheck
     from m8flow_backend import workflow
     from m8flow_backend.errors import ApiError
 
-    editor, _ = _login_user(
-        client,
-        db_session,
-        username="editor-retry-command",
-        groups=["t1:editor"],
-        tenant_id="t1",
-    )
+    editor, _ = _login_user(client, db_session, username="editor-retry-command", groups=["t1:editor"], tenant_id="t1")
     instance = _seed_instance(
-        db_session,
-        tenant_id="t1",
-        initiator_id=editor.id,
-        process_model_identifier="finance/invoice-approval",
-        start=int(time.time()),
-        status="error",
+        db_session, tenant_id="t1", initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval", start=int(time.time()), status="error",
     )
 
     def retry_command(*, tenant_id, process_instance_id, user_id, compensation_only):
         return SimpleNamespace(
-            tenant_id=tenant_id,
-            process_instance_id=process_instance_id,
-            user_id=user_id,
+            tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id,
             compensation_only=compensation_only,
         )
 
     eligibility = Mock(return_value=False)
-    execute = Mock(
-        side_effect=[InvalidStateError("Compensation was already retried"), instance]
-    )
+    execute = Mock(side_effect=[InvalidStateError("Compensation was already retried"), instance])
     monkeypatch.setattr(workflow, "_has_failed_compensation", eligibility)
     monkeypatch.setattr(workflow.api, "RetryProcessInstanceCommand", retry_command)
     monkeypatch.setattr(workflow.api, "execute_command", execute)
-    kwargs = {
-        "tenant_id": "t1",
-        "process_instance_id": instance.id,
-        "user_id": editor.id,
-    }
+    kwargs = {"tenant_id": "t1", "process_instance_id": instance.id, "user_id": editor.id}
     db_session.commit()
 
     with pytest.raises(ApiError, match="Compensation was already retried") as denied:
@@ -2285,57 +1960,31 @@ def test_compensation_retry_uses_command_eligibility_instead_of_journal_precheck
     assert denied.value.status_code == 409
     assert workflow.retry_instance(db_session, **kwargs) is instance
     assert execute.call_count == 2
-    assert all(
-        call.args[1] == retry_command(**kwargs, compensation_only=True)
-        for call in execute.call_args_list
-    )
+    assert all(call.args[1] == retry_command(**kwargs, compensation_only=True) for call in execute.call_args_list)
     eligibility.assert_not_called()
 
 
-def test_compensation_retry_rejects_a_caller_transaction(
-    client, db_session, compensation_retry_dispatch
-):
+def test_compensation_retry_rejects_a_caller_transaction(client, db_session, compensation_retry_dispatch):
     from m8flow_core.models.process_instance import ProcessInstanceModel
 
     from m8flow_backend import workflow
     from m8flow_backend.db import get_session_factory
 
-    editor, _ = _login_user(
-        client,
-        db_session,
-        username="editor-retry-boundary",
-        groups=["t1:editor"],
-        tenant_id="t1",
-    )
+    editor, _ = _login_user(client, db_session, username="editor-retry-boundary", groups=["t1:editor"], tenant_id="t1")
     instance = _seed_instance(
-        db_session,
-        tenant_id="t1",
-        initiator_id=editor.id,
-        process_model_identifier="finance/invoice-approval",
-        start=int(time.time()),
-        status="error",
+        db_session, tenant_id="t1", initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval", start=int(time.time()), status="error",
     )
     unrelated = _seed_instance(
-        db_session,
-        tenant_id="t1",
-        initiator_id=editor.id,
-        process_model_identifier="finance/other",
-        start=int(time.time()),
-        status="waiting",
+        db_session, tenant_id="t1", initiator_id=editor.id,
+        process_model_identifier="finance/other", start=int(time.time()), status="waiting",
     )
     db_session.commit()
     unrelated.status = "suspended"
     db_session.flush()
 
-    with pytest.raises(
-        RuntimeError, match="requires a session without an active transaction"
-    ):
-        workflow.retry_instance(
-            db_session,
-            tenant_id="t1",
-            process_instance_id=instance.id,
-            user_id=editor.id,
-        )
+    with pytest.raises(RuntimeError, match="requires a session without an active transaction"):
+        workflow.retry_instance(db_session, tenant_id="t1", process_instance_id=instance.id, user_id=editor.id)
     compensation_retry_dispatch.assert_not_called()
     assert unrelated.status == "suspended"
     with get_session_factory()() as observer:
@@ -2345,20 +1994,10 @@ def test_compensation_retry_rejects_a_caller_transaction(
 
 @pytest.mark.parametrize(
     ("error_code", "status_code"),
-    [
-        ("invalid_state", 409),
-        ("compensation_failed", 500),
-        ("bpmn_core_error", 500),
-        ("internal_server_error", 500),
-    ],
+    [("invalid_state", 409), ("compensation_failed", 500), ("bpmn_core_error", 500), ("internal_server_error", 500)],
 )
 def test_retry_http_errors_preserve_only_marked_recovery(
-    client,
-    db_session,
-    monkeypatch,
-    compensation_retry_dispatch,
-    error_code,
-    status_code,
+    client, db_session, monkeypatch, compensation_retry_dispatch, error_code, status_code
 ):
     from unittest.mock import Mock
 
@@ -2369,31 +2008,19 @@ def test_retry_http_errors_preserve_only_marked_recovery(
     from m8flow_backend import workflow
 
     admin, token = _login_user(
-        client,
-        db_session,
-        username="super-admin-retry-failure",
-        groups=["super-admin"],
-        tenant_id="t1",
+        client, db_session, username="super-admin-retry-failure", groups=["super-admin"], tenant_id="t1"
     )
-    outside = _seed_other_user(
-        db_session, tenant_id="t2", username="t2-retry-failure-initiator"
-    )
+    outside = _seed_other_user(db_session, tenant_id="t2", username="t2-retry-failure-initiator")
     instance = _seed_instance(
-        db_session,
-        tenant_id="t2",
-        initiator_id=outside.id,
-        process_model_identifier="finance/invoice-approval",
-        start=int(time.time()),
-        status="error",
+        db_session, tenant_id="t2", initiator_id=outside.id,
+        process_model_identifier="finance/invoice-approval", start=int(time.time()), status="error",
     )
     db_session.commit()
     previous_membership = admin.external_user_id
 
     def execute(session, command):
         assert session.get(UserModel, command.user_id).external_user_id == "t2"
-        instance_to_retry = session.get(
-            ProcessInstanceModel, command.process_instance_id
-        )
+        instance_to_retry = session.get(ProcessInstanceModel, command.process_instance_id)
         instance_to_retry.last_milestone_bpmn_name = "retry checkpoint"
         session.flush()
         if error_code == "invalid_state":
@@ -2418,34 +2045,20 @@ def test_retry_http_errors_preserve_only_marked_recovery(
     compensation_retry_dispatch.assert_called_once()
     emit.assert_not_called()
     db_session.expire_all()
-    assert instance.last_milestone_bpmn_name == (
-        "retry checkpoint" if error_code == "compensation_failed" else None
-    )
+    assert instance.last_milestone_bpmn_name == ("retry checkpoint" if error_code == "compensation_failed" else None)
     assert admin.external_user_id == previous_membership
 
 
-@pytest.mark.parametrize(
-    "command_shape", ["missing", "opaque", "positional-only", "incomplete"]
-)
-def test_retry_is_unavailable_without_a_compatible_command(
-    client, db_session, monkeypatch, command_shape
-):
+@pytest.mark.parametrize("command_shape", ["missing", "opaque", "positional-only", "incomplete"])
+def test_retry_is_unavailable_without_a_compatible_command(client, db_session, monkeypatch, command_shape):
     from m8flow_backend import workflow
 
     editor, token = _login_user(
-        client,
-        db_session,
-        username="editor-legacy-core-retry",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-legacy-core-retry", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
-        db_session,
-        tenant_id="t1",
-        initiator_id=editor.id,
-        process_model_identifier="finance/invoice-approval",
-        start=int(time.time()),
-        status="error",
+        db_session, tenant_id="t1", initiator_id=editor.id,
+        process_model_identifier="finance/invoice-approval", start=int(time.time()), status="error",
     )
     db_session.commit()
 
@@ -2458,15 +2071,9 @@ def test_retry_is_unavailable_without_a_compatible_command(
     if command_shape == "missing":
         monkeypatch.delattr(workflow.api, "RetryProcessInstanceCommand", raising=False)
     else:
-        command = {
-            "opaque": dict,
-            "positional-only": positional_only,
-            "incomplete": incomplete,
-        }[command_shape]
+        command = {"opaque": dict, "positional-only": positional_only, "incomplete": incomplete}[command_shape]
         monkeypatch.setattr(workflow.api, "RetryProcessInstanceCommand", command)
-    monkeypatch.setattr(
-        workflow, "_has_failed_compensation", lambda *_args, **_kwargs: True
-    )
+    monkeypatch.setattr(workflow, "_has_failed_compensation", lambda *_args, **_kwargs: True)
     headers = {"Authorization": f"Bearer {token}"}
     path = f"/v1.0/m8flow/process-instances/{instance.id}"
 
@@ -2485,76 +2092,45 @@ def test_retry_transaction_preserves_checkpoint_after_http_error(client, db_sess
 
     from m8flow_backend import catalog, workflow
 
-    if (
-        not hasattr(api, "validate_compensation_bpmn")
-        or workflow._compensation_only_retry_command() is None
-    ):
-        pytest.skip(
-            "Requires a core wheel with compensation validation and compensation-only retry"
-        )
+    if not hasattr(api, "validate_compensation_bpmn") or workflow._compensation_only_retry_command() is None:
+        pytest.skip("Requires a core wheel with compensation validation and compensation-only retry")
     editor, editor_token = _login_user(
-        client,
-        db_session,
-        username="editor-transaction",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-transaction", groups=["t1:editor"], tenant_id="t1"
     )
     _, viewer_token = _login_user(
-        client,
-        db_session,
-        username="viewer-transaction",
-        groups=["t1:viewer"],
-        tenant_id="t1",
+        client, db_session, username="viewer-transaction", groups=["t1:viewer"], tenant_id="t1"
     )
     headers = {"Authorization": f"Bearer {editor_token}"}
-    xml = (
-        Path(__file__).resolve().parents[3] / "fixtures/transaction_cancel.bpmn"
-    ).read_text(encoding="utf-8")
+    xml = (Path(__file__).resolve().parents[3] / "fixtures/transaction_cancel.bpmn").read_text(encoding="utf-8")
     catalog._reject_unsupported_constructs(xml)
     definition = workflow.import_definition(
-        db_session,
-        tenant_id="t1",
-        user_id=editor.id,
-        bpmn_identifier="orders/transaction",
-        source_bpmn_xml=xml,
+        db_session, tenant_id="t1", user_id=editor.id,
+        bpmn_identifier="orders/transaction", source_bpmn_xml=xml,
     )
     db_session.commit()
-    instance = api.execute_command(
-        db_session,
-        api.InitializeProcessInstanceFromDefinitionCommand(
-            tenant_id="t1",
-            bpmn_process_definition_id=definition.id,
-            process_initiator_id=editor.id,
-        ),
-    )
+    instance = api.execute_command(db_session, api.InitializeProcessInstanceFromDefinitionCommand(
+        tenant_id="t1", bpmn_process_definition_id=definition.id, process_initiator_id=editor.id,
+    ))
     instance_id = instance.id
     db_session.commit()
     detail_uri = f"/v1.0/m8flow/process-instances/{instance_id}"
 
     def tasks():
         db_session.expire_all()
-        return {
-            item.task_title: item.id
-            for item in api.execute_query(db_session, api.GetPendingTasksQuery("t1"))
-        }
+        return {item.task_title: item.id for item in api.execute_query(db_session, api.GetPendingTasksQuery("t1"))}
 
     def finish(name):
         work_item_id = tasks()[name]
         claimed = client.put(f"/v1.0/tasks/{work_item_id}/claim", headers=headers)
         assert claimed.status_code == 200, claimed.get_json()
-        return client.post(
-            f"/v1.0/tasks/{work_item_id}/complete", headers=headers, json={}
-        )
+        return client.post(f"/v1.0/tasks/{work_item_id}/complete", headers=headers, json={})
 
     assert set(tasks()) == {"Cancel order", "Ship order"}
     assert finish("Cancel order").status_code == 200
     assert set(tasks()) == {"Refund charge"}
     # Steps inside the transaction and its compensation handler carry their
     # diagram element ids, so the instance diagram can mark them.
-    shown = {
-        (t["bpmn_identifier"], t["state"])
-        for t in client.get(detail_uri, headers=headers).get_json()["tasks"]
-    }
+    shown = {(t["bpmn_identifier"], t["state"]) for t in client.get(detail_uri, headers=headers).get_json()["tasks"]}
     assert ("cancel_request", "COMPLETED") in shown
     assert ("undo_charge", "READY") in shown
     failed = finish("Refund charge")
@@ -2563,41 +2139,25 @@ def test_retry_transaction_preserves_checkpoint_after_http_error(client, db_sess
     assert not tasks()
     detail = client.get(detail_uri, headers=headers)
     assert detail.get_json()["has_failed_compensation"] is True
-    denied = client.post(
-        detail_uri + "/retry", headers={"Authorization": f"Bearer {viewer_token}"}
-    )
+    denied = client.post(detail_uri + "/retry", headers={"Authorization": f"Bearer {viewer_token}"})
     assert denied.status_code == 403
 
-    api.execute_command(
-        db_session,
-        api.UpsertProcessInstanceMetadataCommand(
-            "t1",
-            instance_id,
-            "operator_fixed",
-            "true",
-            datetime.now(UTC),
-        ),
-    )
+    api.execute_command(db_session, api.UpsertProcessInstanceMetadataCommand(
+        "t1", instance_id, "operator_fixed", "true", datetime.now(UTC),
+    ))
     db_session.commit()
     retried = client.post(detail_uri + "/retry", headers=headers)
     assert retried.status_code == 200, retried.get_json()
     assert set(tasks()) == {"After cancel"}
-    journal = api.execute_query(
-        db_session, api.GetProcessInstanceCompensationsQuery("t1", instance_id)
-    )
-    assert [(record.status, record.attempts) for record in journal] == [
-        ("completed", 2),
-        ("completed", 1),
-    ]
+    journal = api.execute_query(db_session, api.GetProcessInstanceCompensationsQuery("t1", instance_id))
+    assert [(record.status, record.attempts) for record in journal] == [("completed", 2), ("completed", 1)]
     assert client.post(detail_uri + "/retry", headers=headers).status_code == 409
     assert set(tasks()) == {"After cancel"}
     assert finish("After cancel").status_code == 200
     assert not tasks()
 
 
-def test_instance_detail_maps_a_suffixed_compensation_helper_to_its_handler(
-    client, db_session
-):
+def test_instance_detail_maps_a_suffixed_compensation_helper_to_its_handler(client, db_session):
     """Core suffixes a compensation helper's generated ids (`..._1`) when one
     already exists in the model; the handler must still map onto the diagram."""
     from pathlib import Path
@@ -2609,82 +2169,46 @@ def test_instance_detail_maps_a_suffixed_compensation_helper_to_its_handler(
 
     from m8flow_backend import workflow
 
-    editor, token = _login_user(
-        client,
-        db_session,
-        username="editor-suffix",
-        groups=["t1:editor"],
-        tenant_id="t1",
-    )
+    editor, token = _login_user(client, db_session, username="editor-suffix", groups=["t1:editor"], tenant_id="t1")
     headers = {"Authorization": f"Bearer {token}"}
     fixture = Path(__file__).resolve().parents[3] / "fixtures/transaction_cancel.bpmn"
     # Takes the helper's `<helper>_start` id, so core must name it `..._1`.
     xml = fixture.read_text(encoding="utf-8").replace(
-        "</process>",
-        '<textAnnotation id="__m8f_compensation_undo_charge_start"/></process>',
+        "</process>", '<textAnnotation id="__m8f_compensation_undo_charge_start"/></process>'
     )
     definition = workflow.import_definition(
-        db_session,
-        tenant_id="t1",
-        user_id=editor.id,
-        bpmn_identifier="orders/suffixed",
-        source_bpmn_xml=xml,
+        db_session, tenant_id="t1", user_id=editor.id, bpmn_identifier="orders/suffixed", source_bpmn_xml=xml,
     )
     db_session.commit()
-    instance = api.execute_command(
-        db_session,
-        api.InitializeProcessInstanceFromDefinitionCommand(
-            tenant_id="t1",
-            bpmn_process_definition_id=definition.id,
-            process_initiator_id=editor.id,
-        ),
-    )
+    instance = api.execute_command(db_session, api.InitializeProcessInstanceFromDefinitionCommand(
+        tenant_id="t1", bpmn_process_definition_id=definition.id, process_initiator_id=editor.id,
+    ))
     db_session.commit()
 
     def pending():
         db_session.expire_all()
-        return {
-            item.task_title: item.id
-            for item in api.execute_query(db_session, api.GetPendingTasksQuery("t1"))
-        }
+        return {item.task_title: item.id for item in api.execute_query(db_session, api.GetPendingTasksQuery("t1"))}
 
     cancel_id = pending()["Cancel order"]
-    assert (
-        client.put(f"/v1.0/tasks/{cancel_id}/claim", headers=headers).status_code == 200
-    )
-    assert (
-        client.post(
-            f"/v1.0/tasks/{cancel_id}/complete", headers=headers, json={}
-        ).status_code
-        == 200
-    )
+    assert client.put(f"/v1.0/tasks/{cancel_id}/claim", headers=headers).status_code == 200
+    assert client.post(f"/v1.0/tasks/{cancel_id}/complete", headers=headers, json={}).status_code == 200
     assert set(pending()) == {"Refund charge"}
 
     # Core really did suffix the helper (otherwise this test proves nothing).
-    stored = set(
-        db_session.scalars(
-            select(TaskDefinitionModel.bpmn_identifier)
-            .join(TaskModel, TaskModel.task_definition_id == TaskDefinitionModel.id)
-            .where(TaskModel.process_instance_id == instance.id)
-        )
-    )
+    stored = set(db_session.scalars(
+        select(TaskDefinitionModel.bpmn_identifier)
+        .join(TaskModel, TaskModel.task_definition_id == TaskDefinitionModel.id)
+        .where(TaskModel.process_instance_id == instance.id)
+    ))
     assert "__m8f_compensation_undo_charge_1::undo_charge" in stored
 
-    tasks = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers
-    ).get_json()["tasks"]
-    assert ("undo_charge", "READY") in {
-        (task["bpmn_identifier"], task["state"]) for task in tasks
-    }
+    tasks = client.get(f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers).get_json()["tasks"]
+    assert ("undo_charge", "READY") in {(task["bpmn_identifier"], task["state"]) for task in tasks}
 
 
 def test_lifecycle_other_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-lifecycle-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-lifecycle-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -2697,11 +2221,7 @@ def test_lifecycle_other_tenant_is_404(client, db_session):
     db_session.commit()
 
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-lifecycle-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-lifecycle-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -2714,11 +2234,7 @@ def test_lifecycle_other_tenant_is_404(client, db_session):
 
 def test_editor_lists_only_own_incomplete_candidate_tasks(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-completable",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-completable", groups=["t1:editor"], tenant_id="t1"
     )
     other = _seed_other_user(db_session, tenant_id="t1", username="other-candidate")
     instance = _seed_instance(
@@ -2778,11 +2294,7 @@ def test_editor_lists_only_own_incomplete_candidate_tasks(client, db_session):
 
 def test_pending_tasks_show_waiting_for_and_can_complete(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-pending",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-pending", groups=["t1:editor"], tenant_id="t1"
     )
     other = _seed_other_user(db_session, tenant_id="t1", username="the-approver")
     instance = _seed_instance(
@@ -2816,8 +2328,7 @@ def test_pending_tasks_show_waiting_for_and_can_complete(client, db_session):
     assert rows[0]["waiting_for"]["label"] == "the-approver"
     # Still not offered under Tasks I can complete.
     completable = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}/completable-tasks",
-        headers=headers,
+        f"/v1.0/m8flow/process-instances/{instance.id}/completable-tasks", headers=headers
     )
     assert completable.get_json()["results"] == []
 
@@ -2855,18 +2366,12 @@ def test_pending_tasks_offer_go_only_to_candidates_who_can_submit(client, db_ses
         )
         assert response.status_code == 200
         rows = response.get_json()["results"]
-        assert [(row["id"], row["can_complete"]) for row in rows] == [
-            (task.id, expected)
-        ]
+        assert [(row["id"], row["can_complete"]) for row in rows] == [(task.id, expected)]
 
 
 def test_pending_tasks_from_another_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-pending-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-pending-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -2878,11 +2383,7 @@ def test_pending_tasks_from_another_tenant_is_404(client, db_session):
     )
     db_session.commit()
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-pending-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-pending-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
     response = client.get(
@@ -2894,11 +2395,7 @@ def test_pending_tasks_from_another_tenant_is_404(client, db_session):
 
 def test_completable_tasks_empty_when_instance_is_suspended(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-suspended-completable",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-suspended-completable", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -2927,11 +2424,7 @@ def test_completable_tasks_empty_when_instance_is_suspended(client, db_session):
 
 def test_completable_tasks_empty_when_caller_is_not_a_candidate(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-not-candidate",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-not-candidate", groups=["t1:editor"], tenant_id="t1"
     )
     other = _seed_other_user(db_session, tenant_id="t1", username="the-candidate")
     instance = _seed_instance(
@@ -2960,11 +2453,7 @@ def test_completable_tasks_empty_when_caller_is_not_a_candidate(client, db_sessi
 
 def test_completable_tasks_from_another_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-completable-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-completable-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -2977,11 +2466,7 @@ def test_completable_tasks_from_another_tenant_is_404(client, db_session):
     db_session.commit()
 
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-completable-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-completable-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -2994,11 +2479,7 @@ def test_completable_tasks_from_another_tenant_is_404(client, db_session):
 
 def test_editor_lists_completed_by_me_and_all_completed(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-completed",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-completed", groups=["t1:editor"], tenant_id="t1"
     )
     other = _seed_other_user(db_session, tenant_id="t1", username="other-completer")
     instance = _seed_instance(
@@ -3079,11 +2560,7 @@ def test_editor_lists_completed_by_me_and_all_completed(client, db_session):
 
 def test_completed_tasks_from_another_tenant_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-completed-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-completed-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -3096,11 +2573,7 @@ def test_completed_tasks_from_another_tenant_is_404(client, db_session):
     db_session.commit()
 
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-completed-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-completed-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -3115,11 +2588,7 @@ def test_editor_deletes_finished_instance(client, db_session):
     from m8flow_core.models.process_instance import ProcessInstanceModel
 
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-delete",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-delete", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -3150,11 +2619,7 @@ def test_editor_deletes_finished_instance(client, db_session):
 
 def test_delete_active_instance_is_409(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="editor-delete-active",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-delete-active", groups=["t1:editor"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -3176,11 +2641,7 @@ def test_delete_active_instance_is_409(client, db_session):
 
 def test_viewer_cannot_delete_instance(client, db_session):
     user, token = _login_user(
-        client,
-        db_session,
-        username="viewer-delete",
-        groups=["t1:viewer"],
-        tenant_id="t1",
+        client, db_session, username="viewer-delete", groups=["t1:viewer"], tenant_id="t1"
     )
     instance = _seed_instance(
         db_session,
@@ -3201,11 +2662,7 @@ def test_viewer_cannot_delete_instance(client, db_session):
 
 def test_delete_other_tenant_instance_is_404(client, db_session):
     user2, _token2 = _login_user(
-        client,
-        db_session,
-        username="editor-delete-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
+        client, db_session, username="editor-delete-t2", groups=["t2:editor"], tenant_id="t2"
     )
     other = _seed_instance(
         db_session,
@@ -3217,11 +2674,7 @@ def test_delete_other_tenant_instance_is_404(client, db_session):
     )
     db_session.commit()
     _user1, token1 = _login_user(
-        client,
-        db_session,
-        username="editor-delete-t1",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-delete-t1", groups=["t1:editor"], tenant_id="t1"
     )
     client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
 
@@ -3232,9 +2685,7 @@ def test_delete_other_tenant_instance_is_404(client, db_session):
     assert response.status_code == 404
 
 
-def _seed_mixed_task_events(
-    client, db_session, *, username: str, status: str = "error"
-):
+def _seed_mixed_task_events(client, db_session, *, username: str, status: str = "error"):
     """An instance whose task rows cover the Events-tab cases: real BPMN tasks
     (start / script / service), Spiff bookkeeping tasks (BpmnStartTask, a
     boundary-event join), and a not-yet-reached task. Service_1 also has
@@ -3244,9 +2695,7 @@ def _seed_mixed_task_events(
     from m8flow_core.models.task import TaskModel
     from m8flow_core.models.task_definition import TaskDefinitionModel
 
-    user, token = _login_user(
-        client, db_session, username=username, groups=["t1:editor"], tenant_id="t1"
-    )
+    user, token = _login_user(client, db_session, username=username, groups=["t1:editor"], tenant_id="t1")
     instance = _seed_instance(
         db_session,
         tenant_id="t1",
@@ -3287,9 +2736,7 @@ def _seed_mixed_task_events(
     tasks = {}
     for task, task_def in (
         db_session.query(TaskModel, TaskDefinitionModel)
-        .join(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .join(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .filter(TaskModel.process_instance_id == instance.id)
     ):
         task_def.typename = typenames[task_def.bpmn_identifier]
@@ -3324,9 +2771,7 @@ def _add_error(db_session, *, instance, task_guid, message):
 
 
 def test_instance_detail_tasks_carry_guid_type_and_state_change(client, db_session):
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-detail-tasks"
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-detail-tasks")
 
     response = client.get(
         f"/v1.0/m8flow/process-instances/{instance.id}",
@@ -3386,9 +2831,7 @@ def test_events_include_task_retry_history_after_instance_completes(client, db_s
     from m8flow_core.models.task_retry_attempt import TaskRetryAttemptModel
 
     username = "editor-completed-task-retry-history"
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username=username
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username=username)
     instance.status = "complete"
     started_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     db_session.add_all(
@@ -3438,10 +2881,7 @@ def test_events_include_task_retry_history_after_instance_completes(client, db_s
     ]
     assert all(event["user"] == username for event in retry_events)
     assert retry_events[0]["error_message"] is None
-    assert (
-        retry_events[1]["error_message"]
-        == "The script still cannot process this record."
-    )
+    assert retry_events[1]["error_message"] == "The script still cannot process this record."
 
 
 @pytest.mark.parametrize(
@@ -3541,9 +2981,7 @@ def test_task_retry_persists_script_failure_for_detail_and_events(
         session.flush()
         return instance
 
-    monkeypatch.setattr(
-        workflow, "_acting_tenant_membership", lambda *args, **kwargs: nullcontext()
-    )
+    monkeypatch.setattr(workflow, "_acting_tenant_membership", lambda *args, **kwargs: nullcontext())
     monkeypatch.setattr(workflow.api, "execute_command", execute_retry)
     monkeypatch.setattr(workflow, "_emit_external_form_requests", Mock())
 
@@ -3578,9 +3016,7 @@ def test_task_retry_persists_script_failure_for_detail_and_events(
     assert failure["error_message"] == expected_message
 
 
-def test_instance_detail_keeps_retried_completed_task_out_of_failed_task_list(
-    client, db_session
-):
+def test_instance_detail_keeps_retried_completed_task_out_of_failed_task_list(client, db_session):
     """A historical failure remains in event history but does not override the
     task's current completed state after a successful retry."""
     from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
@@ -3611,17 +3047,13 @@ def test_instance_detail_keeps_retried_completed_task_out_of_failed_task_list(
     }
     assert task_states["Script_1"] == "COMPLETED"
     assert task_states["Service_1"] == "ERROR"
-    assert [
-        identifier for identifier, state in task_states.items() if state == "ERROR"
-    ] == ["Service_1"]
+    assert [identifier for identifier, state in task_states.items() if state == "ERROR"] == [
+        "Service_1"
+    ]
 
 
-def test_instance_detail_to_task_guid_keeps_only_tasks_finished_by_then(
-    client, db_session
-):
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-time-travel"
-    )
+def test_instance_detail_to_task_guid_keeps_only_tasks_finished_by_then(client, db_session):
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-time-travel")
 
     response = client.get(
         f"/v1.0/m8flow/process-instances/{instance.id}?to_task_guid={tasks['Script_1'].guid}",
@@ -3636,21 +3068,15 @@ def test_instance_detail_to_task_guid_keeps_only_tasks_finished_by_then(
     }
 
 
-def test_instance_detail_to_task_guid_rejects_unfinished_or_foreign_task(
-    client, db_session
-):
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-time-travel-bad"
-    )
+def test_instance_detail_to_task_guid_rejects_unfinished_or_foreign_task(client, db_session):
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-time-travel-bad")
     headers = {"Authorization": f"Bearer {token}"}
 
     future = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}?to_task_guid={tasks['Later_1'].guid}",
-        headers=headers,
+        f"/v1.0/m8flow/process-instances/{instance.id}?to_task_guid={tasks['Later_1'].guid}", headers=headers
     )
     unknown = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}?to_task_guid=not-a-task",
-        headers=headers,
+        f"/v1.0/m8flow/process-instances/{instance.id}?to_task_guid=not-a-task", headers=headers
     )
 
     assert future.status_code == 400
@@ -3658,40 +3084,25 @@ def test_instance_detail_to_task_guid_rejects_unfinished_or_foreign_task(
 
 
 def test_instance_detail_error_message_only_for_errored_instance(client, db_session):
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-error-banner"
-    )
-    _add_error(
-        db_session,
-        instance=instance,
-        task_guid=tasks["Service_1"].guid,
-        message="proxy said 502",
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-error-banner")
+    _add_error(db_session, instance=instance, task_guid=tasks["Service_1"].guid, message="proxy said 502")
     headers = {"Authorization": f"Bearer {token}"}
 
-    errored = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers
-    ).get_json()
+    errored = client.get(f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers).get_json()
     assert errored["error_message"] == "proxy said 502"
 
     instance.status = "running"
     db_session.commit()
-    running = client.get(
-        f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers
-    ).get_json()
+    running = client.get(f"/v1.0/m8flow/process-instances/{instance.id}", headers=headers).get_json()
     assert running["error_message"] is None
 
 
 def test_editor_reads_one_task_with_its_data(client, db_session):
     from m8flow_core.models.json_data import JsonDataModel
 
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-data"
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-task-data")
     script = tasks["Script_1"]
-    script.json_data_hash = JsonDataModel.create_or_update_from_payload(
-        db_session, "t1", {"invoice_total": 1250}
-    )
+    script.json_data_hash = JsonDataModel.create_or_update_from_payload(db_session, "t1", {"invoice_total": 1250})
     db_session.commit()
 
     response = client.get(
@@ -3718,29 +3129,19 @@ def test_task_data_is_its_own_not_the_instances_later_variables(client, db_sessi
     from m8flow_core.models.bpmn_process import BpmnProcessModel
     from m8flow_core.models.json_data import JsonDataModel
 
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-state-data"
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-task-state-data")
     root, script = tasks["Root_Start"].guid, tasks["Script_1"].guid
     state = {
         "tasks": {
             root: {"parent": None, "data": {}, "delta": {}},
-            script: {
-                "parent": root,
-                "data": {},
-                "delta": {"updates": {"invoice_total": 1250}, "deletions": []},
-            },
+            script: {"parent": root, "data": {}, "delta": {"updates": {"invoice_total": 1250}, "deletions": []}},
         }
     }
     bpmn_process = db_session.get(BpmnProcessModel, tasks["Script_1"].bpmn_process_id)
     bpmn_process.json_data_hash = JsonDataModel.create_or_update_from_payload(
         db_session,
         "t1",
-        {
-            "invoice_total": 1250,
-            "ssn": "123-45-6789",
-            "__m8f_workflow_state_json": json.dumps(state),
-        },
+        {"invoice_total": 1250, "ssn": "123-45-6789", "__m8f_workflow_state_json": json.dumps(state)},
     )
     instance.bpmn_process_id = bpmn_process.id
     db_session.commit()
@@ -3758,12 +3159,8 @@ def test_task_data_is_its_own_not_the_instances_later_variables(client, db_sessi
 
 
 def test_task_of_another_instance_is_404(client, db_session):
-    token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-other"
-    )
-    _token2, other, other_tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-other-2"
-    )
+    token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-task-other")
+    _token2, other, other_tasks = _seed_mixed_task_events(client, db_session, username="editor-task-other-2")
 
     response = client.get(
         f"/v1.0/m8flow/process-instances/{instance.id}/tasks/{other_tasks['Script_1'].guid}",
@@ -3774,16 +3171,8 @@ def test_task_of_another_instance_is_404(client, db_session):
 
 
 def test_task_from_another_tenant_is_404(client, db_session):
-    _token, instance, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-t1"
-    )
-    _user, token_t2 = _login_user(
-        client,
-        db_session,
-        username="editor-task-t2",
-        groups=["t2:editor"],
-        tenant_id="t2",
-    )
+    _token, instance, tasks = _seed_mixed_task_events(client, db_session, username="editor-task-t1")
+    _user, token_t2 = _login_user(client, db_session, username="editor-task-t2", groups=["t2:editor"], tenant_id="t2")
 
     response = client.get(
         f"/v1.0/m8flow/process-instances/{instance.id}/tasks/{tasks['Script_1'].guid}",
@@ -3798,34 +3187,20 @@ def test_submitter_reads_task_data_of_own_instances_only(client, db_session):
     permissions-check says so for the UI; another user's instance stays 404."""
     from m8flow_core.models.json_data import JsonDataModel
 
-    _editor_token, mine, tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-grant"
-    )
-    _other_token, theirs, their_tasks = _seed_mixed_task_events(
-        client, db_session, username="editor-task-grant-2"
-    )
+    _editor_token, mine, tasks = _seed_mixed_task_events(client, db_session, username="editor-task-grant")
+    _other_token, theirs, their_tasks = _seed_mixed_task_events(client, db_session, username="editor-task-grant-2")
     submitter, submitter_token = _login_user(
-        client,
-        db_session,
-        username="submitter-task-grant",
-        groups=["t1:submitter"],
-        tenant_id="t1",
+        client, db_session, username="submitter-task-grant", groups=["t1:submitter"], tenant_id="t1"
     )
     _admin, admin_token = _login_user(
-        client,
-        db_session,
-        username="admin-task-grant",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="admin-task-grant", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     mine.process_initiator_id = submitter.id
     tasks["Script_1"].json_data_hash = JsonDataModel.create_or_update_from_payload(
         db_session, "t1", {"invoice_total": 1250}
     )
     db_session.commit()
-    task_url = (
-        f"/v1.0/m8flow/process-instances/{mine.id}/tasks/{tasks['Script_1'].guid}"
-    )
+    task_url = f"/v1.0/m8flow/process-instances/{mine.id}/tasks/{tasks['Script_1'].guid}"
     their_task_url = f"/v1.0/m8flow/process-instances/{theirs.id}/tasks/{their_tasks['Script_1'].guid}"
 
     def get(url, token):
@@ -3851,7 +3226,7 @@ _DIAGRAM_WITH_LOGIC_XML = (
     '<bpmn:process id="p"><!-- comment_secret -->'
     "<spiffworkflow:preScript>pre_secret</spiffworkflow:preScript>"
     '<bpmn:scriptTask id="Task_Calc" name="Calc" spiffworkflow:expression="attr_secret">'
-    '<bpmn:extensionElements><spiffworkflow:serviceTaskOperator id="http/GetRequest"/>'
+    "<bpmn:extensionElements><spiffworkflow:serviceTaskOperator id=\"http/GetRequest\"/>"
     "</bpmn:extensionElements><bpmn:script>secret_total = 42</bpmn:script></bpmn:scriptTask>"
     '<bpmn:sequenceFlow id="Flow_1" sourceRef="Task_Calc" targetRef="End">'
     "<bpmn:conditionExpression>amount &gt; 1000</bpmn:conditionExpression></bpmn:sequenceFlow>"
@@ -3869,18 +3244,10 @@ def test_submitter_reads_only_instances_they_started(client, db_session):
         client, db_session, username="editor-534", groups=["t1:editor"], tenant_id="t1"
     )
     _admin, admin_token = _login_user(
-        client,
-        db_session,
-        username="admin-534",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="admin-534", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     submitter, submitter_token = _login_user(
-        client,
-        db_session,
-        username="submitter-534",
-        groups=["t1:submitter"],
-        tenant_id="t1",
+        client, db_session, username="submitter-534", groups=["t1:submitter"], tenant_id="t1"
     )
     now = int(time.time())
     own = _seed_instance(
@@ -3898,10 +3265,7 @@ def test_submitter_reads_only_instances_they_started(client, db_session):
         start=now,
     )
     _seed_definition_with_tasks(
-        db_session,
-        tenant_id="t1",
-        process_instance=own,
-        bpmn_xml=_DIAGRAM_WITH_LOGIC_XML,
+        db_session, tenant_id="t1", process_instance=own, bpmn_xml=_DIAGRAM_WITH_LOGIC_XML
     )
     db_session.commit()
 
@@ -3915,20 +3279,12 @@ def test_submitter_reads_only_instances_they_started(client, db_session):
         "owners": [],
         "owner_options": [],
     }
-    assert [
-        row["id"]
-        for row in get("/v1.0/m8flow/home-recent-instances", submitter_token).get_json()
-    ] == [own.id]
+    assert [row["id"] for row in get("/v1.0/m8flow/home-recent-instances", submitter_token).get_json()] == [
+        own.id
+    ]
 
     other_url = f"/v1.0/m8flow/process-instances/{other.id}"
-    for suffix in (
-        "",
-        "/events",
-        "/milestones",
-        "/completable-tasks",
-        "/pending-tasks",
-        "/completed-tasks",
-    ):
+    for suffix in ("", "/events", "/milestones", "/completable-tasks", "/pending-tasks", "/completed-tasks"):
         assert get(other_url + suffix, submitter_token).status_code == 404, suffix
 
     own_detail = get(f"/v1.0/m8flow/process-instances/{own.id}", submitter_token)
@@ -3936,32 +3292,20 @@ def test_submitter_reads_only_instances_they_started(client, db_session):
     diagram = own_detail.get_json()["bpmn_xml"]
     for shape in ('id="Task_Calc"', 'id="Flow_1"', "conditionExpression"):
         assert shape in diagram
-    for logic in (
-        "secret_total",
-        "amount",
-        "spiffworkflow",
-        "_secret",
-        "extensionElements",
-    ):
+    for logic in ("secret_total", "amount", "spiffworkflow", "_secret", "extensionElements"):
         assert logic not in diagram
 
     rows = get("/v1.0/m8flow/process-instances", admin_token).get_json()["results"]
     assert {row["id"] for row in rows} == {own.id, other.id}
     assert get(other_url, admin_token).status_code == 200
-    full = get(f"/v1.0/m8flow/process-instances/{own.id}", admin_token).get_json()[
-        "bpmn_xml"
-    ]
+    full = get(f"/v1.0/m8flow/process-instances/{own.id}", admin_token).get_json()["bpmn_xml"]
     assert full == _DIAGRAM_WITH_LOGIC_XML
 
 
 def test_submitter_gets_no_diagram_when_the_bpmn_does_not_parse(client, db_session):
     """the diagram-only read fails closed -- never the raw source."""
     submitter, token = _login_user(
-        client,
-        db_session,
-        username="submitter-651",
-        groups=["t1:submitter"],
-        tenant_id="t1",
+        client, db_session, username="submitter-651", groups=["t1:submitter"], tenant_id="t1"
     )
     own = _seed_instance(
         db_session,
@@ -3971,47 +3315,25 @@ def test_submitter_gets_no_diagram_when_the_bpmn_does_not_parse(client, db_sessi
         start=int(time.time()),
     )
     _seed_definition_with_tasks(
-        db_session,
-        tenant_id="t1",
-        process_instance=own,
-        bpmn_xml="<definitions raw_secret",
+        db_session, tenant_id="t1", process_instance=own, bpmn_xml="<definitions raw_secret"
     )
     db_session.commit()
 
     response = client.get(
-        f"/v1.0/m8flow/process-instances/{own.id}",
-        headers={"Authorization": f"Bearer {token}"},
+        f"/v1.0/m8flow/process-instances/{own.id}", headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code == 200
     assert response.get_json()["bpmn_xml"] is None
 
 
-def test_multi_org_user_instance_scope_follows_the_active_tenant_role(
-    client, db_session
-):
+def test_multi_org_user_instance_scope_follows_the_active_tenant_role(client, db_session):
     """AGENTS.md multi-organization case: tenant-admin in t1, submitter in t2.
     In t2 the user sees only instances they started; in t1 they see everyone's.
     Onboarding and tasks stay reachable in both organizations."""
-    user, _ = _login_user(
-        client,
-        db_session,
-        username="multi-534",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
-    )
-    user, token = _login_user(
-        client,
-        db_session,
-        username="multi-534",
-        groups=["t2:submitter"],
-        tenant_id="t2",
-    )
-    colleague_t1 = _seed_other_user(
-        db_session, tenant_id="t1", username="colleague-534-t1"
-    )
-    colleague_t2 = _seed_other_user(
-        db_session, tenant_id="t2", username="colleague-534-t2"
-    )
+    user, _ = _login_user(client, db_session, username="multi-534", groups=["t1:tenant-admin"], tenant_id="t1")
+    user, token = _login_user(client, db_session, username="multi-534", groups=["t2:submitter"], tenant_id="t2")
+    colleague_t1 = _seed_other_user(db_session, tenant_id="t1", username="colleague-534-t1")
+    colleague_t2 = _seed_other_user(db_session, tenant_id="t2", username="colleague-534-t2")
     now = int(time.time())
 
     def seed(tenant_id, initiator_id):
@@ -4030,41 +3352,22 @@ def test_multi_org_user_instance_scope_follows_the_active_tenant_role(
 
     def switch_to(tenant_id):
         # What tenant selection does: re-point the membership, then send the cookie.
-        ensure_membership(
-            db_session,
-            user,
-            ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id),
-        )
+        ensure_membership(db_session, user, ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id))
         db_session.commit()
         client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
 
     def listed_ids():
-        return {
-            row["id"]
-            for row in client.get(
-                "/v1.0/m8flow/process-instances", headers=headers
-            ).get_json()["results"]
-        }
+        return {row["id"] for row in client.get("/v1.0/m8flow/process-instances", headers=headers).get_json()["results"]}
 
     switch_to("t2")
     assert listed_ids() == {own_t2.id}
-    assert (
-        client.get(
-            f"/v1.0/m8flow/process-instances/{other_t2.id}", headers=headers
-        ).status_code
-        == 404
-    )
+    assert client.get(f"/v1.0/m8flow/process-instances/{other_t2.id}", headers=headers).status_code == 404
     assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
     assert client.get("/v1.0/tasks", headers=headers).status_code == 200
 
     switch_to("t1")
     assert listed_ids() == {own_t1.id, other_t1.id}
-    assert (
-        client.get(
-            f"/v1.0/m8flow/process-instances/{other_t1.id}", headers=headers
-        ).status_code
-        == 200
-    )
+    assert client.get(f"/v1.0/m8flow/process-instances/{other_t1.id}", headers=headers).status_code == 200
     assert client.get("/v1.0/onboarding", headers=headers).status_code == 200
     assert client.get("/v1.0/tasks", headers=headers).status_code == 200
 
@@ -4073,18 +3376,10 @@ def test_editor_and_viewer_read_only_instances_they_started(client, db_session):
     """editor and viewer are own-instance readers like submitter:
     list, filters, pagination, owners, Home recent and every instance URL. Tenant-admin
     keeps tenant-wide read."""
-    editor, editor_token = _login_user(
-        client, db_session, username="editor-627", groups=["t1:editor"], tenant_id="t1"
-    )
-    viewer, viewer_token = _login_user(
-        client, db_session, username="viewer-627", groups=["t1:viewer"], tenant_id="t1"
-    )
+    editor, editor_token = _login_user(client, db_session, username="editor-627", groups=["t1:editor"], tenant_id="t1")
+    viewer, viewer_token = _login_user(client, db_session, username="viewer-627", groups=["t1:viewer"], tenant_id="t1")
     _admin, admin_token = _login_user(
-        client,
-        db_session,
-        username="admin-627",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="admin-627", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     colleague = _seed_other_user(db_session, tenant_id="t1", username="colleague-627")
     now = int(time.time())
@@ -4108,61 +3403,32 @@ def test_editor_and_viewer_read_only_instances_they_started(client, db_session):
         listed = get("/v1.0/m8flow/process-instances?per_page=1", token).get_json()
         assert [row["id"] for row in listed["results"]] == [own.id]
         assert listed["pagination"] == {"count": 1, "total": 1, "pages": 1}
-        assert (
-            get(
-                "/v1.0/m8flow/process-instances?started_by=colleague-627", token
-            ).get_json()["results"]
-            == []
-        )
-        assert get("/v1.0/m8flow/process-instances/owners", token).get_json() == {
-            "owners": [],
-            "owner_options": [],
-        }
-        assert [
-            row["id"]
-            for row in get("/v1.0/m8flow/home-recent-instances", token).get_json()
-        ] == [own.id]
+        assert get("/v1.0/m8flow/process-instances?started_by=colleague-627", token).get_json()["results"] == []
+        assert get("/v1.0/m8flow/process-instances/owners", token).get_json() == {"owners": [], "owner_options": []}
+        assert [row["id"] for row in get("/v1.0/m8flow/home-recent-instances", token).get_json()] == [own.id]
         assert get(f"/v1.0/m8flow/process-instances/{own.id}", token).status_code == 200
         other_url = f"/v1.0/m8flow/process-instances/{other.id}"
-        for suffix in (
-            "",
-            "/events",
-            "/milestones",
-            "/completable-tasks",
-            "/pending-tasks",
-            "/completed-tasks",
-        ):
+        for suffix in ("", "/events", "/milestones", "/completable-tasks", "/pending-tasks", "/completed-tasks"):
             assert get(other_url + suffix, token).status_code == 404, suffix
         # The legacy list route is gated on tenant-wide read: denied callers get an empty list.
         assert get("/v1.0/process-instances", token).get_json() == []
 
     rows = get("/v1.0/m8flow/process-instances", admin_token).get_json()["results"]
     assert {row["id"] for row in rows} == {editor_own.id, viewer_own.id, other.id}
-    assert (
-        get(f"/v1.0/m8flow/process-instances/{other.id}", admin_token).status_code
-        == 200
-    )
+    assert get(f"/v1.0/m8flow/process-instances/{other.id}", admin_token).status_code == 200
 
 
-def test_multi_org_editor_reads_only_own_instances_in_each_organization(
-    client, db_session
-):
+def test_multi_org_editor_reads_only_own_instances_in_each_organization(client, db_session):
     """AGENTS.md multi-organization case: an editor who joins a second
     organization sees only instances they started in both, and onboarding and
     tasks stay reachable after tenant selection."""
-    user, _ = _login_user(
-        client, db_session, username="multi-627", groups=["t1:editor"], tenant_id="t1"
-    )
-    user, token = _login_user(
-        client, db_session, username="multi-627", groups=["t2:editor"], tenant_id="t2"
-    )
+    user, _ = _login_user(client, db_session, username="multi-627", groups=["t1:editor"], tenant_id="t1")
+    user, token = _login_user(client, db_session, username="multi-627", groups=["t2:editor"], tenant_id="t2")
     now = int(time.time())
     headers = {"Authorization": f"Bearer {token}"}
     own, other = {}, {}
     for tenant_id in ("t1", "t2"):
-        colleague = _seed_other_user(
-            db_session, tenant_id=tenant_id, username=f"colleague-627-{tenant_id}"
-        )
+        colleague = _seed_other_user(db_session, tenant_id=tenant_id, username=f"colleague-627-{tenant_id}")
         for initiator_id, bucket in ((user.id, own), (colleague.id, other)):
             bucket[tenant_id] = _seed_instance(
                 db_session,
@@ -4175,43 +3441,27 @@ def test_multi_org_editor_reads_only_own_instances_in_each_organization(
 
     for tenant_id in ("t2", "t1"):
         # What tenant selection does: re-point the membership, then send the cookie.
-        ensure_membership(
-            db_session,
-            user,
-            ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id),
-        )
+        ensure_membership(db_session, user, ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id))
         db_session.commit()
         client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
 
-        listed = client.get(
-            "/v1.0/m8flow/process-instances", headers=headers
-        ).get_json()["results"]
+        listed = client.get("/v1.0/m8flow/process-instances", headers=headers).get_json()["results"]
         assert [row["id"] for row in listed] == [own[tenant_id].id], tenant_id
         other_url = f"/v1.0/m8flow/process-instances/{other[tenant_id].id}"
         assert client.get(other_url, headers=headers).status_code == 404, tenant_id
-        assert client.get("/v1.0/onboarding", headers=headers).status_code == 200, (
-            tenant_id
-        )
+        assert client.get("/v1.0/onboarding", headers=headers).status_code == 200, tenant_id
         assert client.get("/v1.0/tasks", headers=headers).status_code == 200, tenant_id
 
 
-def test_editor_cannot_change_or_delete_an_instance_they_did_not_start(
-    client, db_session
-):
+def test_editor_cannot_change_or_delete_an_instance_they_did_not_start(client, db_session):
     """an own-instance reader cannot act on someone else's instance by ID
     either: suspend/resume/terminate/delete are 404, and the instance is untouched."""
     from m8flow_core.models.process_instance import ProcessInstanceModel
 
     _editor, editor_token = _login_user(
-        client,
-        db_session,
-        username="editor-627-lc",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-627-lc", groups=["t1:editor"], tenant_id="t1"
     )
-    colleague = _seed_other_user(
-        db_session, tenant_id="t1", username="colleague-627-lc"
-    )
+    colleague = _seed_other_user(db_session, tenant_id="t1", username="colleague-627-lc")
     now = int(time.time())
 
     def seed(status):
@@ -4229,16 +3479,9 @@ def test_editor_cannot_change_or_delete_an_instance_they_did_not_start(
     headers = {"Authorization": f"Bearer {editor_token}"}
 
     for action in ("suspend", "resume", "terminate"):
-        response = client.post(
-            f"/v1.0/m8flow/process-instances/{running.id}/{action}", headers=headers
-        )
+        response = client.post(f"/v1.0/m8flow/process-instances/{running.id}/{action}", headers=headers)
         assert response.status_code == 404, action
-    assert (
-        client.delete(
-            f"/v1.0/m8flow/process-instances/{finished.id}", headers=headers
-        ).status_code
-        == 404
-    )
+    assert client.delete(f"/v1.0/m8flow/process-instances/{finished.id}", headers=headers).status_code == 404
 
     db_session.expire_all()
     assert db_session.get(ProcessInstanceModel, running.id).status == "running"
@@ -4250,18 +3493,10 @@ def test_own_instance_readers_also_see_instances_assigned_to_them(client, db_ses
     assigned in (still open or already done), filters them with ``scope``, and each
     row says which. A task assigned to someone else doesn't make an instance visible."""
     admin, admin_token = _login_user(
-        client,
-        db_session,
-        username="admin-653",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="admin-653", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     submitter, submitter_token = _login_user(
-        client,
-        db_session,
-        username="submitter-653",
-        groups=["t1:submitter"],
-        tenant_id="t1",
+        client, db_session, username="submitter-653", groups=["t1:submitter"], tenant_id="t1"
     )
     colleague = _seed_other_user(db_session, tenant_id="t1", username="colleague-653")
     now = int(time.time())
@@ -4276,31 +3511,12 @@ def test_own_instance_readers_also_see_instances_assigned_to_them(client, db_ses
             status=status,
         )
 
-    assigned_open, own, unrelated, assigned_done = (
-        seed(admin.id),
-        seed(submitter.id),
-        seed(admin.id),
-        seed(admin.id),
-    )
+    assigned_open, own, unrelated, assigned_done = seed(admin.id), seed(submitter.id), seed(admin.id), seed(admin.id)
+    _seed_pending_task(db_session, tenant_id="t1", process_instance_id=assigned_open.id, assignee_user_id=submitter.id)
     _seed_pending_task(
-        db_session,
-        tenant_id="t1",
-        process_instance_id=assigned_open.id,
-        assignee_user_id=submitter.id,
+        db_session, tenant_id="t1", process_instance_id=assigned_done.id, assignee_user_id=submitter.id, completed=True
     )
-    _seed_pending_task(
-        db_session,
-        tenant_id="t1",
-        process_instance_id=assigned_done.id,
-        assignee_user_id=submitter.id,
-        completed=True,
-    )
-    _seed_pending_task(
-        db_session,
-        tenant_id="t1",
-        process_instance_id=unrelated.id,
-        assignee_user_id=colleague.id,
-    )
+    _seed_pending_task(db_session, tenant_id="t1", process_instance_id=unrelated.id, assignee_user_id=colleague.id)
     db_session.commit()
 
     def get(url, token):
@@ -4308,10 +3524,7 @@ def test_own_instance_readers_also_see_instances_assigned_to_them(client, db_ses
 
     def listed(query, token=submitter_token):
         body = get(f"/v1.0/m8flow/process-instances{query}", token).get_json()
-        return {
-            row["id"]: (row["started_by_me"], row["assigned_to_me"])
-            for row in body["results"]
-        }
+        return {row["id"]: (row["started_by_me"], row["assigned_to_me"]) for row in body["results"]}
 
     assert listed("") == {
         assigned_open.id: (False, True),
@@ -4321,103 +3534,43 @@ def test_own_instance_readers_also_see_instances_assigned_to_them(client, db_ses
     assert listed("?scope=mine") == listed("")
     assert set(listed("?scope=started")) == {own.id}
     assert set(listed("?scope=assigned")) == {assigned_open.id, assigned_done.id}
-    assert (
-        get("/v1.0/m8flow/process-instances?scope=bogus", submitter_token).status_code
-        == 400
-    )
+    assert get("/v1.0/m8flow/process-instances?scope=bogus", submitter_token).status_code == 400
 
     for suffix in ("", "/events", "/pending-tasks"):
-        assert (
-            get(
-                f"/v1.0/m8flow/process-instances/{assigned_open.id}{suffix}",
-                submitter_token,
-            ).status_code
-            == 200
-        )
-        assert (
-            get(
-                f"/v1.0/m8flow/process-instances/{unrelated.id}{suffix}",
-                submitter_token,
-            ).status_code
-            == 404
-        )
-    detail = get(
-        f"/v1.0/m8flow/process-instances/{assigned_open.id}", submitter_token
-    ).get_json()
+        assert get(f"/v1.0/m8flow/process-instances/{assigned_open.id}{suffix}", submitter_token).status_code == 200
+        assert get(f"/v1.0/m8flow/process-instances/{unrelated.id}{suffix}", submitter_token).status_code == 404
+    detail = get(f"/v1.0/m8flow/process-instances/{assigned_open.id}", submitter_token).get_json()
     assert (detail["started_by_me"], detail["assigned_to_me"]) == (False, True)
 
-    recent = {
-        row["id"]
-        for row in get("/v1.0/m8flow/home-recent-instances", submitter_token).get_json()
-    }
+    recent = {row["id"] for row in get("/v1.0/m8flow/home-recent-instances", submitter_token).get_json()}
     assert recent == {assigned_open.id, own.id, assigned_done.id}
 
     # Tenant-admin still reads tenant-wide by default, and can narrow to their own.
-    assert set(listed("", admin_token)) == {
-        assigned_open.id,
-        own.id,
-        unrelated.id,
-        assigned_done.id,
-    }
-    assert set(listed("?scope=started", admin_token)) == {
-        assigned_open.id,
-        unrelated.id,
-        assigned_done.id,
-    }
+    assert set(listed("", admin_token)) == {assigned_open.id, own.id, unrelated.id, assigned_done.id}
+    assert set(listed("?scope=started", admin_token)) == {assigned_open.id, unrelated.id, assigned_done.id}
     assert listed("?scope=assigned", admin_token) == {}
 
 
-def test_an_assigned_editor_cannot_change_an_instance_they_did_not_start(
-    client, db_session
-):
+def test_an_assigned_editor_cannot_change_an_instance_they_did_not_start(client, db_session):
     """Being assigned a task makes an instance readable, not manageable: suspend,
     resume, terminate and delete stay with the starter (and tenant-wide roles)."""
     admin, _admin_token = _login_user(
-        client,
-        db_session,
-        username="admin-653-lc",
-        groups=["t1:tenant-admin"],
-        tenant_id="t1",
+        client, db_session, username="admin-653-lc", groups=["t1:tenant-admin"], tenant_id="t1"
     )
     editor, editor_token = _login_user(
-        client,
-        db_session,
-        username="editor-653-lc",
-        groups=["t1:editor"],
-        tenant_id="t1",
+        client, db_session, username="editor-653-lc", groups=["t1:editor"], tenant_id="t1"
     )
     now = int(time.time())
     running = _seed_instance(
-        db_session,
-        tenant_id="t1",
-        initiator_id=admin.id,
-        process_model_identifier="finance/x",
-        start=now,
+        db_session, tenant_id="t1", initiator_id=admin.id, process_model_identifier="finance/x", start=now,
         status="user_input_required",
     )
-    _seed_pending_task(
-        db_session,
-        tenant_id="t1",
-        process_instance_id=running.id,
-        assignee_user_id=editor.id,
-    )
+    _seed_pending_task(db_session, tenant_id="t1", process_instance_id=running.id, assignee_user_id=editor.id)
     db_session.commit()
     headers = {"Authorization": f"Bearer {editor_token}"}
 
-    assert (
-        client.get(
-            f"/v1.0/m8flow/process-instances/{running.id}", headers=headers
-        ).status_code
-        == 200
-    )
+    assert client.get(f"/v1.0/m8flow/process-instances/{running.id}", headers=headers).status_code == 200
     for action in ("suspend", "terminate"):
-        response = client.post(
-            f"/v1.0/m8flow/process-instances/{running.id}/{action}", headers=headers
-        )
+        response = client.post(f"/v1.0/m8flow/process-instances/{running.id}/{action}", headers=headers)
         assert response.status_code == 404, action
-    assert (
-        client.delete(
-            f"/v1.0/m8flow/process-instances/{running.id}", headers=headers
-        ).status_code
-        == 404
-    )
+    assert client.delete(f"/v1.0/m8flow/process-instances/{running.id}", headers=headers).status_code == 404

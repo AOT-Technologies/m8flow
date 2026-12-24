@@ -22,38 +22,17 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import (
-    and_,
-    case,
-    column,
-    delete,
-    exists,
-    false as sa_false,
-    true as sa_true,
-    func,
-    inspect as sa_inspect,
-    or_,
-    select,
-    table,
-    text,
-)
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from m8flow_core import api
-from m8flow_core.errors import (
-    BpmnCoreError,
-    InvalidStateError,
-    ServiceTaskExecutionError,
-)
+from m8flow_core.errors import BpmnCoreError, InvalidStateError, ServiceTaskExecutionError
 from m8flow_core.models.bpmn_process_definition import (
     BpmnProcessDefinitionModel,
     PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY,
 )
-from m8flow_core.models.process_instance import (
-    ProcessInstanceModel,
-    ProcessInstanceStatus,
-)
+from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
 from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
 from m8flow_core.models.signals import SignalSubscriptionModel
@@ -61,19 +40,11 @@ from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
 from m8flow_core.services.signal_registry import MANAGED_SIGNAL_STARTS
 from m8flow_backend.errors import ApiError, map_bpmn_error
-from m8flow_backend.models.process_model_version import (
-    ProcessInstanceCalledReleases,
-    ProcessModelRelease,
-)
+from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases, ProcessModelRelease
 from m8flow_backend.auth import is_super_admin_request
-from m8flow_backend.auth.tenant_context import (
-    reset_context_tenant_id,
-    set_context_tenant_id,
-)
+from m8flow_backend.auth.tenant_context import reset_context_tenant_id, set_context_tenant_id
 from m8flow_backend.observability.log_sanitize import sanitize_log_value
-from m8flow_backend.workflow.process_model_tests import (
-    run_process_model_tests as run_process_model_tests,
-)
+from m8flow_backend.workflow.process_model_tests import run_process_model_tests as run_process_model_tests
 from m8flow_backend.workflow.script_unit_tests import (
     add_script_unit_test as add_script_unit_test,
     list_script_unit_tests as list_script_unit_tests,
@@ -163,11 +134,7 @@ def _iso_datetime(value: datetime | None) -> str | None:
 
 def _iso_epoch(seconds: float | None) -> str | None:
     """Serialize an epoch-seconds stamp (e.g. Spiff ``last_state_change``) like ``_iso_datetime``."""
-    return (
-        _iso_datetime(datetime.fromtimestamp(seconds, timezone.utc))
-        if seconds is not None
-        else None
-    )
+    return _iso_datetime(datetime.fromtimestamp(seconds, timezone.utc)) if seconds is not None else None
 
 
 def _event_category(event: Any) -> str | None:
@@ -234,13 +201,8 @@ def _reject_task_write_if_instance_suspended(
     if task is None or task.m8f_tenant_id != tenant_id:
         return
     instance = session.get(ProcessInstanceModel, task.process_instance_id)
-    if (
-        instance is not None
-        and instance.status == ProcessInstanceStatus.suspended.value
-    ):
-        raise InvalidStateError(
-            f"Cannot {action} a task on a suspended process instance"
-        )
+    if instance is not None and instance.status == ProcessInstanceStatus.suspended.value:
+        raise InvalidStateError(f"Cannot {action} a task on a suspended process instance")
 
 
 # Flag ExternalFormService.submit() sets on the request so that the external-form
@@ -275,9 +237,7 @@ def _reject_in_app_completion_of_external_form_task(
     if task is None or task.m8f_tenant_id != tenant_id:
         return
     try:
-        from m8flow_backend.services.external_form_service import (
-            external_form_url_for_task,
-        )
+        from m8flow_backend.services.external_form_service import external_form_url_for_task
 
         is_external_form = bool(external_form_url_for_task(task))
     except Exception:
@@ -293,10 +253,7 @@ def _reject_in_app_completion_of_external_form_task(
 
     # Block only while a secure link can still finish the task. With none open, blocking
     # would strand it with no way to complete.
-    from m8flow_backend.models.external_form_request import (
-        OPEN_STATUSES,
-        ExternalFormRequestModel,
-    )
+    from m8flow_backend.models.external_form_request import OPEN_STATUSES, ExternalFormRequestModel
     from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
 
     # When the latest ownership change was a handoff, only the new owner's link
@@ -311,30 +268,27 @@ def _reject_in_app_completion_of_external_form_task(
                 ("task_claimed", "task_unclaimed", "task_reassigned", "task_taken_over")
             ),
         )
-        .order_by(
-            ProcessInstanceEventModel.occurred_at.desc(),
-            ProcessInstanceEventModel.id.desc(),
-        )
+        .order_by(ProcessInstanceEventModel.occurred_at.desc(), ProcessInstanceEventModel.id.desc())
         .limit(1)
     )
     current_handoff = task.actual_owner_id is not None and latest_ownership_event in {
-        "task_reassigned",
-        "task_taken_over",
+        "task_reassigned", "task_taken_over",
     }
-    open_requests = session.query(ExternalFormRequestModel.id).filter(
-        ExternalFormRequestModel.m8f_tenant_id == tenant_id,
-        ExternalFormRequestModel.process_instance_id == task.process_instance_id,
-        ExternalFormRequestModel.task_guid == task.task_guid,
-        ExternalFormRequestModel.status.in_(OPEN_STATUSES),
-        or_(
-            ExternalFormRequestModel.expires_at_in_seconds.is_(None),
-            ExternalFormRequestModel.expires_at_in_seconds > int(time.time()),
-        ),
+    open_requests = (
+        session.query(ExternalFormRequestModel.id)
+        .filter(
+            ExternalFormRequestModel.m8f_tenant_id == tenant_id,
+            ExternalFormRequestModel.process_instance_id == task.process_instance_id,
+            ExternalFormRequestModel.task_guid == task.task_guid,
+            ExternalFormRequestModel.status.in_(OPEN_STATUSES),
+            or_(
+                ExternalFormRequestModel.expires_at_in_seconds.is_(None),
+                ExternalFormRequestModel.expires_at_in_seconds > int(time.time()),
+            ),
+        )
     )
     if current_handoff:
-        open_requests = open_requests.filter(
-            ExternalFormRequestModel.recipient_user_id == task.actual_owner_id
-        )
+        open_requests = open_requests.filter(ExternalFormRequestModel.recipient_user_id == task.actual_owner_id)
     link_open = open_requests.first() is not None
     if not link_open:
         LOGGER.info(
@@ -393,11 +347,7 @@ def correlate_message(
     selectors = {}
     if collaboration_correlation_key is not None:
         if not hasattr(api.CorrelateMessageCommand, "collaboration_correlation_key"):
-            raise ApiError(
-                "unsupported_bpmn",
-                "The installed core does not support collaboration correlation.",
-                400,
-            )
+            raise ApiError("unsupported_bpmn", "The installed core does not support collaboration correlation.", 400)
         selectors["collaboration_correlation_key"] = collaboration_correlation_key
     try:
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
@@ -438,11 +388,8 @@ def import_definition(
 ) -> Any:
     try:
         with (
-            nullcontext()
-            if membership_already_scoped
-            else _acting_tenant_membership(
-                session, tenant_id=tenant_id, user_id=user_id
-            )
+            nullcontext() if membership_already_scoped
+            else _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id)
         ):
             return api.execute_command(
                 session,
@@ -455,15 +402,12 @@ def import_definition(
                     bpmn_name=bpmn_name,
                     properties_json=properties_json,
                     process_xml_digest=process_xml_digest,
-                    bpmn_version_control_type="m8flow_release"
-                    if version_reference
-                    else None,
+                    bpmn_version_control_type="m8flow_release" if version_reference else None,
                     bpmn_version_control_identifier=version_reference,
                 ),
             )
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
-
 
 # ``timer_start_occurrence`` is a newer scheduler job type. Keep cleanup
 # compatible with core releases that do not define it and with persisted rows
@@ -511,10 +455,7 @@ def reconcile_process_model_timer_starts(
     if not tenant_lock_held:
         versions.lock_tenant(session, tenant_id)
 
-    if (
-        status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
-        and active_definition_id is None
-    ):
+    if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED and active_definition_id is None:
         files = catalog.list_model_files(
             tenant_id=tenant_id,
             process_model_identifier=process_model_identifier,
@@ -523,8 +464,7 @@ def reconcile_process_model_timer_starts(
             (
                 row["name"]
                 for row in files
-                if row.get("primary")
-                and str(row.get("name", "")).lower().endswith(".bpmn")
+                if row.get("primary") and str(row.get("name", "")).lower().endswith(".bpmn")
             ),
             None,
         )
@@ -553,9 +493,7 @@ def reconcile_process_model_timer_starts(
         try:
             bpmn_text = source_bpmn_xml.decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise ApiError(
-                "invalid_file_content", "BPMN file is not valid UTF-8", 400
-            ) from exc
+            raise ApiError("invalid_file_content", "BPMN file is not valid UTF-8", 400) from exc
         source_dmn_xml = catalog.model_dmn_xml(
             tenant_id=tenant_id,
             process_model_identifier=process_model_identifier,
@@ -587,19 +525,15 @@ def reconcile_process_model_timer_starts(
             None,
         )
         if matching_definition is not None:
-            has_active_timer_job = (
-                session.scalar(
-                    select(SchedulerJobModel.id)
-                    .where(
-                        SchedulerJobModel.m8f_tenant_id == tenant_id,
-                        SchedulerJobModel.bpmn_process_definition_id
-                        == matching_definition.id,
-                        SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
-                    )
-                    .limit(1)
+            has_active_timer_job = session.scalar(
+                select(SchedulerJobModel.id)
+                .where(
+                    SchedulerJobModel.m8f_tenant_id == tenant_id,
+                    SchedulerJobModel.bpmn_process_definition_id == matching_definition.id,
+                    SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
                 )
-                is not None
-            )
+                .limit(1)
+            ) is not None
             if has_active_timer_job:
                 active_definition_id = matching_definition.id
 
@@ -649,25 +583,15 @@ def reconcile_process_model_timer_starts(
         )
     session.execute(jobs_to_remove)
     _sync_model_signal_starts(
-        session,
-        tenant_id=tenant_id,
-        model_id=process_model_identifier,
+        session, tenant_id=tenant_id, model_id=process_model_identifier,
         active_definition_ids=active_signal_definition_ids,
     )
 
 
 def _published_signal_start_definition_ids(
-    session: Session,
-    *,
-    tenant_id: str,
-    model_id: str,
-    legacy_definition_id: int,
+    session: Session, *, tenant_id: str, model_id: str, legacy_definition_id: int,
 ) -> set[int]:
-    from m8flow_backend.catalog import (
-        PROCESS_MODEL_STATUS_PUBLISHED,
-        versioned,
-        versions,
-    )
+    from m8flow_backend.catalog import PROCESS_MODEL_STATUS_PUBLISHED, versioned, versions
 
     model = versions.write_state(session, tenant_id, model_id)
     if model is None:
@@ -677,27 +601,16 @@ def _published_signal_start_definition_ids(
 
     release = versions.release(session, model, model.latest_version)
     if release is None:
-        raise ApiError(
-            "published_release_not_found",
-            "The published process model has no release to reconcile.",
-            500,
-        )
+        raise ApiError("published_release_not_found", "The published process model has no release to reconcile.", 500)
     bpmn_names = versions.bpmn_names(release.contents)
     digests = [versions.definition_digest(release, name) for name in bpmn_names]
     definitions = select(BpmnProcessDefinitionModel.id).where(
         BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
-        BpmnProcessDefinitionModel.properties_json[
-            PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY
-        ].as_string()
-        == model_id,
+        BpmnProcessDefinitionModel.properties_json[PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY].as_string() == model_id,
     )
-    definition_ids = set(
-        session.scalars(
-            definitions.where(
-                BpmnProcessDefinitionModel.process_xml_digest.in_(digests),
-            )
-        )
-    )
+    definition_ids = set(session.scalars(definitions.where(
+        BpmnProcessDefinitionModel.process_xml_digest.in_(digests),
+    )))
     if digests and len(definition_ids) == len(digests):
         return definition_ids
     if release.published_at is None:
@@ -707,71 +620,46 @@ def _published_signal_start_definition_ids(
     reference = versions.definition_reference(release)
     LOGGER.warning(
         "Matched %s of %s BPMN definition digests for published release %s of %s in tenant %s during Signal Start reconciliation",
-        len(definition_ids),
-        len(digests),
-        reference,
-        sanitize_log_value(model_id),
-        sanitize_log_value(tenant_id),
+        len(definition_ids), len(digests), reference, sanitize_log_value(model_id), sanitize_log_value(tenant_id),
     )
-    definition_ids.update(
-        session.scalars(
-            definitions.where(
-                BpmnProcessDefinitionModel.bpmn_version_control_type
-                == "m8flow_release",
-                BpmnProcessDefinitionModel.bpmn_version_control_identifier == reference,
-            )
-        )
-    )
+    definition_ids.update(session.scalars(definitions.where(
+        BpmnProcessDefinitionModel.bpmn_version_control_type == "m8flow_release",
+        BpmnProcessDefinitionModel.bpmn_version_control_identifier == reference,
+    )))
     if bpmn_names and len(definition_ids) == len(bpmn_names):
         return definition_ids
 
     # The timer definition may come from the working draft. Reuse it only if
     # it represents the entire published release and its sources still match.
     if len(bpmn_names) == 1:
-        legacy = session.scalar(
-            definitions.with_only_columns(BpmnProcessDefinitionModel).where(
-                BpmnProcessDefinitionModel.id == legacy_definition_id,
-            )
-        )
+        legacy = session.scalar(definitions.with_only_columns(BpmnProcessDefinitionModel).where(
+            BpmnProcessDefinitionModel.id == legacy_definition_id,
+        ))
         xml = versioned.bpmn_xml(release.contents, bpmn_names[0])
-        if legacy is not None and _same_definition_sources(
-            legacy, xml, versioned.dmn_xml(release.contents, xml)
-        ):
+        if legacy is not None and _same_definition_sources(legacy, xml, versioned.dmn_xml(release.contents, xml)):
             return {legacy_definition_id}
-    raise ApiError(
-        "published_definition_not_found",
-        "Could not resolve the published BPMN definitions for Signal Starts.",
-        500,
-    )
+    raise ApiError("published_definition_not_found", "Could not resolve the published BPMN definitions for Signal Starts.", 500)
 
 
 def _sync_model_signal_starts(
-    session: Session,
-    *,
-    tenant_id: str,
-    model_id: str,
-    active_definition_ids: set[int],
+    session: Session, *, tenant_id: str, model_id: str, active_definition_ids: set[int],
 ) -> None:
     from m8flow_backend.catalog import versions
 
     # Keep core's registry refresh from reactivating an inactive catalog release.
     if versions.state(session, tenant_id, model_id) is not None:
-        for definition in _model_definitions(
-            session, tenant_id=tenant_id, model_id=model_id
-        ):
+        for definition in _model_definitions(session, tenant_id=tenant_id, model_id=model_id):
             properties = definition.properties_json or {}
             if not properties.get(MANAGED_SIGNAL_STARTS):
                 definition.properties_json = {**properties, MANAGED_SIGNAL_STARTS: True}
 
     # Core imports choose one definition per model. A host release can contain
     # several BPMN files. Changing eligibility preserves previously queued deliveries.
-    for subscription in session.scalars(
-        select(SignalSubscriptionModel).where(
-            SignalSubscriptionModel.m8f_tenant_id == tenant_id,
-            SignalSubscriptionModel.process_model_identifier == model_id,
-            SignalSubscriptionModel.kind == "start",
-        )
-    ):
+    for subscription in session.scalars(select(SignalSubscriptionModel).where(
+        SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+        SignalSubscriptionModel.process_model_identifier == model_id,
+        SignalSubscriptionModel.kind == "start",
+    )):
         subscription.active = subscription.definition_id in active_definition_ids
     session.flush()
 
@@ -779,50 +667,29 @@ def _sync_model_signal_starts(
 def _model_definitions(session: Session, *, tenant_id: str, model_id: str):
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
 
-    query = select(BpmnProcessDefinitionModel).where(
-        BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id
-    )
-    return [
-        row
-        for row in session.scalars(query)
-        if row.process_model_identifier == model_id
-    ]
+    query = select(BpmnProcessDefinitionModel).where(BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id)
+    return [row for row in session.scalars(query) if row.process_model_identifier == model_id]
 
 
 def _timer_start_jobs(session: Session, *, tenant_id: str, definition_ids: set[int]):
     from m8flow_core.models.scheduler_job import SchedulerJobModel
 
-    return (
-        list(
-            session.scalars(
-                select(SchedulerJobModel).where(
-                    SchedulerJobModel.m8f_tenant_id == tenant_id,
-                    SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
-                    SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
-                )
-            )
-        )
-        if definition_ids
-        else []
-    )
+    return list(session.scalars(select(SchedulerJobModel).where(
+        SchedulerJobModel.m8f_tenant_id == tenant_id,
+        SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
+        SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
+    ))) if definition_ids else []
 
 
 def deploy_release(
-    session: Session,
-    *,
-    entry,
-    user_id: int,
-    resume: bool = False,
-    bootstrap: bool = False,
+    session: Session, *, entry, user_id: int, resume: bool = False, bootstrap: bool = False,
 ) -> None:
     from m8flow_backend.catalog import versions, versioned
 
     tenant_id, model_id = entry.m8f_tenant_id, entry.model_id
     reference = versions.definition_reference(entry)
     existing = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
-    jobs = _timer_start_jobs(
-        session, tenant_id=tenant_id, definition_ids={row.id for row in existing}
-    )
+    jobs = _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in existing})
     current_ids = set()
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
@@ -830,58 +697,35 @@ def deploy_release(
         versioned.validate_bpmn(xml, authoring=resume or not bootstrap)
         dmn = versioned.dmn_xml(entry.contents, xml)
         digest = versions.definition_digest(entry, name)
-        previous = next(
-            (row for row in existing if row.process_xml_digest == digest), None
-        )
+        previous = next((row for row in existing if row.process_xml_digest == digest), None)
         if previous is not None and not resume:
             current_ids.add(previous.id)
             continue
-        legacy = (
-            next(
-                (
-                    row
-                    for row in existing
-                    if row.bpmn_version_control_type != "m8flow_release"
-                    and _same_definition_sources(row, xml, dmn)
-                ),
-                None,
-            )
-            if bootstrap
-            else None
-        )
+        legacy = next((
+            row for row in existing
+            if row.bpmn_version_control_type != "m8flow_release"
+            and _same_definition_sources(row, xml, dmn)
+        ), None) if bootstrap else None
         scope = _StartImportPolicy() if bootstrap else None
         try:
             with api.authorization_policy_scope(scope) if scope else nullcontext():
                 definition = import_definition(
-                    session,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    bpmn_identifier=model_id,
-                    source_bpmn_xml=xml,
-                    source_dmn_xml=dmn,
-                    bpmn_name=name,
-                    process_xml_digest=digest,
-                    version_reference=reference,
+                    session, tenant_id=tenant_id, user_id=user_id, bpmn_identifier=model_id,
+                    source_bpmn_xml=xml, source_dmn_xml=dmn, bpmn_name=name,
+                    process_xml_digest=digest, version_reference=reference,
                     membership_already_scoped=True,
                 )
         except Exception as exc:
             if type(exc).__module__.split(".", 1)[0] == "SpiffWorkflow":
-                raise ApiError(
-                    "invalid_process_model",
-                    f"This process model cannot be published: {exc}",
-                    422,
-                ) from exc
+                raise ApiError("invalid_process_model", f"This process model cannot be published: {exc}", 422) from exc
             raise
         current_ids.add(definition.id)
         if legacy is not None:
             old_jobs = {
-                job.job_key.partition("|q:")[2]: job
-                for job in jobs
+                job.job_key.partition("|q:")[2]: job for job in jobs
                 if job.bpmn_process_definition_id == legacy.id
             }
-            for job in _timer_start_jobs(
-                session, tenant_id=tenant_id, definition_ids={definition.id}
-            ):
+            for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={definition.id}):
                 old = old_jobs.get(job.job_key.partition("|q:")[2])
                 if old is None:
                     session.delete(job)
@@ -892,12 +736,7 @@ def deploy_release(
     for job in jobs:
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
-    _sync_model_signal_starts(
-        session,
-        tenant_id=tenant_id,
-        model_id=model_id,
-        active_definition_ids=current_ids,
-    )
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=current_ids)
     session.flush()
 
 
@@ -905,23 +744,18 @@ def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
     def normalize(source: str | None) -> str | None:
         return source.replace("\r\n", "\n") if source is not None else None
 
-    return normalize(definition.source_bpmn_xml) == normalize(bpmn) and normalize(
-        definition.source_dmn_xml
-    ) == normalize(dmn)
+    return (
+        normalize(definition.source_bpmn_xml) == normalize(bpmn)
+        and normalize(definition.source_dmn_xml) == normalize(dmn)
+    )
 
 
-def disable_model_start_events(
-    session: Session, *, tenant_id: str, model_id: str
-) -> None:
+def disable_model_start_events(session: Session, *, tenant_id: str, model_id: str) -> None:
     """Disable new timer and signal starts; retain running instances and captured deliveries."""
     definitions = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
-    for job in _timer_start_jobs(
-        session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}
-    ):
+    for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}):
         session.delete(job)
-    _sync_model_signal_starts(
-        session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set()
-    )
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set())
     session.flush()
 
 
@@ -935,25 +769,17 @@ def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
     versions.lock_tenant(session, tenant_id)
     for model in versions.states(session, tenant_id):
         if model.deleted or model.status != "published":
-            _sync_model_signal_starts(
-                session,
-                tenant_id=tenant_id,
-                model_id=model.model_id,
-                active_definition_ids=set(),
-            )
+            _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=set())
             continue
         entry = versions.release(session, model, model.latest_version)
         if entry is None:
             continue
         definitions = {
             row.process_xml_digest: row.id
-            for row in _model_definitions(
-                session, tenant_id=tenant_id, model_id=model.model_id
-            )
+            for row in _model_definitions(session, tenant_id=tenant_id, model_id=model.model_id)
         }
         names = [
-            name
-            for name in versions.bpmn_names(entry.contents)
+            name for name in versions.bpmn_names(entry.contents)
             if "signalEventDefinition" in versioned.bpmn_xml(entry.contents, name)
         ]
         digests = {versions.definition_digest(entry, name) for name in names}
@@ -962,27 +788,17 @@ def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
             # The core reconciliation API retires captured deliveries for omitted
             # definitions. Keep those definitions registered during backfill,
             # then apply catalog eligibility without retiring their deliveries.
-            captured_ids = set(
-                session.scalars(
-                    select(SignalSubscriptionModel.definition_id).where(
-                        SignalSubscriptionModel.m8f_tenant_id == tenant_id,
-                        SignalSubscriptionModel.process_model_identifier
-                        == model.model_id,
-                        SignalSubscriptionModel.kind == "start",
-                    )
-                )
-            )
+            captured_ids = set(session.scalars(select(SignalSubscriptionModel.definition_id).where(
+                SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+                SignalSubscriptionModel.process_model_identifier == model.model_id,
+                SignalSubscriptionModel.kind == "start",
+            )))
             api.reconcile_signal_start_definitions(
-                session,
-                tenant_id=tenant_id,
-                process_model_identifier=model.model_id,
+                session, tenant_id=tenant_id, process_model_identifier=model.model_id,
                 definition_ids=active_ids | captured_ids,
             )
             _sync_model_signal_starts(
-                session,
-                tenant_id=tenant_id,
-                model_id=model.model_id,
-                active_definition_ids=active_ids,
+                session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=active_ids,
             )
             continue
         actor = ensure_user(
@@ -992,38 +808,22 @@ def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
             service_id="__m8f_catalog_deploy__",
         )
         with api.authorization_policy_scope(_StartImportPolicy()):
-            deploy_release(
-                session,
-                entry=entry,
-                user_id=actor.id,
-                bootstrap=entry.published_at is None,
-            )
+            deploy_release(session, entry=entry, user_id=actor.id, bootstrap=entry.published_at is None)
 
 
-def run_signal_jobs(
-    session: Session, *, tenant_id: str, now: datetime, limit: int
-) -> int:
+def run_signal_jobs(session: Session, *, tenant_id: str, now: datetime, limit: int) -> int:
     from m8flow_backend.catalog import versions
 
     if not hasattr(api, "reconcile_signal_start_definitions"):
         return 0
     versions.lock_tenant(session, tenant_id)
     deliveries = api.run_signal_deliveries(
-        session,
-        tenant_id=tenant_id,
-        now=now,
-        limit=limit,
-        call_activity_resolver=_call_activity_resolver(
-            session, record_resolved_releases=True
-        ),
+        session, tenant_id=tenant_id, now=now, limit=limit,
+        call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
     )
     for delivery in deliveries:
         if delivery.status == "pending" and delivery.last_error:
-            LOGGER.warning(
-                "Signal delivery %s in tenant %s will be retried",
-                delivery.id,
-                sanitize_log_value(tenant_id),
-            )
+            LOGGER.warning("Signal delivery %s in tenant %s will be retried", delivery.id, sanitize_log_value(tenant_id))
     return len(deliveries)
 
 
@@ -1111,9 +911,7 @@ def _model_display_name(*, tenant_id: str, process_model_identifier: str) -> str
     )
 
 
-def _display_name_for_row(
-    instance: ProcessInstanceModel, cache: dict[tuple[str, str], str]
-) -> str:
+def _display_name_for_row(instance: ProcessInstanceModel, cache: dict[tuple[str, str], str]) -> str:
     """Read-time repair for rows stored before the start-time fix: an instance whose
     stored display name is just its model id reads the model's real display name."""
     stored = instance.process_model_display_name
@@ -1123,33 +921,23 @@ def _display_name_for_row(
     key = (instance.m8f_tenant_id, identifier)
     if key not in cache:
         try:
-            cache[key] = _model_display_name(
-                tenant_id=key[0], process_model_identifier=identifier
-            )
+            cache[key] = _model_display_name(tenant_id=key[0], process_model_identifier=identifier)
         except Exception:  # noqa: BLE001 - display-only; never fail a read over it
             cache[key] = stored or identifier
     return cache[key]
 
 
 def _apply_model_display_name(
-    session: Session,
-    instance: ProcessInstanceModel,
-    *,
-    tenant_id: str,
-    process_model_identifier: str,
+    session: Session, instance: ProcessInstanceModel, *, tenant_id: str, process_model_identifier: str
 ) -> None:
-    display_name = _model_display_name(
-        tenant_id=tenant_id, process_model_identifier=process_model_identifier
-    )
+    display_name = _model_display_name(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
     if not display_name or instance.process_model_display_name == display_name:
         return
     instance.process_model_display_name = display_name
     session.flush()
 
 
-def _call_activity_definition_index(
-    session: Session, *, tenant_id: str
-) -> _CallActivityDefinitionIndex:
+def _call_activity_definition_index(session: Session, *, tenant_id: str) -> _CallActivityDefinitionIndex:
     """Cached process-id index for one tenant's stored BPMN definitions."""
     from defusedxml import ElementTree as SafeElementTree
     from defusedxml.ElementTree import ParseError as DefusedXmlParseError
@@ -1199,20 +987,14 @@ def _call_activity_definition_index(
 
         reference = (definition.id, model_identifier, definition.bpmn_identifier)
         for element in root.iter():
-            if (
-                not isinstance(element.tag, str)
-                or element.tag.rsplit("}", 1)[-1] != "process"
-            ):
+            if not isinstance(element.tag, str) or element.tag.rsplit("}", 1)[-1] != "process":
                 continue
             process_id = element.attrib.get("id")
             if process_id:
                 process_id_index.setdefault(process_id, []).append(reference)
 
     index: _CallActivityDefinitionIndex = (
-        {
-            process_id: tuple(references)
-            for process_id, references in process_id_index.items()
-        },
+        {process_id: tuple(references) for process_id, references in process_id_index.items()},
         tuple(malformed_by_model.values()),
     )
     with _CALL_ACTIVITY_INDEX_CACHE_LOCK:
@@ -1224,9 +1006,7 @@ def _call_activity_definition_index(
 
 
 def _call_activity_resolver(
-    session: Session,
-    *,
-    definitions: bool = False,
+    session: Session, *, definitions: bool = False,
     resolved_releases: dict[str, dict[str, str]] | None = None,
     record_resolved_releases: bool = False,
 ):
@@ -1255,9 +1035,7 @@ def _call_activity_resolver(
 
     def resolve_definition(context):
         if not context.tenant_id or not context.called_element:
-            raise CallActivityResolutionError(
-                "Call activity is missing tenant or calledElement context"
-            )
+            raise CallActivityResolutionError("Call activity is missing tenant or calledElement context")
 
         process_id_index, malformed_definitions = _call_activity_definition_index(
             session, tenant_id=context.tenant_id
@@ -1279,37 +1057,24 @@ def _call_activity_resolver(
                         # A legacy model may already contain an invalid BPMN file.
                         continue
                     for element in root:
-                        if catalog._xml_local_name(
-                            element.tag
-                        ) == "process" and element.get("id"):
-                            published_index.setdefault(element.get("id"), []).append(
-                                (entry, name, xml)
-                            )
-            published_by_tenant[context.tenant_id] = (
-                {model.model_id for model in managed},
-                published_index,
-            )
+                        if catalog._xml_local_name(element.tag) == "process" and element.get("id"):
+                            published_index.setdefault(element.get("id"), []).append((entry, name, xml))
+            published_by_tenant[context.tenant_id] = ({model.model_id for model in managed}, published_index)
         managed_models, published_index = published_by_tenant[context.tenant_id]
         for entry, name, xml in published_index.get(context.called_element, ()):
             if entry.model_id in matches_by_model_identifier:
-                raise CallActivityResolutionError(
-                    f"More than one published BPMN file defines {context.called_element!r}"
-                )
+                raise CallActivityResolutionError(f"More than one published BPMN file defines {context.called_element!r}")
             matches_by_model_identifier[entry.model_id] = SimpleNamespace(
-                process_model_identifier=entry.model_id,
-                source_bpmn_xml=xml,
+                process_model_identifier=entry.model_id, source_bpmn_xml=xml,
                 source_dmn_xml=versioned.dmn_xml(entry.contents, xml),
-                release_reference=versions.definition_reference(entry),
-                file_name=name,
+                release_reference=versions.definition_reference(entry), file_name=name,
             )
 
         def model_status(model_identifier: str) -> str:
             if model_identifier not in status_by_model_identifier:
-                status_by_model_identifier[model_identifier] = (
-                    catalog.process_model_status(
-                        tenant_id=context.tenant_id,
-                        process_model_identifier=model_identifier,
-                    )
+                status_by_model_identifier[model_identifier] = catalog.process_model_status(
+                    tenant_id=context.tenant_id,
+                    process_model_identifier=model_identifier,
                 )
             return status_by_model_identifier[model_identifier]
 
@@ -1342,9 +1107,7 @@ def _call_activity_resolver(
             )
             malformed_published_definitions.append(bpmn_identifier)
 
-        for definition_id, model_identifier, _bpmn_identifier in process_id_index.get(
-            context.called_element, ()
-        ):
+        for definition_id, model_identifier, _bpmn_identifier in process_id_index.get(context.called_element, ()):
             if model_identifier in managed_models:
                 continue
             try:
@@ -1398,37 +1161,25 @@ def _call_activity_resolver(
             }
             if resolved_releases is not None:
                 resolved_releases[context.called_element] = release
-            if (
-                record_resolved_releases
-                and context.parent_process_instance_id is not None
-            ):
+            if record_resolved_releases and context.parent_process_instance_id is not None:
                 key = (context.tenant_id, context.parent_process_instance_id)
                 # Autoflush is disabled, so a release snapshot added by an
                 # earlier call may still be pending in this delivery's savepoint.
-                record = next(
-                    (
-                        pending
-                        for pending in session.new
-                        if isinstance(pending, ProcessInstanceCalledReleases)
-                        and (pending.m8f_tenant_id, pending.process_instance_id) == key
-                    ),
-                    None,
-                )
+                record = next((
+                    pending for pending in session.new
+                    if isinstance(pending, ProcessInstanceCalledReleases)
+                    and (pending.m8f_tenant_id, pending.process_instance_id) == key
+                ), None)
                 if record is None:
                     record = session.get(ProcessInstanceCalledReleases, key)
                 if record is None:
-                    session.add(
-                        ProcessInstanceCalledReleases(
-                            m8f_tenant_id=context.tenant_id,
-                            process_instance_id=context.parent_process_instance_id,
-                            releases={context.called_element: release},
-                        )
-                    )
+                    session.add(ProcessInstanceCalledReleases(
+                        m8f_tenant_id=context.tenant_id,
+                        process_instance_id=context.parent_process_instance_id,
+                        releases={context.called_element: release},
+                    ))
                 else:
-                    record.releases = {
-                        **record.releases,
-                        context.called_element: release,
-                    }
+                    record.releases = {**record.releases, context.called_element: release}
         return CallActivityDefinition(
             process_id=context.called_element,
             bpmn_xml=definition.source_bpmn_xml,
@@ -1466,27 +1217,17 @@ def start(
         versions.lock_tenant(session, tenant_id)
     model = versions.state(session, tenant_id, process_model_identifier)
     if model is None:
-        _require_startable_status(
-            tenant_id=tenant_id, process_model_identifier=process_model_identifier
-        )
+        _require_startable_status(tenant_id=tenant_id, process_model_identifier=process_model_identifier)
     else:
         if model.deleted:
             raise ApiError("not_found", "Process model not found", 404)
         if model.status != "published":
-            raise ApiError(
-                "process_model_not_startable",
-                f"Process model is {model.status} and cannot be started. Publish it first.",
-                409,
-            )
+            raise ApiError("process_model_not_startable", f"Process model is {model.status} and cannot be started. Publish it first.", 409)
 
     # A baseline definition may be deployed and committed before Core starts
     # the instance. Check the same grant as the permission probe before that write.
-    if not can_start_process_model(
-        session, tenant_id=tenant_id, user_id=user_id, model_id=process_model_identifier
-    ):
-        raise ApiError(
-            "permission_denied", "Not permitted to start this process model", 403
-        )
+    if not can_start_process_model(session, tenant_id=tenant_id, user_id=user_id, model_id=process_model_identifier):
+        raise ApiError("permission_denied", "Not permitted to start this process model", 403)
 
     start_options = {
         field: value
@@ -1497,36 +1238,20 @@ def start(
         if value is not None
     }
     for field, value in start_options.items():
-        if (
-            not isinstance(value, str)
-            or not value.strip()
-            or len(value) > 255
-            or "\x00" in value
-        ):
-            raise ApiError(
-                "validation_error",
-                f"{field} must be a non-blank string of at most 255 characters",
-                400,
-            )
+        if not isinstance(value, str) or not value.strip() or len(value) > 255 or "\x00" in value:
+            raise ApiError("validation_error", f"{field} must be a non-blank string of at most 255 characters", 400)
 
     process_id = None
     release_number = 1
     if model is None:
         definition_id = _definition_id_for_start(
-            session,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            process_model_identifier=process_model_identifier,
+            session, tenant_id=tenant_id, user_id=user_id, process_model_identifier=process_model_identifier,
             **start_options,
         )
     else:
         entry = versions.release(session, model, model.latest_version)
         if entry is None:
-            raise ApiError(
-                "stale_working_revision",
-                "The published version changed. Try starting again.",
-                409,
-            )
+            raise ApiError("stale_working_revision", "The published version changed. Try starting again.", 409)
         primary = versions.primary_bpmn(entry.contents, entry.model_id)
         if primary is None:
             raise ApiError("invalid_process_model", "Select a primary BPMN file.", 400)
@@ -1536,14 +1261,8 @@ def start(
             bpmn_process_id=bpmn_process_id,
             collaboration_correlation_key=collaboration_correlation_key,
         )
-        process_id = (
-            bpmn_process_id
-            if is_collaboration
-            else versioned.selected_process_id(entry.contents, entry.model_id)
-        )
-        _require_manual_start(
-            xml, bpmn_process_id=process_id if not is_collaboration else None
-        )
+        process_id = bpmn_process_id if is_collaboration else versioned.selected_process_id(entry.contents, entry.model_id)
+        _require_manual_start(xml, bpmn_process_id=process_id if not is_collaboration else None)
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
             definition_id = _published_definition_id(session, entry, user_id=user_id)
         release_number = entry.version
@@ -1567,8 +1286,7 @@ def start(
                     or None,
                     started_at=datetime.now(timezone.utc),
                     call_activity_resolver=_call_activity_resolver(
-                        session,
-                        resolved_releases=called_releases,
+                        session, resolved_releases=called_releases,
                     ),
                     **start_options,
                 ),
@@ -1583,9 +1301,7 @@ def start(
         # Detected by module rather than imported: the host must not import
         # spiffworkflow (see AGENTS.md).
         if type(exc).__module__.split(".", 1)[0] == "SpiffWorkflow":
-            message = _sanitize_automatic_step_failure_detail(
-                f"This process model cannot be started: {exc}"
-            )
+            message = _sanitize_automatic_step_failure_detail(f"This process model cannot be started: {exc}")
             failed_instance_id = _error_instance_after_failed_start_script(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -1602,34 +1318,24 @@ def start(
             ) from exc
         raise
     if called_releases:
-        session.add(
-            ProcessInstanceCalledReleases(
-                m8f_tenant_id=tenant_id,
-                process_instance_id=instance.id,
-                releases=called_releases,
-            )
-        )
+        session.add(ProcessInstanceCalledReleases(
+            m8f_tenant_id=tenant_id, process_instance_id=instance.id,
+            releases=called_releases,
+        ))
     if model is None:
         _apply_model_display_name(
-            session,
-            instance,
-            tenant_id=tenant_id,
-            process_model_identifier=process_model_identifier,
+            session, instance, tenant_id=tenant_id, process_model_identifier=process_model_identifier
         )
     else:
         instance.process_model_display_name = model.display_name
         session.flush()
     record_process_instance_created(tenant_id)
     record_process_instance_active_delta(tenant_id, 1)
-    _emit_external_form_requests(
-        session, tenant_id=tenant_id, process_instance_id=instance.id
-    )
+    _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     return instance
 
 
-def _published_definition_id(
-    session: Session, entry: ProcessModelRelease, *, user_id: int
-) -> int:
+def _published_definition_id(session: Session, entry: ProcessModelRelease, *, user_id: int) -> int:
     """Deploy an imported baseline if needed and make it visible to Core's session."""
     from m8flow_backend.catalog import versions
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
@@ -1653,11 +1359,7 @@ def _published_definition_id(
             or model.generation != entry.generation
             or model.latest_version != entry.version
         ):
-            raise ApiError(
-                "stale_working_revision",
-                "The published version changed. Try starting again.",
-                409,
-            )
+            raise ApiError("stale_working_revision", "The published version changed. Try starting again.", 409)
         try:
             deploy_release(session, entry=entry, user_id=user_id, bootstrap=True)
             definition_id = session.scalar(query)
@@ -1727,14 +1429,10 @@ def _error_instance_after_failed_start_script(
                     ProcessInstanceModel.id == process_instance_id,
                     ProcessInstanceModel.m8f_tenant_id == tenant_id,
                     ProcessInstanceModel.process_initiator_id == user_id,
-                    ProcessInstanceModel.process_model_identifier
-                    == process_model_identifier,
+                    ProcessInstanceModel.process_model_identifier == process_model_identifier,
                 )
             )
-            if status not in (
-                ProcessInstanceStatus.not_started.value,
-                ProcessInstanceStatus.error.value,
-            ):
+            if status not in (ProcessInstanceStatus.not_started.value, ProcessInstanceStatus.error.value):
                 return None
             core_recorded_error = status == ProcessInstanceStatus.error.value
             # Same scope as `start`'s own command: a super-admin acting in a
@@ -1744,17 +1442,13 @@ def _error_instance_after_failed_start_script(
             # inside it as one transaction, and a failed write is rolled back
             # before the exit commit restores the temporary membership: no
             # partial Error, and no membership left behind.
-            with _acting_tenant_membership(
-                error_session, tenant_id=tenant_id, user_id=user_id
-            ):
+            with _acting_tenant_membership(error_session, tenant_id=tenant_id, user_id=user_id):
                 try:
                     if not core_recorded_error:
                         api.execute_command(
                             error_session,
                             api.ErrorProcessInstanceCommand(
-                                tenant_id=tenant_id,
-                                process_instance_id=process_instance_id,
-                                user_id=user_id,
+                                tenant_id=tenant_id, process_instance_id=process_instance_id, user_id=user_id
                             ),
                         )
                         api.execute_command(
@@ -1772,9 +1466,7 @@ def _error_instance_after_failed_start_script(
                         tenant_id=tenant_id,
                         process_instance_id=process_instance_id,
                         task_guid=failed_task_guid,
-                        message=_sanitize_automatic_step_failure_detail(
-                            f"{failed_task_name}: {exc}"
-                        ),
+                        message=_sanitize_automatic_step_failure_detail(f"{failed_task_name}: {exc}"),
                     )
                     error_session.flush()
                 except Exception:
@@ -1857,8 +1549,7 @@ def _record_task_completed_event_if_missing(
             select(
                 exists().where(
                     ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
-                    ProcessInstanceEventModel.process_instance_id
-                    == process_instance_id,
+                    ProcessInstanceEventModel.process_instance_id == process_instance_id,
                     ProcessInstanceEventModel.task_guid == task_guid,
                     ProcessInstanceEventModel.event_type == "task_completed",
                 )
@@ -1955,13 +1646,9 @@ def complete(
             session,
             tenant_id=tenant_id,
             work_item_id=work_item_id,
-            task_payload={
-                k: v for k, v in task_payload.items() if k not in _ENGINE_DATA_KEYS
-            },
+            task_payload={k: v for k, v in task_payload.items() if k not in _ENGINE_DATA_KEYS},
         )
-        payload = {
-            str(key): _stringify_metadata_value(value) for key, value in payload.items()
-        }
+        payload = {str(key): _stringify_metadata_value(value) for key, value in payload.items()}
     try:
         _reject_task_write_if_instance_suspended(
             session, tenant_id=tenant_id, work_item_id=work_item_id, action="complete"
@@ -2031,17 +1718,13 @@ def complete(
                 )
             raise
         failed_task, failed_task_spec = task_context
-        failed_task_guid = (
-            str(failed_task.id) if getattr(failed_task, "id", None) else None
-        )
+        failed_task_guid = str(failed_task.id) if getattr(failed_task, "id", None) else None
         failed_task_name = (
             getattr(failed_task_spec, "bpmn_name", None)
             or getattr(failed_task_spec, "name", None)
             or "Automatic task"
         )
-        failure_detail = _sanitize_automatic_step_failure_detail(
-            f"{failed_task_name}: {exc}"
-        )
+        failure_detail = _sanitize_automatic_step_failure_detail(f"{failed_task_name}: {exc}")
         if not _task_completion_is_established(
             session,
             work_item=work_item,
@@ -2099,9 +1782,7 @@ def complete(
         )
         session.commit()
         record_task_completed(tenant_id, task_type="UserTask")
-        raise _automatic_step_failure_api_error(
-            process_instance_id, failure_detail
-        ) from exc
+        raise _automatic_step_failure_api_error(process_instance_id, failure_detail) from exc
     process_instance_id = completed_task.process_instance_id
     status = session.scalar(
         select(ProcessInstanceModel.status).where(
@@ -2112,18 +1793,14 @@ def complete(
     if status is None:
         raise ApiError("not_found", "Process instance not found", 404)
     # Capture the response before notification hooks can commit or expire ORM state.
-    result = TaskCompletionResult(
-        process_instance_id=process_instance_id, status=status
-    )
+    result = TaskCompletionResult(process_instance_id=process_instance_id, status=status)
     record_task_completed(tenant_id, task_type="UserTask")
     terminal = _emit_process_instance_terminal_log(
         session, tenant_id=tenant_id, process_instance_id=process_instance_id
     )
     if terminal == "complete":
         record_process_instance_terminal(tenant_id, outcome="completed")
-    _emit_external_form_requests(
-        session, tenant_id=tenant_id, process_instance_id=process_instance_id
-    )
+    _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
     return result
 
 
@@ -2158,9 +1835,7 @@ def _nest_payload_under_task_variable(
     # Core applies the payload with a shallow update, so merge onto whatever
     # scripts/earlier steps already put under the variable instead of
     # replacing it wholesale.
-    existing = _task_data(session, tenant_id=tenant_id, task_guid=task.task_guid).get(
-        variable
-    )
+    existing = _task_data(session, tenant_id=tenant_id, task_guid=task.task_guid).get(variable)
     base = existing if isinstance(existing, dict) else {}
     payload: dict[str, Any] = {variable: {**base, **nested}}
     if "outcome" in task_payload:
@@ -2189,17 +1864,11 @@ _TERMINAL_TASK_STATES = frozenset({"COMPLETED", "ERROR", "CANCELLED"})
 def _last_state_change(properties_json: Any) -> float | None:
     """Spiff's own per-task state-change stamp. Use this, not
     ``TaskModel.ended_at``: core rewrites that on every persist."""
-    value = (
-        properties_json.get("last_state_change")
-        if isinstance(properties_json, dict)
-        else None
-    )
+    value = properties_json.get("last_state_change") if isinstance(properties_json, dict) else None
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def _task_data(
-    session: Session, *, tenant_id: str, task_guid: str | None
-) -> dict[str, Any]:
+def _task_data(session: Session, *, tenant_id: str, task_guid: str | None) -> dict[str, Any]:
     """Current task data (``TaskModel.json_data_hash -> JsonDataModel.data``), tenant-scoped."""
     if not task_guid:
         return {}
@@ -2227,9 +1896,7 @@ def _task_data(
 _ENGINE_DATA_KEYS = frozenset({"data_objects"})
 
 
-def _process_data(
-    session: Session, *, tenant_id: str, process_instance_id: int
-) -> dict[str, Any]:
+def _process_data(session: Session, *, tenant_id: str, process_instance_id: int) -> dict[str, Any]:
     """Accumulated process variables for the instance, minus core's internal ``__m8f*``
     keys (e.g. the serialized workflow state) and Spiff's ``data_objects`` store. Core
     stores user-task submissions here, not on the task, so a task's own ``_task_data``
@@ -2265,9 +1932,7 @@ def _automatic_step_failure_api_error(
     process_instance_id: int | None, failure_detail: str
 ) -> ApiError:
     failure_detail = _sanitize_automatic_step_failure_detail(failure_detail)
-    message = (
-        f"The task was submitted, but the next automatic step failed: {failure_detail}"
-    )
+    message = f"The task was submitted, but the next automatic step failed: {failure_detail}"
     if process_instance_id is not None:
         message += f" Process instance {process_instance_id} is now in Error."
     return ApiError(
@@ -2317,9 +1982,7 @@ def record_service_task_error(*, context: Any, exc: BaseException) -> None:
         from m8flow_core.errors import ServiceTaskExecutionError
 
         from m8flow_backend.db import session_scope
-        from m8flow_backend.models.process_instance_error import (
-            ProcessInstanceErrorModel,
-        )
+        from m8flow_backend.models.process_instance_error import ProcessInstanceErrorModel
 
         if isinstance(exc, ServiceTaskExecutionError):
             message = str(exc).strip() or type(exc).__name__
@@ -2356,9 +2019,7 @@ def list_instance_errors(
     return [
         (task_guid, message)
         for task_guid, message in session.execute(
-            select(
-                ProcessInstanceErrorModel.task_guid, ProcessInstanceErrorModel.message
-            )
+            select(ProcessInstanceErrorModel.task_guid, ProcessInstanceErrorModel.message)
             .where(
                 ProcessInstanceErrorModel.m8f_tenant_id == tenant_id,
                 ProcessInstanceErrorModel.process_instance_id == process_instance_id,
@@ -2419,9 +2080,7 @@ def _failure_messages(
     ).all()
 
     def utc(value: datetime) -> datetime:
-        return (
-            value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-        )  # stored as UTC; SQLite drops the zone
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)  # stored as UTC; SQLite drops the zone
 
     attempts: list[list[Any]] = [[]]
     begins: list[datetime | None] = [None]
@@ -2432,9 +2091,7 @@ def _failure_messages(
         attempts[-1].append(event)
     begins.append(None)
 
-    def in_attempt_window(
-        row: Any, begin: datetime | None, end: datetime | None
-    ) -> bool:
+    def in_attempt_window(row: Any, begin: datetime | None, end: datetime | None) -> bool:
         if row.created_at is not None:
             # Half-open, so a row belongs to exactly one attempt even when a
             # retry starts in the same second as the previous failure.
@@ -2452,33 +2109,16 @@ def _failure_messages(
     seen_error_event = False
     attempt_message: str | None = None
     for index, attempt in enumerate(attempts):
-        in_attempt = [
-            row
-            for row in rows
-            if in_attempt_window(row, begins[index], begins[index + 1])
-        ]
+        in_attempt = [row for row in rows if in_attempt_window(row, begins[index], begins[index + 1])]
 
         def newest(task_guid: str | None) -> str | None:
-            return next(
-                (
-                    row.message
-                    for row in reversed(in_attempt)
-                    if row.task_guid == task_guid
-                ),
-                None,
-            )
+            return next((row.message for row in reversed(in_attempt) if row.task_guid == task_guid), None)
 
-        failed = [
-            event.task_guid
-            for event in attempt
-            if event.event_type == "task_failed" and event.task_guid
-        ]
+        failed = [event.task_guid for event in attempt if event.event_type == "task_failed" and event.task_guid]
         attempt_message = (newest(failed[-1]) if failed else None) or newest(None)
         for event in attempt:
             if event.event_type == "task_failed":
-                messages[event.id] = (
-                    newest(event.task_guid) if event.task_guid else None
-                )
+                messages[event.id] = newest(event.task_guid) if event.task_guid else None
             elif event.event_type == "process_instance_error":
                 messages[event.id] = latest_error = attempt_message
                 seen_error_event = True
@@ -2492,9 +2132,7 @@ def _unhandled_error_message(
 ) -> str | None:
     """Why the instance is in Error: the failure message of the attempt that
     ended in its latest ``process_instance_error`` event."""
-    return _failure_messages(
-        session, tenant_id=tenant_id, process_instance_id=process_instance_id
-    )[1]
+    return _failure_messages(session, tenant_id=tenant_id, process_instance_id=process_instance_id)[1]
 
 
 def _latest_failed_task_retry_message(
@@ -2559,9 +2197,7 @@ def resume_instance(
         raise map_bpmn_error(exc) from exc
 
 
-def _has_failed_compensation(
-    session: Session, *, tenant_id: str, process_instance_id: int
-) -> bool:
+def _has_failed_compensation(session: Session, *, tenant_id: str, process_instance_id: int) -> bool:
     """Report a detail-page hint. Core decides retry eligibility during dispatch."""
     query = getattr(api, "GetProcessInstanceCompensationsQuery", None)
     return query is not None and any(
@@ -2777,6 +2413,7 @@ def retry_failed_task_run(
                     process_instance_id=process_instance_id,
                     task_run_id=task_run_id,
                     user_id=user_id,
+                    commit_attempt=True,
                 ),
             )
         attempt = session.execute(
@@ -2812,14 +2449,9 @@ def _compensation_only_retry_command() -> Callable[..., object] | None:
     try:
         command_signature = signature(command)
         option = command_signature.parameters.get("compensation_only")
-        if option is None or option.kind not in (
-            Parameter.POSITIONAL_OR_KEYWORD,
-            Parameter.KEYWORD_ONLY,
-        ):
+        if option is None or option.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
             return None
-        command_signature.bind(
-            tenant_id="", process_instance_id=0, user_id=0, compensation_only=True
-        )
+        command_signature.bind(tenant_id="", process_instance_id=0, user_id=0, compensation_only=True)
     except (TypeError, ValueError):
         return None
     return command
@@ -2834,24 +2466,13 @@ def retry_instance(
 ) -> ProcessInstanceModel:
     """Retry failed compensation in a transaction owned by this operation."""
     from m8flow_core.models.user import UserModel
-    from m8flow_core.services.authorization import (
-        PROCESS_RETRY_COMMAND,
-        require_command_authorization,
-    )
-    from m8flow_core.services.tenant_users import (
-        tenant_identifiers_for,
-        user_belongs_to_tenant,
-    )
+    from m8flow_core.services.authorization import PROCESS_RETRY_COMMAND, require_command_authorization
+    from m8flow_core.services.tenant_users import tenant_identifiers_for, user_belongs_to_tenant
 
-    from m8flow_backend.authorization import (
-        actor_is_super_admin,
-        instance_initiator_scope,
-    )
+    from m8flow_backend.authorization import actor_is_super_admin, instance_initiator_scope
 
     if session.in_transaction():
-        raise RuntimeError(
-            "Compensation retry requires a session without an active transaction"
-        )
+        raise RuntimeError("Compensation retry requires a session without an active transaction")
 
     tenant_token = set_context_tenant_id(tenant_id)
     try:
@@ -2868,10 +2489,7 @@ def retry_instance(
             user, tenant_identifiers_for(session, tenant_id)
         ):
             raise ApiError("not_found", "Process instance not found", 404)
-        if instance_initiator_scope(user, session=session) not in (
-            None,
-            instance.process_initiator_id,
-        ):
+        if instance_initiator_scope(user, session=session) not in (None, instance.process_initiator_id):
             raise ApiError("not_found", "Process instance not found", 404)
 
         require_command_authorization(
@@ -2883,11 +2501,7 @@ def retry_instance(
         )
         retry_command = _compensation_only_retry_command()
         if retry_command is None:
-            raise ApiError(
-                "invalid_state",
-                "The installed core does not support compensation-only retry",
-                409,
-            )
+            raise ApiError("invalid_state", "The installed core does not support compensation-only retry", 409)
 
         # End the authorization read transaction before core opens its own baseline session.
         session.commit()
@@ -2908,9 +2522,7 @@ def retry_instance(
             finally:
                 # Clear partial writes before membership restoration commits.
                 session.rollback()
-        _emit_external_form_requests(
-            session, tenant_id=tenant_id, process_instance_id=instance.id
-        )
+        _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
         session.commit()
         return instance
     except BpmnCoreError as exc:
@@ -2946,15 +2558,11 @@ def terminate_instance(
     _emit_process_instance_terminal_log(
         session, tenant_id=tenant_id, process_instance_id=instance.id
     )
-    _cancel_external_form_requests(
-        session, tenant_id=tenant_id, process_instance_id=instance.id
-    )
+    _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     return instance
 
 
-def _delete_compensation_journal(
-    session: Session, *, tenant_id: str, process_instance_id: int
-) -> None:
+def _delete_compensation_journal(session: Session, *, tenant_id: str, process_instance_id: int) -> None:
     # The migration can create or adopt these tables even if core does not map them.
     inspector = sa_inspect(session.connection())
     foreign_keys = inspector.get_multi_foreign_keys(
@@ -2969,17 +2577,14 @@ def _delete_compensation_journal(
             if (
                 parent != name
                 and parent in journal_names
-                and constraint.get("referred_schema")
-                in (None, inspector.default_schema_name)
+                and constraint.get("referred_schema") in (None, inspector.default_schema_name)
             ):
                 delete_order.add(parent, name)
 
     try:
         ordered_names = tuple(delete_order.static_order())
     except CycleError as exc:
-        raise RuntimeError(
-            "Cannot delete process instance with cyclic compensation journal foreign keys"
-        ) from exc
+        raise RuntimeError("Cannot delete process instance with cyclic compensation journal foreign keys") from exc
 
     for name in ordered_names:
         journal = table(name, column("m8f_tenant_id"), column("process_instance_id"))
@@ -3027,9 +2632,7 @@ def delete_instance(
             "only complete, terminated or error instances can be deleted. Terminate it first.",
             409,
         )
-    _delete_compensation_journal(
-        session, tenant_id=tenant_id, process_instance_id=process_instance_id
-    )
+    _delete_compensation_journal(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
     for model in (
         TaskDraftDataModel,
         TaskInstructionsForEndUserModel,
@@ -3054,11 +2657,7 @@ def delete_instance(
 
 
 def called_release_file(
-    session: Session,
-    *,
-    tenant_id: str,
-    instance_id: int,
-    process_id: str,
+    session: Session, *, tenant_id: str, instance_id: int, process_id: str,
 ) -> tuple[ProcessModelRelease, str] | None:
     from m8flow_backend.catalog import versions
 
@@ -3066,11 +2665,7 @@ def called_release_file(
     if recorded is None:
         return None
 
-    unavailable = ApiError(
-        "called_release_unavailable",
-        "The recorded called process release is unavailable.",
-        409,
-    )
+    unavailable = ApiError("called_release_unavailable", "The recorded called process release is unavailable.", 409)
     if not isinstance(recorded.releases, dict):
         raise unavailable
     if process_id not in recorded.releases:
@@ -3082,9 +2677,7 @@ def called_release_file(
     model_id = selected.get("model_id")
     reference = selected.get("reference")
     file_name = selected.get("file_name")
-    if not all(
-        isinstance(value, str) and value for value in (model_id, reference, file_name)
-    ):
+    if not all(isinstance(value, str) and value for value in (model_id, reference, file_name)):
         raise unavailable
     entry = versions.release_by_reference(session, tenant_id, model_id, reference)
     if entry is None or file_name not in versions.bpmn_names(entry.contents):
@@ -3122,9 +2715,7 @@ def recover_message_subscriptions(
             context.called_element, versioned.bpmn_xml(entry.contents, file_name)
         )
 
-    return reindex_message_subscriptions(
-        session, tenant_id, call_activity_resolver=resolve_original
-    )
+    return reindex_message_subscriptions(session, tenant_id, call_activity_resolver=resolve_original)
 
 
 def list_instances(
@@ -3158,10 +2749,7 @@ def list_pending_tasks(
     )
     stmt = (
         select(WorkItemModel)
-        .join(
-            ProcessInstanceModel,
-            ProcessInstanceModel.id == WorkItemModel.process_instance_id,
-        )
+        .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
         .where(
             WorkItemModel.m8f_tenant_id == tenant_id,
             WorkItemModel.completed.is_(False),
@@ -3178,10 +2766,7 @@ def _pending_tasks_for_super_admin():
         raise ApiError("permission_denied", "Super-admin access required", 403)
     return (
         select(WorkItemModel)
-        .join(
-            ProcessInstanceModel,
-            ProcessInstanceModel.id == WorkItemModel.process_instance_id,
-        )
+        .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
         .where(
             WorkItemModel.completed.is_(False),
             ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
@@ -3194,14 +2779,8 @@ def list_pending_tasks_for_super_admin(session: Session) -> list[WorkItemModel]:
 
 
 def page_pending_tasks_for_super_admin(
-    session: Session,
-    *,
-    tenant_id: str | None,
-    limit: int,
-    offset: int,
-    sort: str,
-    assignment: str,
-    user_id: int,
+    session: Session, *, tenant_id: str | None, limit: int, offset: int, sort: str,
+    assignment: str, user_id: int,
 ) -> tuple[list[WorkItemModel], int]:
     stmt = _pending_tasks_for_super_admin()
     if tenant_id is not None:
@@ -3210,17 +2789,13 @@ def page_pending_tasks_for_super_admin(
         stmt = stmt.where(WorkItemModel.actual_owner_id.is_(None))
     elif assignment == "mine":
         stmt = stmt.where(WorkItemModel.actual_owner_id == user_id)
-    total = session.scalar(
-        stmt.with_only_columns(func.count(), maintain_column_froms=True)
-    )
+    total = session.scalar(stmt.with_only_columns(func.count(), maintain_column_froms=True))
     order = (
         (WorkItemModel.created_at.asc().nulls_first(), WorkItemModel.id.asc())
         if sort == "oldest"
         else (WorkItemModel.created_at.desc().nulls_last(), WorkItemModel.id.desc())
     )
-    return list(
-        session.scalars(stmt.order_by(*order).offset(offset).limit(limit))
-    ), int(total or 0)
+    return list(session.scalars(stmt.order_by(*order).offset(offset).limit(limit))), int(total or 0)
 
 
 def list_instances_for_super_admin(
@@ -3266,30 +2841,19 @@ def instance_scope_clause(user_id: int, scope: str | None = None) -> Any:
     return or_(_started_by(user_id), _assigned_to(user_id))
 
 
-def instance_relation(
-    session: Session, *, process_instance_id: int, user_id: int
-) -> dict[str, bool]:
+def instance_relation(session: Session, *, process_instance_id: int, user_id: int) -> dict[str, bool]:
     """Whether ``user_id`` started this instance and/or has a task assigned in it."""
     row = session.execute(
         select(_started_by(user_id), _assigned_to(user_id)).where(
             ProcessInstanceModel.id == process_instance_id
         )
     ).first()
-    return {
-        "started_by_me": bool(row and row[0]),
-        "assigned_to_me": bool(row and row[1]),
-    }
+    return {"started_by_me": bool(row and row[0]), "assigned_to_me": bool(row and row[1])}
 
 
-def _scope_instances(
-    stmt: Any, *, viewer_id: int | None, scope: str | None = None
-) -> Any:
+def _scope_instances(stmt: Any, *, viewer_id: int | None, scope: str | None = None) -> Any:
     """Narrow to ``viewer_id``'s instances; ``viewer_id`` None means no narrowing."""
-    return (
-        stmt
-        if viewer_id is None
-        else stmt.where(instance_scope_clause(viewer_id, scope))
-    )
+    return stmt if viewer_id is None else stmt.where(instance_scope_clause(viewer_id, scope))
 
 
 def count_active_process_instances(
@@ -3307,10 +2871,8 @@ def count_active_process_instances(
     # guard, deliberately not re-checked here (this is home-stats support,
     # called only from home_controller.get_home_stats after it has already
     # computed super_admin via authorization.actor_is_super_admin(user)).
-    stmt = (
-        select(func.count())
-        .select_from(ProcessInstanceModel)
-        .where(ProcessInstanceModel.status.in_(ProcessInstanceModel.active_statuses()))
+    stmt = select(func.count()).select_from(ProcessInstanceModel).where(
+        ProcessInstanceModel.status.in_(ProcessInstanceModel.active_statuses())
     )
     if tenant_id is not None:
         stmt = stmt.where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
@@ -3329,10 +2891,8 @@ def count_error_process_instances(
     """
     # tenant_id=None (all tenants) is caller-verified-super-admin-only --
     # see count_active_process_instances for why this isn't re-checked here.
-    stmt = (
-        select(func.count())
-        .select_from(ProcessInstanceModel)
-        .where(ProcessInstanceModel.status == ProcessInstanceStatus.error)
+    stmt = select(func.count()).select_from(ProcessInstanceModel).where(
+        ProcessInstanceModel.status == ProcessInstanceStatus.error
     )
     if tenant_id is not None:
         stmt = stmt.where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
@@ -3366,11 +2926,7 @@ def count_process_instances_completed_today(
     """
     # tenant_id=None (all tenants) is caller-verified-super-admin-only --
     # see count_active_process_instances for why this isn't re-checked here.
-    stmt = (
-        select(func.count())
-        .select_from(ProcessInstanceModel)
-        .where(_completed_today_clause(now))
-    )
+    stmt = select(func.count()).select_from(ProcessInstanceModel).where(_completed_today_clause(now))
     if tenant_id is not None:
         stmt = stmt.where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
     return int(session.scalar(_scope_instances(stmt, viewer_id=viewer_id)) or 0)
@@ -3397,9 +2953,7 @@ def average_completion_minutes(
     if tenant_id is not None:
         stmt = stmt.where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
     durations = []
-    for started_at, ended_at in session.execute(
-        _scope_instances(stmt, viewer_id=viewer_id)
-    ):
+    for started_at, ended_at in session.execute(_scope_instances(stmt, viewer_id=viewer_id)):
         if started_at is not None and ended_at is not None:
             if started_at.tzinfo is None:
                 started_at = started_at.replace(tzinfo=timezone.utc)
@@ -3427,11 +2981,7 @@ def list_recent_process_instances(
     # tenant_id=None (all tenants) is caller-verified-super-admin-only --
     # see count_active_process_instances for why this isn't re-checked here.
     capped = max(1, min(int(limit), 50))
-    stmt = (
-        select(ProcessInstanceModel)
-        .order_by(ProcessInstanceModel.id.desc())
-        .limit(capped)
-    )
+    stmt = select(ProcessInstanceModel).order_by(ProcessInstanceModel.id.desc()).limit(capped)
     if tenant_id is not None:
         stmt = stmt.where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
     return list(session.scalars(_scope_instances(stmt, viewer_id=viewer_id)))
@@ -3536,10 +3086,7 @@ def list_process_model_timer_start_schedules(
         select(SchedulerJobModel.run_at)
         .join(
             BpmnProcessDefinitionModel,
-            (
-                BpmnProcessDefinitionModel.id
-                == SchedulerJobModel.bpmn_process_definition_id
-            )
+            (BpmnProcessDefinitionModel.id == SchedulerJobModel.bpmn_process_definition_id)
             & (BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id),
         )
         .where(
@@ -3553,7 +3100,8 @@ def list_process_model_timer_start_schedules(
         .order_by(SchedulerJobModel.run_at, SchedulerJobModel.id)
     )
     return [
-        {"next_run_at": _iso_datetime(run_at)} for run_at in session.scalars(stmt).all()
+        {"next_run_at": _iso_datetime(run_at)}
+        for run_at in session.scalars(stmt).all()
     ]
 
 
@@ -3570,8 +3118,7 @@ def count_instances_for_process_model(
             .select_from(ProcessInstanceModel)
             .where(
                 ProcessInstanceModel.m8f_tenant_id == tenant_id,
-                ProcessInstanceModel.process_model_identifier
-                == process_model_identifier,
+                ProcessInstanceModel.process_model_identifier == process_model_identifier,
             )
         )
         or 0
@@ -3716,9 +3263,7 @@ def list_instances_for_designer(
         if tenant_id is not None:
             stmt = stmt.where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
         if status == INSTANCE_STATUS_ACTIVE:
-            stmt = stmt.where(
-                ProcessInstanceModel.status.in_(ProcessInstanceModel.active_statuses())
-            )
+            stmt = stmt.where(ProcessInstanceModel.status.in_(ProcessInstanceModel.active_statuses()))
         elif status:
             stmt = stmt.where(ProcessInstanceModel.status == status)
         if completed_today:
@@ -3748,16 +3293,12 @@ def list_instances_for_designer(
     pages = (total + capped_per_page - 1) // capped_per_page if capped_per_page else 0
 
     relation = (
-        (_started_by(user_id), _assigned_to(user_id))
-        if user_id is not None
-        else (sa_false(), sa_false())
+        (_started_by(user_id), _assigned_to(user_id)) if user_id is not None else (sa_false(), sa_false())
     )
     stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation))
     order_by = _INSTANCE_SORTS.get(sort or "", _INSTANCE_SORTS["newest"])()
-    stmt = (
-        stmt.order_by(*order_by)
-        .limit(capped_per_page)
-        .offset((capped_page - 1) * capped_per_page)
+    stmt = stmt.order_by(*order_by).limit(capped_per_page).offset(
+        (capped_page - 1) * capped_per_page
     )
 
     rows: list[dict[str, Any]] = []
@@ -3768,9 +3309,7 @@ def list_instances_for_designer(
                 "id": instance.id,
                 "tenant_id": instance.m8f_tenant_id,
                 "process_model_identifier": instance.process_model_identifier,
-                "process_model_display_name": _display_name_for_row(
-                    instance, display_names
-                ),
+                "process_model_display_name": _display_name_for_row(instance, display_names),
                 "status": instance.status,
                 "started_by": _started_by_display_name(username),
                 "started_at": _iso_datetime(instance.started_at),
@@ -3879,10 +3418,7 @@ def list_process_model_keys_for_instance_owner(
     from m8flow_core.models.user import UserModel
 
     stmt = (
-        select(
-            ProcessInstanceModel.m8f_tenant_id,
-            ProcessInstanceModel.process_model_identifier,
-        )
+        select(ProcessInstanceModel.m8f_tenant_id, ProcessInstanceModel.process_model_identifier)
         .join(UserModel, UserModel.id == ProcessInstanceModel.process_initiator_id)
         .where(UserModel.id == owner_id)
         .distinct()
@@ -3940,25 +3476,18 @@ def diagram_only_bpmn_xml(xml: str) -> str | None:
     render. None if `xml` is not a BPMN document that parses within lxml's
     default limits (no huge_tree) -- never the raw source.
     """
-    parser = etree.XMLParser(
-        resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True
-    )
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True)
     try:
         root = etree.fromstring(xml.encode("utf-8"), parser)
     except etree.LxmlError:
-        LOGGER.warning(
-            "Could not parse source_bpmn_xml for a diagram-only read.", exc_info=True
-        )
+        LOGGER.warning("Could not parse source_bpmn_xml for a diagram-only read.", exc_info=True)
         return None
     reference_prefixes: set[str] = set()
     target_namespace = root.get("targetNamespace")
     # Elements only: with entities unresolved, entity references are nodes too.
     for element in list(root.iter(etree.Element)):
         qname = etree.QName(element)
-        if (
-            qname.namespace not in _DIAGRAM_NAMESPACES
-            or qname.localname == "extensionElements"
-        ):
+        if qname.namespace not in _DIAGRAM_NAMESPACES or qname.localname == "extensionElements":
             if element is root:
                 return None
             element.getparent().remove(element)
@@ -3969,11 +3498,7 @@ def diagram_only_bpmn_xml(xml: str) -> str | None:
                 del element.attrib[attribute]
             elif attribute in {"processRef", "sourceRef", "targetRef", "messageRef"}:
                 prefix, separator, _ = element.attrib[attribute].partition(":")
-                if (
-                    separator
-                    and target_namespace is not None
-                    and element.nsmap.get(prefix) == target_namespace
-                ):
+                if separator and target_namespace is not None and element.nsmap.get(prefix) == target_namespace:
                     reference_prefixes.add(prefix)
         if qname.localname in _BPMN_LOGIC_TEXT_TAGS:
             element.text = None
@@ -3998,9 +3523,7 @@ def _diagram_task_scopes(xml: str | None) -> set[str]:
     reached)."""
     if not xml:
         return set()
-    parser = etree.XMLParser(
-        resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True
-    )
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_comments=True, remove_pis=True)
     try:
         root = etree.fromstring(xml.encode("utf-8"), parser)
     except etree.LxmlError:
@@ -4030,11 +3553,7 @@ def _in_scopes(head: str, scopes: set[str]) -> bool:
     if head in scopes:
         return True
     base, _, suffix = head.rpartition("_")
-    return (
-        base.startswith(_COMPENSATION_HELPER_PREFIX)
-        and suffix.isdigit()
-        and base in scopes
-    )
+    return base.startswith(_COMPENSATION_HELPER_PREFIX) and suffix.isdigit() and base in scopes
 
 
 def _unqualified_identifier(identifier: str, scopes: set[str]) -> str:
@@ -4116,9 +3635,7 @@ def get_instance_detail_for_designer(
 
     bpmn_xml: str | None = None
     if instance.bpmn_process_definition_id is not None:
-        definition = session.get(
-            BpmnProcessDefinitionModel, instance.bpmn_process_definition_id
-        )
+        definition = session.get(BpmnProcessDefinitionModel, instance.bpmn_process_definition_id)
         if definition is not None and definition.m8f_tenant_id == scope_tenant_id:
             bpmn_xml = definition.source_bpmn_xml
 
@@ -4131,9 +3648,7 @@ def get_instance_detail_for_designer(
         try:
             root = etree.fromstring(
                 bpmn_xml.encode("utf-8"),
-                parser=etree.XMLParser(
-                    resolve_entities=False, no_network=True, load_dtd=False
-                ),
+                parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False),
             )
         except (etree.XMLSyntaxError, ValueError, TypeError):
             # A malformed legacy definition still has useful instance/task
@@ -4143,19 +3658,14 @@ def get_instance_detail_for_designer(
             for element in root.iter():
                 # lxml represents comments and processing instructions with
                 # non-string tags; only BPMN elements have QName tags.
-                if (
-                    not isinstance(element.tag, str)
-                    or etree.QName(element).localname != "callActivity"
-                ):
+                if not isinstance(element.tag, str) or etree.QName(element).localname != "callActivity":
                     continue
                 task_id = element.get("id")
                 called_element = element.get("calledElement")
                 if task_id and called_element:
                     # BPMN declares calledElement as a QName. The called process
                     # is resolved by its BPMN id, which is the local part.
-                    called_process_by_task_id[task_id] = called_element.rsplit(":", 1)[
-                        -1
-                    ]
+                    called_process_by_task_id[task_id] = called_element.rsplit(":", 1)[-1]
 
     # Core qualifies registry ids by the root participant. The diagram still
     # uses XML element ids and the existing child-process qualification.
@@ -4176,9 +3686,7 @@ def get_instance_detail_for_designer(
             TaskModel.properties_json,
             TaskDefinitionModel.properties_json,
         )
-        .join(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .join(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .where(
             TaskModel.process_instance_id == process_instance_id,
             TaskModel.m8f_tenant_id == scope_tenant_id,
@@ -4202,15 +3710,7 @@ def get_instance_detail_for_designer(
         ).all()
     )
     tasks = []
-    for (
-        guid,
-        bpmn_identifier,
-        bpmn_name,
-        typename,
-        state,
-        properties_json,
-        definition_json,
-    ) in task_rows:
+    for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows:
         diagram_identifier = bpmn_identifier.removeprefix(collaboration_prefix)
         called_process_identifier = called_process_by_task_id.get(diagram_identifier)
         diagram_state = state
@@ -4237,9 +3737,7 @@ def get_instance_detail_for_designer(
                 "called_process_identifier": called_process_identifier,
             }
         )
-    called_process_identifiers = {
-        task["called_process_identifier"] for task in tasks
-    } - {None}
+    called_process_identifiers = {task["called_process_identifier"] for task in tasks} - {None}
 
     if to_task_guid is not None:
         # "As of this task": only tasks that had finished by the time it did
@@ -4265,14 +3763,9 @@ def get_instance_detail_for_designer(
     called_process = None
     if bpmn_process_identifier is not None:
         if bpmn_process_identifier not in called_process_identifiers:
-            raise ApiError(
-                "not_found", "Called process not found for this process instance", 404
-            )
+            raise ApiError("not_found", "Called process not found for this process instance", 404)
         pinned = called_release_file(
-            session,
-            tenant_id=scope_tenant_id,
-            instance_id=instance.id,
-            process_id=bpmn_process_identifier,
+            session, tenant_id=scope_tenant_id, instance_id=instance.id, process_id=bpmn_process_identifier,
         )
         if pinned is not None:
             from m8flow_backend.catalog import versioned
@@ -4291,9 +3784,7 @@ def get_instance_detail_for_designer(
                     )
                 )
             except CallActivityResolutionError as exc:
-                raise ApiError(
-                    "not_found", "The called process diagram is not available", 404
-                ) from exc
+                raise ApiError("not_found", "The called process diagram is not available", 404) from exc
             bpmn_xml = child_definition.source_bpmn_xml
             child_model_id = child_definition.process_model_identifier
         called_process = {
@@ -4304,12 +3795,7 @@ def get_instance_detail_for_designer(
         # containers (qualified by the container, not by the called process).
         child_scopes = _diagram_task_scopes(bpmn_xml) | {bpmn_process_identifier}
         tasks = [
-            {
-                **task,
-                "bpmn_identifier": _unqualified_identifier(
-                    task["bpmn_identifier"], child_scopes
-                ),
-            }
+            {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], child_scopes)}
             for task in tasks
             if _in_scopes(task["bpmn_identifier"].partition("::")[0], child_scopes)
         ]
@@ -4319,12 +3805,7 @@ def get_instance_detail_for_designer(
         # `<scope>::<element id>`; the diagram knows them by element id.
         scopes = _diagram_task_scopes(bpmn_xml)
         tasks = [
-            {
-                **task,
-                "bpmn_identifier": _unqualified_identifier(
-                    task["bpmn_identifier"], scopes
-                ),
-            }
+            {**task, "bpmn_identifier": _unqualified_identifier(task["bpmn_identifier"], scopes)}
             for task in tasks
         ]
 
@@ -4339,14 +3820,10 @@ def get_instance_detail_for_designer(
         )
         if error_message is None:
             error_message = _latest_failed_task_retry_message(
-                session,
-                tenant_id=scope_tenant_id,
-                process_instance_id=process_instance_id,
+                session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
             )
         if error_message is None and has_failed_compensation:
-            error_message = (
-                "A compensation handler failed. Resolve the cause before retrying."
-            )
+            error_message = "A compensation handler failed. Resolve the cause before retrying."
 
     return {
         "id": instance.id,
@@ -4363,8 +3840,7 @@ def get_instance_detail_for_designer(
         "tasks": tasks,
         "called_process": called_process,
         "error_message": error_message,
-        "has_failed_compensation": has_failed_compensation
-        and _compensation_only_retry_command() is not None,
+        "has_failed_compensation": has_failed_compensation and _compensation_only_retry_command() is not None,
     }
 
 
@@ -4405,13 +3881,7 @@ def _task_rows_from_workflow_state(raw: str | None) -> list[tuple[Any, ...]]:
         return value if isinstance(value, dict) else {}
 
     state = _dict(state)
-    scopes = [
-        (
-            _dict(state.get("tasks")),
-            _dict(_dict(state.get("spec")).get("task_specs")),
-            None,
-        )
-    ]
+    scopes = [(_dict(state.get("tasks")), _dict(_dict(state.get("spec")).get("task_specs")), None)]
     subprocess_specs = _dict(state.get("subprocess_specs"))
     for subprocess in _dict(state.get("subprocesses")).values():
         subprocess = _dict(subprocess)
@@ -4441,9 +3911,7 @@ def _task_rows_from_workflow_state(raw: str | None) -> list[tuple[Any, ...]]:
     return rows
 
 
-def _task_data_from_workflow_state(
-    instance: ProcessInstanceModel | None, task_guid: str
-) -> dict[str, Any]:
+def _task_data_from_workflow_state(instance: ProcessInstanceModel | None, task_guid: str) -> dict[str, Any]:
     """A task's own data as SpiffWorkflow holds it -- what SpiffArena showed per
     task: what was in scope at that task plus what it set, never later steps'
     values. Core's task rows keep ``{}`` because the serializer stores each task's
@@ -4484,15 +3952,9 @@ def _snapshot_task_for_designer(
     instance = session.get(ProcessInstanceModel, process_instance_id)
     if instance is None or instance.m8f_tenant_id != tenant_id:
         return None
-    for (
-        guid,
-        bpmn_identifier,
-        bpmn_name,
-        typename,
-        state,
-        task,
-        _spec,
-    ) in _task_rows_from_workflow_state(instance.workflow_state_json):
+    for guid, bpmn_identifier, bpmn_name, typename, state, task, _spec in _task_rows_from_workflow_state(
+        instance.workflow_state_json
+    ):
         if guid == task_guid:
             return {
                 "guid": guid,
@@ -4521,9 +3983,7 @@ def get_instance_task_for_designer(
             TaskDefinitionModel.bpmn_name,
             TaskDefinitionModel.typename,
         )
-        .join(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .join(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .where(
             TaskModel.guid == task_guid,
             TaskModel.process_instance_id == process_instance_id,
@@ -4532,15 +3992,10 @@ def get_instance_task_for_designer(
     ).first()
     if row is None:
         return _snapshot_task_for_designer(
-            session,
-            tenant_id=tenant_id,
-            process_instance_id=process_instance_id,
-            task_guid=task_guid,
+            session, tenant_id=tenant_id, process_instance_id=process_instance_id, task_guid=task_guid
         )
     task, bpmn_identifier, bpmn_name, typename = row
-    data = _task_data(
-        session, tenant_id=tenant_id, task_guid=task.guid
-    ) or _task_data_from_workflow_state(
+    data = _task_data(session, tenant_id=tenant_id, task_guid=task.guid) or _task_data_from_workflow_state(
         session.get(ProcessInstanceModel, process_instance_id), task.guid
     )
     return {
@@ -4565,13 +4020,7 @@ def list_human_tasks_for_instance(
     owner = aliased(UserModel)
     completer = aliased(UserModel)
     stmt = (
-        select(
-            WorkItemModel,
-            owner.display_name,
-            owner.username,
-            completer.display_name,
-            completer.username,
-        )
+        select(WorkItemModel, owner.display_name, owner.username, completer.display_name, completer.username)
         .outerjoin(owner, owner.id == WorkItemModel.actual_owner_id)
         .outerjoin(completer, completer.id == WorkItemModel.completed_by_user_id)
         .where(
@@ -4636,9 +4085,7 @@ def list_instance_events(
             & (TaskModel.process_instance_id == process_instance_id)
             & (TaskModel.m8f_tenant_id == tenant_id),
         )
-        .outerjoin(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .outerjoin(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .where(
             ProcessInstanceEventModel.process_instance_id == process_instance_id,
             ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
@@ -4646,9 +4093,7 @@ def list_instance_events(
         .order_by(ProcessInstanceEventModel.occurred_at, ProcessInstanceEventModel.id)
     )
     event_rows = session.execute(stmt).all()
-    assignment_names = _assignment_event_names(
-        session, (row[0].assignment for row in event_rows)
-    )
+    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows))
     rows: list[dict[str, Any]] = []
     for event, actor_display, actor_username, task_title in event_rows:
         rows.append(
@@ -4668,8 +4113,7 @@ def list_instance_events(
 def _assignment_event_names(session, assignments):
     ids = {
         assignment[key]
-        for assignment in assignments
-        if assignment
+        for assignment in assignments if assignment
         for key in ("from_user_id", "to_user_id")
         if assignment.get(key) is not None
     }
@@ -4684,9 +4128,7 @@ def _user_display_names(session, ids):
     return {
         user_id: name or username
         for user_id, name, username in session.execute(
-            select(UserModel.id, UserModel.display_name, UserModel.username).where(
-                UserModel.id.in_(ids)
-            )
+            select(UserModel.id, UserModel.display_name, UserModel.username).where(UserModel.id.in_(ids))
         )
     }
 
@@ -4718,11 +4160,7 @@ _SPIFF_INTERNAL_TASK_TYPES = frozenset(
         "StartEventJoin",
     }
 )
-_TASK_EVENT_BY_STATE = {
-    "COMPLETED": "task_completed",
-    "ERROR": "task_failed",
-    "CANCELLED": "task_cancelled",
-}
+_TASK_EVENT_BY_STATE = {"COMPLETED": "task_completed", "ERROR": "task_failed", "CANCELLED": "task_cancelled"}
 
 
 def list_instance_events_for_designer(
@@ -4760,12 +4198,7 @@ def list_instance_events_for_designer(
         TaskDefinitionModel.typename,
     )
     event_stmt = (
-        select(
-            ProcessInstanceEventModel,
-            UserModel.display_name,
-            UserModel.username,
-            *task_columns,
-        )
+        select(ProcessInstanceEventModel, UserModel.display_name, UserModel.username, *task_columns)
         .outerjoin(UserModel, UserModel.id == ProcessInstanceEventModel.user_id)
         .outerjoin(
             TaskModel,
@@ -4773,14 +4206,11 @@ def list_instance_events_for_designer(
             & (TaskModel.m8f_tenant_id == tenant_id)
             & (TaskModel.process_instance_id == process_instance_id),
         )
-        .outerjoin(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .outerjoin(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .outerjoin(BpmnProcessModel, BpmnProcessModel.id == TaskModel.bpmn_process_id)
         .outerjoin(
             BpmnProcessDefinitionModel,
-            BpmnProcessDefinitionModel.id
-            == BpmnProcessModel.bpmn_process_definition_id,
+            BpmnProcessDefinitionModel.id == BpmnProcessModel.bpmn_process_definition_id,
         )
         .where(
             ProcessInstanceEventModel.process_instance_id == process_instance_id,
@@ -4789,14 +4219,11 @@ def list_instance_events_for_designer(
     )
     task_stmt = (
         select(TaskModel, *task_columns)
-        .join(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .join(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .outerjoin(BpmnProcessModel, BpmnProcessModel.id == TaskModel.bpmn_process_id)
         .outerjoin(
             BpmnProcessDefinitionModel,
-            BpmnProcessDefinitionModel.id
-            == BpmnProcessModel.bpmn_process_definition_id,
+            BpmnProcessDefinitionModel.id == BpmnProcessModel.bpmn_process_definition_id,
         )
         .where(
             TaskModel.process_instance_id == process_instance_id,
@@ -4806,31 +4233,17 @@ def list_instance_events_for_designer(
         )
     )
 
-    errors = list_instance_errors(
-        session, tenant_id=tenant_id, process_instance_id=process_instance_id
-    )
-    error_by_guid = dict(
-        errors
-    )  # for task_failed rows synthesized from task state (no event id)
+    errors = list_instance_errors(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
+    error_by_guid = dict(errors)  # for task_failed rows synthesized from task state (no event id)
     message_by_event, _ = _failure_messages(
         session, tenant_id=tenant_id, process_instance_id=process_instance_id
     )
 
     event_rows = session.execute(event_stmt).all()
-    assignment_names = _assignment_event_names(
-        session, (row[0].assignment for row in event_rows)
-    )
+    assignment_names = _assignment_event_names(session, (row[0].assignment for row in event_rows))
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str | None, str]] = set()
-    for (
-        event,
-        actor_display,
-        actor_username,
-        bpmn_process,
-        task_name,
-        task_identifier,
-        task_type_,
-    ) in event_rows:
+    for event, actor_display, actor_username, bpmn_process, task_name, task_identifier, task_type_ in event_rows:
         seen.add((event.task_guid, event.event_type))
         rows.append(
             {
@@ -4847,9 +4260,7 @@ def list_instance_events_for_designer(
                 "occurred_at": _iso_datetime(event.occurred_at),
             }
         )
-    for task, bpmn_process, task_name, task_identifier, task_type_ in session.execute(
-        task_stmt
-    ):
+    for task, bpmn_process, task_name, task_identifier, task_type_ in session.execute(task_stmt):
         synthesized_type = _TASK_EVENT_BY_STATE[task.state]
         if (task.guid, synthesized_type) in seen:
             continue
@@ -4882,14 +4293,11 @@ def list_instance_events_for_designer(
             & (TaskModel.m8f_tenant_id == tenant_id)
             & (TaskModel.process_instance_id == process_instance_id),
         )
-        .outerjoin(
-            TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id
-        )
+        .outerjoin(TaskDefinitionModel, TaskDefinitionModel.id == TaskModel.task_definition_id)
         .outerjoin(BpmnProcessModel, BpmnProcessModel.id == TaskModel.bpmn_process_id)
         .outerjoin(
             BpmnProcessDefinitionModel,
-            BpmnProcessDefinitionModel.id
-            == BpmnProcessModel.bpmn_process_definition_id,
+            BpmnProcessDefinitionModel.id == BpmnProcessModel.bpmn_process_definition_id,
         )
         .where(
             TaskRetryAttemptModel.m8f_tenant_id == tenant_id,
@@ -4897,15 +4305,7 @@ def list_instance_events_for_designer(
         )
         .order_by(TaskRetryAttemptModel.started_at, TaskRetryAttemptModel.id)
     ).all()
-    for (
-        attempt,
-        actor_display,
-        actor_username,
-        bpmn_process,
-        task_name,
-        task_identifier,
-        task_type_,
-    ) in retry_rows:
+    for attempt, actor_display, actor_username, bpmn_process, task_name, task_identifier, task_type_ in retry_rows:
         rows.append(
             {
                 "id": None,
@@ -4945,9 +4345,7 @@ def list_instance_events_for_designer(
     rows.sort(
         key=lambda r: (
             r["occurred_at"] is None,
-            datetime.fromisoformat(r["occurred_at"])
-            if r["occurred_at"]
-            else datetime.min.replace(tzinfo=timezone.utc),
+            datetime.fromisoformat(r["occurred_at"]) if r["occurred_at"] else datetime.min.replace(tzinfo=timezone.utc),
             r["id"] is None,
             r["id"] or 0,
             r.get("retry_attempt_number") or 0,
@@ -4999,9 +4397,7 @@ def list_instance_milestones_for_designer(
 
     bpmn_process: str | None = None
     if instance.bpmn_process_definition_id is not None:
-        definition = session.get(
-            BpmnProcessDefinitionModel, instance.bpmn_process_definition_id
-        )
+        definition = session.get(BpmnProcessDefinitionModel, instance.bpmn_process_definition_id)
         if definition is not None and definition.m8f_tenant_id == tenant_id:
             bpmn_process = definition.bpmn_identifier
 
@@ -5039,10 +4435,7 @@ def list_pending_tasks_for_user(
     capped = max(1, min(int(limit), 100))
     stmt = (
         select(WorkItemModel)
-        .join(
-            ProcessInstanceModel,
-            ProcessInstanceModel.id == WorkItemModel.process_instance_id,
-        )
+        .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
         .where(
             WorkItemModel.completed.is_(False),
             ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
@@ -5054,21 +4447,14 @@ def list_pending_tasks_for_user(
     )
     if tenant_id is not None:
         stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
-        exists_clause = exists_clause.where(
-            WorkItemUserModel.m8f_tenant_id == tenant_id
-        )
+        exists_clause = exists_clause.where(WorkItemUserModel.m8f_tenant_id == tenant_id)
     order_by = {
         "newest": (WorkItemModel.created_at.desc(), WorkItemModel.id.desc()),
         "oldest": (WorkItemModel.created_at, WorkItemModel.id),
     }.get(sort or "", (WorkItemModel.id,))
-    stmt = (
-        stmt.where(
-            _task_inbox_filter(user_id, exists_clause, assignment, include_candidates)
-        )
-        .order_by(*order_by)
-        .limit(capped)
-        .offset(max(0, offset))
-    )
+    stmt = stmt.where(
+        _task_inbox_filter(user_id, exists_clause, assignment, include_candidates)
+    ).order_by(*order_by).limit(capped).offset(max(0, offset))
     return list(session.scalars(stmt))
 
 
@@ -5104,10 +4490,7 @@ def list_completable_tasks_for_designer(
             ProcessInstanceModel.m8f_tenant_id == tenant_id,
         )
     ).first()
-    if (
-        instance is not None
-        and instance.status == ProcessInstanceStatus.suspended.value
-    ):
+    if instance is not None and instance.status == ProcessInstanceStatus.suspended.value:
         return []
 
     exists_clause = select(1).where(
@@ -5148,10 +4531,7 @@ def list_pending_tasks_for_designer(
             ProcessInstanceModel.m8f_tenant_id == tenant_id,
         )
     ).first()
-    if (
-        instance is not None
-        and instance.status == ProcessInstanceStatus.suspended.value
-    ):
+    if instance is not None and instance.status == ProcessInstanceStatus.suspended.value:
         return []
 
     stmt = (
@@ -5164,18 +4544,14 @@ def list_pending_tasks_for_designer(
         .order_by(WorkItemModel.created_at, WorkItemModel.id)
     )
     pairs = list(session.execute(stmt))
-    waiting = _waiting_for(
-        session, tenant_id=tenant_id, tasks=[task for task, _ in pairs]
-    )
+    waiting = _waiting_for(session, tenant_id=tenant_id, tasks=[task for task, _ in pairs])
     return [
         {**_open_task_row(task, waiting[task.id]), "can_complete": bool(can_complete)}
         for task, can_complete in pairs
     ]
 
 
-def is_task_candidate(
-    session: Session, *, tenant_id: str, work_item_id: int, user_id: int
-) -> bool:
+def is_task_candidate(session: Session, *, tenant_id: str, work_item_id: int, user_id: int) -> bool:
     """Whether ``user_id`` is a candidate for the task. Completed tasks count:
     the assignment outlives completion, as in instance visibility (``_assigned_to``).
     """
@@ -5240,18 +4616,14 @@ def _waiting_for(
         )
         .order_by(UserModel.username)
     ):
-        candidates.setdefault(task_id, []).append(
-            (uid, display_name or username, added_by)
-        )
+        candidates.setdefault(task_id, []).append((uid, display_name or username, added_by))
 
     group_ids = {task.lane_assignment_id for task in tasks if task.lane_assignment_id}
     group_name_by_id = (
         {
             gid: name
             for gid, name in session.execute(
-                select(GroupModel.id, GroupModel.name).where(
-                    GroupModel.id.in_(group_ids)
-                )
+                select(GroupModel.id, GroupModel.name).where(GroupModel.id.in_(group_ids))
             )
         }
         if group_ids
@@ -5259,8 +4631,7 @@ def _waiting_for(
     )
 
     owner_names = _user_display_names(
-        session,
-        {task.actual_owner_id for task in tasks if task.actual_owner_id is not None},
+        session, {task.actual_owner_id for task in tasks if task.actual_owner_id is not None}
     )
     out: dict[int, dict[str, Any]] = {}
     for task in tasks:
@@ -5277,17 +4648,9 @@ def _waiting_for(
         elif len(rows) == 1:
             out[task.id] = {"type": "user", "label": names[0], "usernames": names}
         elif rows:
-            out[task.id] = {
-                "type": "users",
-                "label": f"{len(rows)} users",
-                "usernames": names,
-            }
+            out[task.id] = {"type": "users", "label": f"{len(rows)} users", "usernames": names}
         else:
-            out[task.id] = {
-                "type": "unassigned",
-                "label": "Unassigned",
-                "usernames": [],
-            }
+            out[task.id] = {"type": "unassigned", "label": "Unassigned", "usernames": []}
     return out
 
 
@@ -5342,12 +4705,8 @@ def list_completed_tasks_for_designer(
 
 
 def count_pending_tasks(
-    session: Session,
-    *,
-    tenant_id: str | None,
-    user_id: int,
-    assignment: str = "all",
-    include_candidates: bool = True,
+    session: Session, *, tenant_id: str | None, user_id: int,
+    assignment: str = "all", include_candidates: bool = True,
 ) -> int:
     """Home-stats support ("tasks waiting on me"). NOT a len() wrapper
     around list_pending_tasks_for_super_admin -- that function returns
@@ -5364,10 +4723,7 @@ def count_pending_tasks(
     stmt = (
         select(func.count())
         .select_from(WorkItemModel)
-        .join(
-            ProcessInstanceModel,
-            ProcessInstanceModel.id == WorkItemModel.process_instance_id,
-        )
+        .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
         .where(
             WorkItemModel.completed.is_(False),
             ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
@@ -5379,12 +4735,8 @@ def count_pending_tasks(
     )
     if tenant_id is not None:
         stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
-        exists_clause = exists_clause.where(
-            WorkItemUserModel.m8f_tenant_id == tenant_id
-        )
-    stmt = stmt.where(
-        _task_inbox_filter(user_id, exists_clause, assignment, include_candidates)
-    )
+        exists_clause = exists_clause.where(WorkItemUserModel.m8f_tenant_id == tenant_id)
+    stmt = stmt.where(_task_inbox_filter(user_id, exists_clause, assignment, include_candidates))
     return int(session.scalar(stmt) or 0)
 
 
@@ -5403,11 +4755,8 @@ def run_due(
     With no explicit tenant, only scheduler jobs run and the limit is unchanged.
     """
     return _run_due_bounded(
-        session,
-        now=now,
-        limit=2 if tenant_id is not None and limit == 1 else limit,
-        worker_id=worker_id,
-        tenant_id=tenant_id,
+        session, now=now, limit=2 if tenant_id is not None and limit == 1 else limit,
+        worker_id=worker_id, tenant_id=tenant_id,
         queue_limit=1 if limit == 1 else None,
     )
 
@@ -5451,11 +4800,7 @@ def _run_due_bounded(
         if limit <= 0:
             # Preserve core's validation and the host's existing error mapping.
             return api.run_due_scheduler_jobs(
-                session,
-                now=now,
-                limit=limit,
-                worker_id=worker_id,
-                tenant_id=tenant_id,
+                session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
             )
         scheduler_limit = limit if tenant_id is None else limit - 1
         if queue_limit is not None:
@@ -5463,11 +4808,7 @@ def _run_due_bounded(
         scheduler_processed = 0
         if scheduler_limit > 0:
             scheduler_processed = api.run_due_scheduler_jobs(
-                session,
-                now=now,
-                limit=scheduler_limit,
-                worker_id=worker_id,
-                tenant_id=tenant_id,
+                session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
             )
         processed = scheduler_processed
         # Core's timer/message scheduler does not drain the signal registry.
@@ -5476,28 +4817,18 @@ def _run_due_bounded(
             signal_limit = limit - processed
             if queue_limit is not None:
                 signal_limit = min(signal_limit, queue_limit)
-            processed += len(
-                api.execute_command(
-                    session,
-                    api.RunSignalDeliveriesCommand(
-                        tenant_id=tenant_id, now=now, limit=signal_limit
-                    ),
-                )
-            )
+            processed += len(api.execute_command(
+                session,
+                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=signal_limit),
+            ))
         # Reuse the signal reservation when it was not needed, but do not
         # repoll a scheduler queue that already returned an underfilled batch.
         scheduler_remaining = limit - processed
         if queue_limit is not None:
-            scheduler_remaining = min(
-                scheduler_remaining, queue_limit - scheduler_processed
-            )
+            scheduler_remaining = min(scheduler_remaining, queue_limit - scheduler_processed)
         if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
             processed += api.run_due_scheduler_jobs(
-                session,
-                now=now,
-                limit=scheduler_remaining,
-                worker_id=worker_id,
-                tenant_id=tenant_id,
+                session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
             )
         return processed
     except BpmnCoreError as exc:
@@ -5513,11 +4844,7 @@ def _retire_stale_timer_starts(session: Session, tenant_id: str) -> None:
     states = {model.model_id: model for model in versions.states(session, tenant_id)}
     rows = session.execute(
         select(SchedulerJobModel, BpmnProcessDefinitionModel)
-        .join(
-            BpmnProcessDefinitionModel,
-            BpmnProcessDefinitionModel.id
-            == SchedulerJobModel.bpmn_process_definition_id,
-        )
+        .join(BpmnProcessDefinitionModel, BpmnProcessDefinitionModel.id == SchedulerJobModel.bpmn_process_definition_id)
         .where(
             SchedulerJobModel.m8f_tenant_id == tenant_id,
             SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
@@ -5528,24 +4855,12 @@ def _retire_stale_timer_starts(session: Session, tenant_id: str) -> None:
         model_id = definition.process_model_identifier
         model = states.get(model_id)
         if model is None:
-            active = (
-                catalog.process_model_status(
-                    tenant_id=tenant_id, process_model_identifier=model_id
-                )
-                == "published"
-            )
+            active = catalog.process_model_status(tenant_id=tenant_id, process_model_identifier=model_id) == "published"
         else:
-            active = (
-                not model.deleted
-                and model.status == "published"
-                and (
-                    (
-                        definition.bpmn_version_control_type == "m8flow_release"
-                        and definition.bpmn_version_control_identifier
-                        == f"{model.generation}:{model.latest_version}"
-                    )
-                    or _matches_imported_baseline(session, model, definition)
-                )
+            active = not model.deleted and model.status == "published" and (
+                (definition.bpmn_version_control_type == "m8flow_release"
+                 and definition.bpmn_version_control_identifier == f"{model.generation}:{model.latest_version}")
+                or _matches_imported_baseline(session, model, definition)
             )
         if not active:
             session.delete(job)
@@ -5555,10 +4870,7 @@ def _retire_stale_timer_starts(session: Session, tenant_id: str) -> None:
 def _matches_imported_baseline(session: Session, model, definition) -> bool:
     from m8flow_backend.catalog import versioned, versions
 
-    if (
-        model.latest_version != 1
-        or definition.bpmn_version_control_type == "m8flow_release"
-    ):
+    if model.latest_version != 1 or definition.bpmn_version_control_type == "m8flow_release":
         return False
     entry = versions.release(session, model, 1)
     if entry is None or entry.published_at is not None:
@@ -5566,9 +4878,7 @@ def _matches_imported_baseline(session: Session, model, definition) -> bool:
     for name in versions.bpmn_names(entry.contents):
         try:
             xml = versioned.bpmn_xml(entry.contents, name)
-            if _same_definition_sources(
-                definition, xml, versioned.dmn_xml(entry.contents, xml)
-            ):
+            if _same_definition_sources(definition, xml, versioned.dmn_xml(entry.contents, xml)):
                 return True
         except ApiError:
             continue
@@ -5583,9 +4893,7 @@ class _StartImportPolicy:
     the caller's own start check. Everything else goes to the host policy.
     """
 
-    def authorize(
-        self, session: Session, request: api.AuthorizationRequest
-    ) -> api.AuthorizationDecision:
+    def authorize(self, session: Session, request: api.AuthorizationRequest) -> api.AuthorizationDecision:
         if request.command_key == api.PROCESS_DEFINITION_IMPORT_COMMAND:
             return api.AuthorizationDecision(allowed=True, reason="start_records_bpmn")
         from m8flow_backend.authorization import HostAuthorizationPolicy
@@ -5594,8 +4902,7 @@ class _StartImportPolicy:
 
 
 def _validate_collaboration_start(
-    xml: str,
-    *,
+    xml: str, *,
     bpmn_process_id: str | None = None,
     collaboration_correlation_key: str | None = None,
 ) -> bool:
@@ -5604,35 +4911,17 @@ def _validate_collaboration_start(
 
     participants = catalog.collaboration_participants(xml, strict=True)
     if participants is not None:
-        if not hasattr(
-            api.InitializeProcessInstanceFromDefinitionCommand,
-            "collaboration_correlation_key",
-        ):
+        if not hasattr(api.InitializeProcessInstanceFromDefinitionCommand, "collaboration_correlation_key"):
             raise ApiError(
                 "collaboration_core_upgrade_required",
                 "This collaboration requires a version of m8flow-core with collaboration support.",
                 409,
             )
         if bpmn_process_id is None:
-            raise ApiError(
-                "collaboration_participant_required",
-                "Choose a BPMN participant to start.",
-                400,
-            )
-        selected = next(
-            (
-                participant
-                for participant in participants
-                if participant["id"] == bpmn_process_id
-            ),
-            None,
-        )
+            raise ApiError("collaboration_participant_required", "Choose a BPMN participant to start.", 400)
+        selected = next((participant for participant in participants if participant["id"] == bpmn_process_id), None)
         if selected is None:
-            raise ApiError(
-                "collaboration_participant_not_found",
-                "BPMN participant not found.",
-                404,
-            )
+            raise ApiError("collaboration_participant_not_found", "BPMN participant not found.", 404)
         if not selected["startable"]:
             raise ApiError(
                 "collaboration_participant_not_startable",
@@ -5640,13 +4929,9 @@ def _validate_collaboration_start(
                 409,
             )
     elif collaboration_correlation_key is not None:
-        raise ApiError(
-            "validation_error", "A correlation key requires a BPMN collaboration.", 400
-        )
+        raise ApiError("validation_error", "A correlation key requires a BPMN collaboration.", 400)
     elif bpmn_process_id is not None:
-        raise ApiError(
-            "validation_error", "A participant ID requires a BPMN collaboration.", 400
-        )
+        raise ApiError("validation_error", "A participant ID requires a BPMN collaboration.", 400)
     return participants is not None
 
 
@@ -5654,11 +4939,7 @@ def _require_manual_start(xml: str, *, bpmn_process_id: str | None = None) -> No
     from m8flow_backend.catalog.versions import manual_start_available
 
     if not manual_start_available(xml, bpmn_process_id=bpmn_process_id):
-        raise ApiError(
-            "process_model_signal_start_required",
-            "This process starts through a modeled signal.",
-            409,
-        )
+        raise ApiError("process_model_signal_start_required", "This process starts through a modeled signal.", 409)
 
 
 def _definition_id_for_start(
@@ -5695,21 +4976,16 @@ def _definition_id_for_start(
     )
     if found is None:
         raise ApiError(
-            "not_found",
-            f"No BPMN file for process model {process_model_identifier}",
-            404,
+            "not_found", f"No BPMN file for process model {process_model_identifier}", 404
         )
     file_name, xml = found
     _validate_collaboration_start(
-        xml,
-        bpmn_process_id=bpmn_process_id,
+        xml, bpmn_process_id=bpmn_process_id,
         collaboration_correlation_key=collaboration_correlation_key,
     )
     _require_manual_start(xml)
     dmn_xml = catalog.model_dmn_xml(
-        tenant_id=tenant_id,
-        process_model_identifier=process_model_identifier,
-        bpmn_xml=xml,
+        tenant_id=tenant_id, process_model_identifier=process_model_identifier, bpmn_xml=xml
     )
     # Core keys definitions by the canonical process XML digest.
     xml_hash = hashlib.sha256(xml.encode("utf-8")).hexdigest()
@@ -5744,9 +5020,7 @@ def _definition_id_for_start(
         # SQLite already serializes writers. 64-bit key (not 32-bit `hashtext`)
         # so unrelated imports practically never wait on each other; signed to
         # fit bigint, so negative keys are expected.
-        key = hashlib.sha256(
-            f"m8flow:start-import:{tenant_id}:{xml_hash}".encode()
-        ).digest()
+        key = hashlib.sha256(f"m8flow:start-import:{tenant_id}:{xml_hash}".encode()).digest()
         session.execute(
             text("SELECT pg_advisory_xact_lock(:key)"),
             {"key": int.from_bytes(key[:8], "big", signed=True)},
@@ -5799,11 +5073,7 @@ def start_variables(variables: Any) -> dict[str, str] | None:
             for key in variables
         )
     ):
-        raise ApiError(
-            "validation_error",
-            "variables must be an object of at most 50 variable names",
-            400,
-        )
+        raise ApiError("validation_error", "variables must be an object of at most 50 variable names", 400)
     encoded: dict[str, str] = {}
     for key, value in variables.items():
         if isinstance(value, str):
@@ -5811,11 +5081,7 @@ def start_variables(variables: Any) -> dict[str, str] | None:
         elif isinstance(value, (bool, int, float)):
             text = json.dumps(value)
         else:
-            raise ApiError(
-                "validation_error",
-                f"variables.{key} must be a string, number or boolean",
-                400,
-            )
+            raise ApiError("validation_error", f"variables.{key} must be a string, number or boolean", 400)
         if len(text) > _METADATA_VALUE_MAX_LENGTH:
             raise ApiError(
                 "validation_error",

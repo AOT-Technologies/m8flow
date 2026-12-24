@@ -136,6 +136,14 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b17
+
+Stop the backend and workers before upgrading, then install the beta 17 backend
+and restart the services. The host opts into core's durable retry-attempt
+reservation: the attempt is committed before the failed task is re-executed, so
+a later workflow error or request rollback cannot restore that attempt to the
+retry allowance after an external side effect may have occurred.
+
 ## Upgrade to m8flow-core 1.1.0b15
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Install
