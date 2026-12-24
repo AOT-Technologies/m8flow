@@ -190,6 +190,16 @@ export function ProcessInstanceEventsTable({
             </div>
           );
         }
+        if (event.reason) {
+          return (
+            <div className="flex min-w-0 flex-col items-start gap-1">
+              {pill}
+              <span className="break-words text-[12.5px] text-muted-foreground">
+                {t('processInstances.events.cancelReason', { reason: event.reason })}
+              </span>
+            </div>
+          );
+        }
         if (!failed) return pill;
         return (
           <button

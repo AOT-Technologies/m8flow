@@ -22,6 +22,8 @@
     "userInputRequired": "Requer intervenção do utilizador",
     "suspended": "Suspensa",
     "terminated": "Terminada",
+    "cancelling": "A cancelar",
+    "cancelled": "Cancelada",
     "notStarted": "Não iniciada"
   },
   "list": {
@@ -77,6 +79,7 @@
     "noMessages": "Não foram registadas mensagens para esta instância de processo.",
     "actions": {
       "terminate": "Terminar",
+      "cancel": "Cancelar instância",
       "retry": "Tentar compensação novamente",
       "suspend": "Suspender",
       "resume": "Retomar"
@@ -131,6 +134,12 @@
     "terminateConfirm": {
       "title": "Terminar a instância de processo?",
       "description": "Esta ação não pode ser anulada."
+    },
+    "cancelConfirm": {
+      "title": "Cancelar a instância de processo?",
+      "description": "O trabalho concluído que tem passos para anular é revertido, do mais recente para o mais antigo, e depois a instância termina como Cancelada. Esta ação não pode ser anulada.",
+      "reasonLabel": "Motivo (opcional)",
+      "keep": "Manter em execução"
     }
   },
   "openTasks": {
@@ -162,6 +171,7 @@
     "anyTaskType": "Qualquer tipo de tarefa",
     "hasError": "O evento tem um erro",
     "viewStateWhenCompleted": "Ver o estado quando a tarefa foi concluída",
+    "cancelReason": "Motivo: {{reason}}",
     "errorDetails": {
       "title": "Detalhes do erro do evento",
       "taskId": "ID da tarefa",

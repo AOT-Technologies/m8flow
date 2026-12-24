@@ -137,6 +137,9 @@ describe('processInstanceLifecyclePath', () => {
     expect(processInstanceLifecyclePath(7, 'terminate')).toBe(
       '/m8flow/process-instances/7/terminate',
     );
+    expect(processInstanceLifecyclePath(7, 'cancel', 't1')).toBe(
+      '/m8flow/process-instances/7/cancel?tenantId=t1',
+    );
   });
 });
 

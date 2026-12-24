@@ -22,6 +22,8 @@
     "userInputRequired": "Saisie utilisateur requise",
     "suspended": "Suspendue",
     "terminated": "Arrêtée",
+    "cancelling": "Annulation en cours",
+    "cancelled": "Annulée",
     "notStarted": "Non démarrée"
   },
   "list": {
@@ -77,6 +79,7 @@
     "noMessages": "Aucun message enregistré pour cette instance de processus.",
     "actions": {
       "terminate": "Arrêter",
+      "cancel": "Annuler l’instance",
       "retry": "Réessayer la compensation",
       "suspend": "Suspendre",
       "resume": "Reprendre"
@@ -131,6 +134,12 @@
     "terminateConfirm": {
       "title": "Arrêter l’instance de processus ?",
       "description": "Cette action est irréversible."
+    },
+    "cancelConfirm": {
+      "title": "Annuler l’instance de processus ?",
+      "description": "Le travail terminé qui a des étapes d’annulation est défait, du plus récent au plus ancien, puis l’instance se termine à l’état Annulée. Cette action est irréversible.",
+      "reasonLabel": "Motif (facultatif)",
+      "keep": "Laisser en cours"
     }
   },
   "openTasks": {
@@ -162,6 +171,7 @@
     "anyTaskType": "Tout type de tâche",
     "hasError": "L’événement comporte une erreur",
     "viewStateWhenCompleted": "Afficher l’état à la fin de la tâche",
+    "cancelReason": "Motif : {{reason}}",
     "errorDetails": {
       "title": "Détails de l’erreur de l’événement",
       "taskId": "ID de la tâche",

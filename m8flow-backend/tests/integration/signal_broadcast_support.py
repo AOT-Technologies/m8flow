@@ -20,6 +20,7 @@ from m8flow_core.models.signals import (
 from m8flow_backend import workflow
 from m8flow_backend.catalog import versioned, versions
 from m8flow_backend.models.native import ConfigurationModel
+from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases
 from m8flow_backend.scheduler import _POLL_CURSOR_KEY, poll_due_jobs
 from m8flow_backend.services.timer_start_reconciliation import reconcile_published_timer_start_models
 
@@ -355,6 +356,44 @@ def exercise_start_across_published_models():
     with tenant_session(tenant_id) as session:
         assert workflow.run_due(session, tenant_id=tenant_id) == 0
         assert session.execute(instances).all() == started
+
+
+def exercise_start_with_call_activity():
+    """A Signal Start process runs the published process its Call Activity names."""
+    tenant_id = new_tenant_id("signal-start-call")
+    child = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:signals">'
+        '<process id="called_child" isExecutable="true"><startEvent id="begin"/>'
+        '<sequenceFlow id="begin_finish" sourceRef="begin" targetRef="finish"/><endEvent id="finish"/>'
+        '</process></definitions>'
+    )
+    parent = signal_model("start").replace(
+        '<sequenceFlow id="start_end" sourceRef="start" targetRef="end"/>',
+        '<sequenceFlow id="start_call" sourceRef="start" targetRef="call"/>'
+        '<callActivity id="call" calledElement="called_child"/>'
+        '<sequenceFlow id="call_end" sourceRef="call" targetRef="end"/>',
+    )
+    assert "callActivity" in parent
+    with tenant_session(tenant_id) as session:
+        user_id = provision_member(session, tenant_id=tenant_id, role="editor").id
+        publish_model(session, tenant_id, user_id, "signals/child", child)
+        publish_model(session, tenant_id, user_id, "signals/parent", parent)
+        publish_model(session, tenant_id, user_id, "signals/throw", signal_model("throw", signal_id="throw_notice"))
+    with tenant_session(tenant_id) as session:
+        workflow.start(session, tenant_id=tenant_id, user_id=user_id, process_model_identifier="signals/throw")
+    with tenant_session(tenant_id) as session:
+        assert workflow.run_due(session, tenant_id=tenant_id) == 1
+        assert session.execute(select(SignalDeliveryModel.status, SignalDeliveryModel.last_error).where(
+            SignalDeliveryModel.m8f_tenant_id == tenant_id,
+        )).all() == [("delivered", None)]
+        parent = session.scalars(select(ProcessInstanceModel).where(
+            ProcessInstanceModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceModel.process_model_identifier == "signals/parent",
+        )).one()
+        assert parent.status == "complete"
+        # The instance keeps a record of the child version it ran.
+        called = session.get(ProcessInstanceCalledReleases, (tenant_id, parent.id))
+        assert called is not None and called.releases["called_child"]["model_id"] == "signals/child"
 
 
 def exercise_start_delivery_retry():

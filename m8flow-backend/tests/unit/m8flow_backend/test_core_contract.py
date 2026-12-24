@@ -218,6 +218,7 @@ def test_host_authorization_command_keys_match_core():
         api.PROCESS_RESUME_COMMAND,
         api.PROCESS_RETRY_COMMAND,
         api.PROCESS_TERMINATE_COMMAND,
+        api.PROCESS_CANCEL_COMMAND,
     }
     assert api.TASK_RETRY_COMMAND not in authorization._LIFECYCLE_COMMAND_KEYS
     # HostAuthorizationPolicy matches the import command by literal.

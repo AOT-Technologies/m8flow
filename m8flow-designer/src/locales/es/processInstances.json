@@ -22,6 +22,8 @@
     "userInputRequired": "Requiere intervención del usuario",
     "suspended": "Suspendida",
     "terminated": "Terminada",
+    "cancelling": "Cancelando",
+    "cancelled": "Cancelada",
     "notStarted": "No iniciada"
   },
   "list": {
@@ -77,6 +79,7 @@
     "noMessages": "No se han registrado mensajes para esta instancia de proceso.",
     "actions": {
       "terminate": "Terminar",
+      "cancel": "Cancelar instancia",
       "retry": "Reintentar compensación",
       "suspend": "Suspender",
       "resume": "Reanudar"
@@ -131,6 +134,12 @@
     "terminateConfirm": {
       "title": "¿Terminar la instancia de proceso?",
       "description": "Esta acción no se puede deshacer."
+    },
+    "cancelConfirm": {
+      "title": "¿Cancelar la instancia de proceso?",
+      "description": "El trabajo completado que tiene pasos para deshacer se revierte, empezando por el más reciente, y luego la instancia termina como Cancelada. Esta acción no se puede deshacer.",
+      "reasonLabel": "Motivo (opcional)",
+      "keep": "Mantener en ejecución"
     }
   },
   "openTasks": {
@@ -162,6 +171,7 @@
     "anyTaskType": "Cualquier tipo de tarea",
     "hasError": "El evento tiene un error",
     "viewStateWhenCompleted": "Ver el estado cuando se completó la tarea",
+    "cancelReason": "Motivo: {{reason}}",
     "errorDetails": {
       "title": "Detalles del error del evento",
       "taskId": "ID de la tarea",

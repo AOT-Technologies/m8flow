@@ -22,6 +22,8 @@
     "userInputRequired": "Vaatii käyttäjän syötettä",
     "suspended": "Jäädytetty",
     "terminated": "Lopetettu",
+    "cancelling": "Peruutetaan",
+    "cancelled": "Peruutettu",
     "notStarted": "Ei aloitettu"
   },
   "list": {
@@ -76,6 +78,7 @@
     "noMessages": "Tälle prosessi-instanssille ei ole kirjattu viestejä.",
     "actions": {
       "terminate": "Lopeta",
+      "cancel": "Peruuta instanssi",
       "retry": "Yritä kompensaatiota uudelleen",
       "suspend": "Jäädytä",
       "resume": "Jatka"
@@ -130,6 +133,12 @@
     "terminateConfirm": {
       "title": "Lopetetaanko prosessi-instanssi?",
       "description": "Tätä ei voi kumota."
+    },
+    "cancelConfirm": {
+      "title": "Peruutetaanko prosessi-instanssi?",
+      "description": "Valmis työ, jolla on kumoamisvaiheet, kumotaan uusimmasta alkaen, ja sen jälkeen instanssi päättyy tilaan Peruutettu. Tätä ei voi kumota.",
+      "reasonLabel": "Syy (valinnainen)",
+      "keep": "Jatka suoritusta"
     }
   },
   "openTasks": {
@@ -161,6 +170,7 @@
     "anyTaskType": "Mikä tahansa tehtävätyyppi",
     "hasError": "Tapahtumassa on virhe",
     "viewStateWhenCompleted": "Näytä tila tehtävän valmistumishetkellä",
+    "cancelReason": "Syy: {{reason}}",
     "errorDetails": {
       "title": "Tapahtuman virhetiedot",
       "taskId": "Tehtävän ID",

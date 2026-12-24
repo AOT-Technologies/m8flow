@@ -22,6 +22,8 @@
     "userInputRequired": "Benutzereingabe erforderlich",
     "suspended": "Angehalten",
     "terminated": "Beendet",
+    "cancelling": "Wird abgebrochen",
+    "cancelled": "Abgebrochen",
     "notStarted": "Nicht gestartet"
   },
   "list": {
@@ -76,6 +78,7 @@
     "noMessages": "Für diese Prozessinstanz wurden keine Nachrichten aufgezeichnet.",
     "actions": {
       "terminate": "Beenden",
+      "cancel": "Instanz abbrechen",
       "retry": "Kompensation erneut versuchen",
       "suspend": "Anhalten",
       "resume": "Fortsetzen"
@@ -130,6 +133,12 @@
     "terminateConfirm": {
       "title": "Prozessinstanz beenden?",
       "description": "Dies kann nicht rückgängig gemacht werden."
+    },
+    "cancelConfirm": {
+      "title": "Prozessinstanz abbrechen?",
+      "description": "Abgeschlossene Arbeit mit Rückgängig-Schritten wird rückgängig gemacht, die neueste zuerst; danach endet die Instanz als Abgebrochen. Dies kann nicht rückgängig gemacht werden.",
+      "reasonLabel": "Grund (optional)",
+      "keep": "Weiterlaufen lassen"
     }
   },
   "openTasks": {
@@ -161,6 +170,7 @@
     "anyTaskType": "Beliebiger Aufgabentyp",
     "hasError": "Ereignis enthält einen Fehler",
     "viewStateWhenCompleted": "Status zum Zeitpunkt des Aufgabenabschlusses anzeigen",
+    "cancelReason": "Grund: {{reason}}",
     "errorDetails": {
       "title": "Fehlerdetails des Ereignisses",
       "taskId": "Aufgaben-ID",

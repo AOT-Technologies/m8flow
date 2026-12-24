@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { lazy, Suspense, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Link2, Pause, Play, Square, Trash2 } from 'lucide-react';
+import { Ban, Link2, Pause, Play, Square, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { ParseKeys } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
@@ -28,6 +28,7 @@ import { processInstanceStatusToPillProps } from '@/components/library/pill/proc
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import { processInstanceLifecycleVisibility } from './lifecycleActions';
 import { ProcessInstanceCompletableTasksTable } from './components/ProcessInstanceCompletableTasksTable';
 import { ProcessInstanceCompletedTasksTable } from './components/ProcessInstanceCompletedTasksTable';
@@ -126,6 +127,7 @@ export default function ProcessInstanceDetailPage() {
     canSuspendProcessInstances,
     canResumeProcessInstances,
     canTerminateProcessInstances,
+    canCancelProcessInstances,
     canRetryProcessInstances,
     canRetryFailedTaskRuns,
     canDeleteProcessInstances,
@@ -138,6 +140,7 @@ export default function ProcessInstanceDetailPage() {
   const canSuspend = canSuspendProcessInstances && !needsTenantForWrite;
   const canResume = canResumeProcessInstances && !needsTenantForWrite;
   const canTerminate = canTerminateProcessInstances && !needsTenantForWrite;
+  const canCancel = canCancelProcessInstances && !needsTenantForWrite;
 
   const parsedId = Number.isFinite(Number(instanceIdParam)) ? Number(instanceIdParam) : NaN;
   const validId = Number.isFinite(parsedId);
@@ -148,6 +151,8 @@ export default function ProcessInstanceDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmingTerminate, setConfirmingTerminate] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Every instance reader gets a diagram; without model-file read the backend
   // sends it without model logic.
@@ -223,16 +228,19 @@ export default function ProcessInstanceDetailPage() {
     }
   }
 
-  async function handleLifecycle(action: ProcessInstanceLifecycleAction) {
+  async function handleLifecycle(action: ProcessInstanceLifecycleAction, body?: { reason?: string }) {
     if (!validId || actionBusy) return;
     setActionBusy(true);
     setError(null);
     try {
-      await postProcessInstanceLifecycle(parsedId, action, scopedTenantId);
+      await postProcessInstanceLifecycle(parsedId, action, scopedTenantId, body);
       const next = await fetchProcessInstanceDetail(parsedId, scopedTenantId, toTaskGuid, calledProcessId);
       setDetail(next);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('processInstances.detail.updateError'));
+      // A failed undo step answers with an error after moving the instance to `error`.
+      await fetchProcessInstanceDetail(parsedId, scopedTenantId, toTaskGuid, calledProcessId)
+        .then(setDetail, () => undefined);
     } finally {
       setActionBusy(false);
     }
@@ -267,12 +275,13 @@ export default function ProcessInstanceDetailPage() {
   const statusActions = detail ? processInstanceLifecycleVisibility(detail.status) : null;
   const actions = statusActions ? {
     terminate: statusActions.terminate && canTerminate && canManageInstance,
+    cancel: statusActions.cancel && canCancel && canManageInstance,
     suspend: statusActions.suspend && canSuspend && canManageInstance,
     resume: statusActions.resume && canResume && canManageInstance,
   } : null;
   const canDelete = Boolean(
     detail
-      && ['complete', 'error', 'terminated'].includes(detail.status)
+      && ['complete', 'error', 'terminated', 'cancelled'].includes(detail.status)
       && canDeleteProcessInstances
       && canManageInstance
       && !needsTenantForWrite
@@ -330,6 +339,18 @@ export default function ProcessInstanceDetailPage() {
               disabled={actionBusy}
             >
               <Square className="size-3.5 fill-destructive text-destructive" strokeWidth={0} />
+            </IconAction>
+          ) : null}
+          {actions?.cancel ? (
+            <IconAction
+              label={t('processInstances.detail.actions.cancel')}
+              onClick={() => {
+                setCancelReason('');
+                setConfirmingCancel(true);
+              }}
+              disabled={actionBusy}
+            >
+              <Ban className="size-3.5 text-destructive" strokeWidth={2} />
             </IconAction>
           ) : null}
           {actions?.suspend ? (
@@ -455,7 +476,8 @@ export default function ProcessInstanceDetailPage() {
           </Card>
 
           <div className="mb-7">
-            <ProcessInstanceCompletableTasksTable instanceId={parsedId} tenantId={scopedTenantId} />
+            {/* Keyed on status: cancel and terminate close the open tasks, so refetch them. */}
+            <ProcessInstanceCompletableTasksTable key={detail.status} instanceId={parsedId} tenantId={scopedTenantId} />
           </div>
 
           <Tabs value={tab} onValueChange={(value) => setTab(value as DetailTab)} className="mb-5">
@@ -537,6 +559,29 @@ export default function ProcessInstanceDetailPage() {
           void handleLifecycle('terminate');
         }}
       />
+      <ConfirmDialog
+        open={confirmingCancel}
+        onOpenChange={setConfirmingCancel}
+        title={t('processInstances.detail.cancelConfirm.title')}
+        description={t('processInstances.detail.cancelConfirm.description')}
+        confirmLabel={t('processInstances.detail.actions.cancel')}
+        cancelLabel={t('processInstances.detail.cancelConfirm.keep')}
+        onConfirm={() => {
+          setConfirmingCancel(false);
+          const reason = cancelReason.trim();
+          void handleLifecycle('cancel', reason ? { reason } : undefined);
+        }}
+      >
+        <label htmlFor="cancel-reason" className="mb-1 block text-[13px] font-medium text-foreground">
+          {t('processInstances.detail.cancelConfirm.reasonLabel')}
+        </label>
+        <Textarea
+          id="cancel-reason"
+          value={cancelReason}
+          maxLength={2000}
+          onChange={(event) => setCancelReason(event.target.value)}
+        />
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirmingDelete}
         onOpenChange={(next) => {

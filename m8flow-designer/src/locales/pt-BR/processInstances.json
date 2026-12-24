@@ -22,6 +22,8 @@
     "userInputRequired": "Requer ação do usuário",
     "suspended": "Suspenso",
     "terminated": "Encerrado",
+    "cancelling": "Cancelando",
+    "cancelled": "Cancelado",
     "notStarted": "Não iniciado"
   },
   "list": {
@@ -77,6 +79,7 @@
     "noMessages": "Nenhuma mensagem registrada para esta instância de processo.",
     "actions": {
       "terminate": "Encerrar",
+      "cancel": "Cancelar instância",
       "retry": "Tentar compensação novamente",
       "suspend": "Suspender",
       "resume": "Retomar"
@@ -131,6 +134,12 @@
     "terminateConfirm": {
       "title": "Encerrar a instância de processo?",
       "description": "Essa ação não pode ser desfeita."
+    },
+    "cancelConfirm": {
+      "title": "Cancelar a instância de processo?",
+      "description": "O trabalho concluído que tem etapas de desfazer é revertido, do mais recente ao mais antigo, e depois a instância termina como Cancelado. Esta ação não pode ser desfeita.",
+      "reasonLabel": "Motivo (opcional)",
+      "keep": "Manter em execução"
     }
   },
   "openTasks": {
@@ -162,6 +171,7 @@
     "anyTaskType": "Qualquer tipo de tarefa",
     "hasError": "O evento tem um erro",
     "viewStateWhenCompleted": "Ver o estado quando a tarefa foi concluída",
+    "cancelReason": "Motivo: {{reason}}",
     "errorDetails": {
       "title": "Detalhes do erro do evento",
       "taskId": "ID da tarefa",

@@ -22,6 +22,8 @@
     "userInputRequired": "User input required",
     "suspended": "Suspended",
     "terminated": "Terminated",
+    "cancelling": "Cancelling",
+    "cancelled": "Cancelled",
     "notStarted": "Not Started"
   },
   "list": {
@@ -76,6 +78,7 @@
     "noMessages": "No messages recorded for this process instance.",
     "actions": {
       "terminate": "Terminate",
+      "cancel": "Cancel instance",
       "retry": "Retry compensation",
       "suspend": "Suspend",
       "resume": "Resume"
@@ -130,6 +133,12 @@
     "terminateConfirm": {
       "title": "Terminate process instance?",
       "description": "This cannot be undone."
+    },
+    "cancelConfirm": {
+      "title": "Cancel process instance?",
+      "description": "Completed work that has undo steps is undone, newest first, and then the instance ends as Cancelled. This cannot be undone.",
+      "reasonLabel": "Reason (optional)",
+      "keep": "Keep running"
     }
   },
   "openTasks": {
@@ -161,6 +170,7 @@
     "anyTaskType": "Any task type",
     "hasError": "Event has an error",
     "viewStateWhenCompleted": "View state when task was completed",
+    "cancelReason": "Reason: {{reason}}",
     "errorDetails": {
       "title": "Event error details",
       "taskId": "Task ID",

@@ -22,13 +22,14 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # (effective_status, stuck_sending, resendable, task_name, task_title), optional
 # manual_start_available and collaborationCorrelationKey, task assignment
 # filters, response fields and assignees/assignment-action routes, optional
-# process-start variables, start_conditions, the start route's 422 response,
-# and task-run-targeted failed-task retry availability/action routes with the
-# task_run_id response field. Retry attempt responses now include actor and
-# failure-message fields, and the Events response includes retry number and
-# outcome fields. Review these additive contract changes before updating this
-# digest; instance-level /retry remains compensation-only.
-_V1_CONTRACT_SHA256 = "ed1a44426ecdd5f8e51b3cb95304fc2d8d7052a7abbd89ea7777bf63ed51c891"
+# process-start variables, start_conditions, and the start route's 422 response;
+# the additive process model fact, conditional start and fact source endpoints;
+# additive process-instance cancel operation and event-row ``reason`` field, and
+# the ``has_failed_cancel`` field on instance details and list rows and its list filter;
+# plus task-run-targeted failed-task retry availability/action routes, retry attempt
+# actor and failure-message fields, and the retry event metadata. The instance-level
+# /retry operation remains compensation-only.
+_V1_CONTRACT_SHA256 = "7c95accc52a8102d6fcc3b1a89707b0f1b702f9db26193409d383eb355e78102"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
