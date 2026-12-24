@@ -22,6 +22,7 @@ from m8flow_backend.authorization import instance_initiator_scope, user_has_perm
 from m8flow_backend.authorization.decorators import require_permission
 from m8flow_backend.errors import ApiError
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
+from m8flow_backend.services.tenant_role_service import unknown_lane_groups
 
 _FILE_MIMETYPES = {
     "bpmn": "application/xml",
@@ -374,10 +375,13 @@ def publish_process_model(modified_process_model_identifier: str):
         try:
             versioned.publish(session, model, user_id=user.id, username=user.username)
             result = versioned.identity(session, model)
+            primary = versions.primary_bpmn(model.working, model.model_id)
+            primary_xml = versions.read_file(model.working, primary) if primary else None
             session.commit()
         except Exception:
             session.rollback()
             raise
+    result["lane_warnings"] = unknown_lane_groups(tenant_id, primary_xml) if primary_xml else []
     return success_response(result, 200)
 
 
@@ -738,6 +742,13 @@ def get_process_model_file(modified_process_model_identifier: str, file_name: st
     return response
 
 
+def _saved_file_lane_warnings(tenant_id: str, file_name: str, content: bytes | None) -> list[str]:
+    """Warn on save, not only on publish, about lane names that match nothing."""
+    if not content or not file_name.lower().endswith(".bpmn"):
+        return []
+    return unknown_lane_groups(tenant_id, content)
+
+
 @handle_api_errors
 @require_permission(
     uri="/process-models",
@@ -763,6 +774,7 @@ def put_process_model_file(modified_process_model_identifier: str, file_name: st
     row = versioned.write_file(model, file_name, content)
     row.update(versions.fields(session, model))
     session.commit()
+    row["lane_warnings"] = _saved_file_lane_warnings(tenant_id, file_name, content)
     return success_response(row, 200)
 
 
@@ -799,6 +811,7 @@ def create_process_model_file(modified_process_model_identifier: str, body: dict
     row = versioned.create_file(model, file_name.strip(), content)
     row.update(versions.fields(session, model))
     session.commit()
+    row["lane_warnings"] = _saved_file_lane_warnings(tenant_id, file_name.strip(), content)
     return success_response(row, 201)
 
 

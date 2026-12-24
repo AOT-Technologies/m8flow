@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sample for M8F-795: lanes that list several groups or users.
+  All five tasks open at once. Expected owners per task:
+    Approvers, Finance -> members of Approvers and of Finance
+    Approvers, bob     -> members of Approvers, plus the user bob
+    Legal, Risk        -> members of an existing group literally named "Legal, Risk",
+                          plus members of Legal and Risk
+    Billing: West      -> members of the group "Billing: West"
+    Approvers, ghost   -> members of Approvers; "ghost" matches nothing and is logged
+-->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+    xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+    id="Definitions_multi_group_lanes" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="collaboration">
+    <bpmn:participant id="participant" name="Multi-group lanes" processRef="multi_group_lanes" />
+  </bpmn:collaboration>
+  <bpmn:process id="multi_group_lanes" name="Multi-group lanes" isExecutable="true">
+    <bpmn:laneSet id="lanes">
+      <bpmn:lane id="lane_start">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>split</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_multi_group" name="Approvers, Finance">
+        <bpmn:flowNodeRef>task_multi_group</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_group_and_user" name="Approvers, bob">
+        <bpmn:flowNodeRef>task_group_and_user</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_literal_comma_group" name="Legal, Risk">
+        <bpmn:flowNodeRef>task_literal_comma_group</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_colon_name" name="Billing: West">
+        <bpmn:flowNodeRef>task_colon_name</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_unknown_name" name="Approvers, ghost">
+        <bpmn:flowNodeRef>task_unknown_name</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="Start">
+      <bpmn:outgoing>flow_start</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="flow_start" sourceRef="start" targetRef="split" />
+    <bpmn:parallelGateway id="split">
+      <bpmn:incoming>flow_start</bpmn:incoming>
+      <bpmn:outgoing>flow_to_task_multi_group</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_task_group_and_user</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_task_literal_comma_group</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_task_colon_name</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_task_unknown_name</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:sequenceFlow id="flow_to_task_multi_group" sourceRef="split" targetRef="task_multi_group" />
+    <bpmn:userTask id="task_multi_group" name="Approve as Approvers or Finance">
+      <bpmn:incoming>flow_to_task_multi_group</bpmn:incoming>
+      <bpmn:outgoing>flow_from_task_multi_group</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="flow_from_task_multi_group" sourceRef="task_multi_group" targetRef="join" />
+    <bpmn:sequenceFlow id="flow_to_task_group_and_user" sourceRef="split" targetRef="task_group_and_user" />
+    <bpmn:userTask id="task_group_and_user" name="Approve as Approvers or bob">
+      <bpmn:incoming>flow_to_task_group_and_user</bpmn:incoming>
+      <bpmn:outgoing>flow_from_task_group_and_user</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="flow_from_task_group_and_user" sourceRef="task_group_and_user" targetRef="join" />
+    <bpmn:sequenceFlow id="flow_to_task_literal_comma_group" sourceRef="split" targetRef="task_literal_comma_group" />
+    <bpmn:userTask id="task_literal_comma_group" name="Review as Legal, Risk group">
+      <bpmn:incoming>flow_to_task_literal_comma_group</bpmn:incoming>
+      <bpmn:outgoing>flow_from_task_literal_comma_group</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="flow_from_task_literal_comma_group" sourceRef="task_literal_comma_group" targetRef="join" />
+    <bpmn:sequenceFlow id="flow_to_task_colon_name" sourceRef="split" targetRef="task_colon_name" />
+    <bpmn:userTask id="task_colon_name" name="Bill as Billing: West">
+      <bpmn:incoming>flow_to_task_colon_name</bpmn:incoming>
+      <bpmn:outgoing>flow_from_task_colon_name</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="flow_from_task_colon_name" sourceRef="task_colon_name" targetRef="join" />
+    <bpmn:sequenceFlow id="flow_to_task_unknown_name" sourceRef="split" targetRef="task_unknown_name" />
+    <bpmn:userTask id="task_unknown_name" name="Approve as Approvers (ghost unknown)">
+      <bpmn:incoming>flow_to_task_unknown_name</bpmn:incoming>
+      <bpmn:outgoing>flow_from_task_unknown_name</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="flow_from_task_unknown_name" sourceRef="task_unknown_name" targetRef="join" />
+    <bpmn:parallelGateway id="join">
+      <bpmn:incoming>flow_from_task_multi_group</bpmn:incoming>
+      <bpmn:incoming>flow_from_task_group_and_user</bpmn:incoming>
+      <bpmn:incoming>flow_from_task_literal_comma_group</bpmn:incoming>
+      <bpmn:incoming>flow_from_task_colon_name</bpmn:incoming>
+      <bpmn:incoming>flow_from_task_unknown_name</bpmn:incoming>
+      <bpmn:outgoing>flow_end</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:sequenceFlow id="flow_end" sourceRef="join" targetRef="end" />
+    <bpmn:endEvent id="end" name="End">
+      <bpmn:incoming>flow_end</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="collaboration">
+      <bpmndi:BPMNShape id="participant_di" bpmnElement="participant" isHorizontal="true">
+        <dc:Bounds x="100" y="60" width="900" height="600" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_start_di" bpmnElement="lane_start" isHorizontal="true">
+        <dc:Bounds x="130" y="60" width="870" height="100" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_multi_group_di" bpmnElement="lane_multi_group" isHorizontal="true">
+        <dc:Bounds x="130" y="160" width="870" height="100" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_group_and_user_di" bpmnElement="lane_group_and_user" isHorizontal="true">
+        <dc:Bounds x="130" y="260" width="870" height="100" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_literal_comma_group_di" bpmnElement="lane_literal_comma_group" isHorizontal="true">
+        <dc:Bounds x="130" y="360" width="870" height="100" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_colon_name_di" bpmnElement="lane_colon_name" isHorizontal="true">
+        <dc:Bounds x="130" y="460" width="870" height="100" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_unknown_name_di" bpmnElement="lane_unknown_name" isHorizontal="true">
+        <dc:Bounds x="130" y="560" width="870" height="100" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="180" y="92" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="split_di" bpmnElement="split">
+        <dc:Bounds x="260" y="85" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="join_di" bpmnElement="join">
+        <dc:Bounds x="760" y="85" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
+        <dc:Bounds x="860" y="92" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_start_di" bpmnElement="flow_start">
+        <di:waypoint x="216" y="110" />
+        <di:waypoint x="260" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_end_di" bpmnElement="flow_end">
+        <di:waypoint x="810" y="110" />
+        <di:waypoint x="860" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="task_multi_group_di" bpmnElement="task_multi_group">
+        <dc:Bounds x="480" y="180" width="140" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_task_multi_group_di" bpmnElement="flow_to_task_multi_group">
+        <di:waypoint x="285" y="135" />
+        <di:waypoint x="285" y="210" />
+        <di:waypoint x="480" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_from_task_multi_group_di" bpmnElement="flow_from_task_multi_group">
+        <di:waypoint x="620" y="210" />
+        <di:waypoint x="785" y="210" />
+        <di:waypoint x="785" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="task_group_and_user_di" bpmnElement="task_group_and_user">
+        <dc:Bounds x="480" y="280" width="140" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_task_group_and_user_di" bpmnElement="flow_to_task_group_and_user">
+        <di:waypoint x="285" y="135" />
+        <di:waypoint x="285" y="310" />
+        <di:waypoint x="480" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_from_task_group_and_user_di" bpmnElement="flow_from_task_group_and_user">
+        <di:waypoint x="620" y="310" />
+        <di:waypoint x="785" y="310" />
+        <di:waypoint x="785" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="task_literal_comma_group_di" bpmnElement="task_literal_comma_group">
+        <dc:Bounds x="480" y="380" width="140" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_task_literal_comma_group_di" bpmnElement="flow_to_task_literal_comma_group">
+        <di:waypoint x="285" y="135" />
+        <di:waypoint x="285" y="410" />
+        <di:waypoint x="480" y="410" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_from_task_literal_comma_group_di" bpmnElement="flow_from_task_literal_comma_group">
+        <di:waypoint x="620" y="410" />
+        <di:waypoint x="785" y="410" />
+        <di:waypoint x="785" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="task_colon_name_di" bpmnElement="task_colon_name">
+        <dc:Bounds x="480" y="480" width="140" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_task_colon_name_di" bpmnElement="flow_to_task_colon_name">
+        <di:waypoint x="285" y="135" />
+        <di:waypoint x="285" y="510" />
+        <di:waypoint x="480" y="510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_from_task_colon_name_di" bpmnElement="flow_from_task_colon_name">
+        <di:waypoint x="620" y="510" />
+        <di:waypoint x="785" y="510" />
+        <di:waypoint x="785" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="task_unknown_name_di" bpmnElement="task_unknown_name">
+        <dc:Bounds x="480" y="580" width="140" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_task_unknown_name_di" bpmnElement="flow_to_task_unknown_name">
+        <di:waypoint x="285" y="135" />
+        <di:waypoint x="285" y="610" />
+        <di:waypoint x="480" y="610" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_from_task_unknown_name_di" bpmnElement="flow_from_task_unknown_name">
+        <di:waypoint x="620" y="610" />
+        <di:waypoint x="785" y="610" />
+        <di:waypoint x="785" y="135" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

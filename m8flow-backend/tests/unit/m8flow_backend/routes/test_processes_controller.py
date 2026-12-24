@@ -84,6 +84,11 @@ def test_versioned_model_publishes_and_restores_saved_drafts(client, db_session,
     from m8flow_core.models.process_instance import ProcessInstanceModel
 
     _seed_catalog(tmp_path, monkeypatch, tenant_id="t1")
+    lane_checks = []
+    monkeypatch.setattr(
+        "m8flow_backend.routes.processes_controller.unknown_lane_groups",
+        lambda tenant_id, xml: lane_checks.append((tenant_id, xml)) or ["Ghost"],
+    )
     _, token = _login_user(
         client, db_session, username="version-editor", groups=["t1:editor"], tenant_id="t1", seed_permissions=True,
     )
@@ -112,6 +117,8 @@ def test_versioned_model_publishes_and_restores_saved_drafts(client, db_session,
     assert published.status_code == 200, published.json
     assert published.json["published_version"] == 1
     assert published.json["draft_version"] is None
+    assert published.json["lane_warnings"] == ["Ghost"]
+    assert lane_checks[0][0] == "t1" and b"<" in lane_checks[0][1]
     first = start_and_check("Task", 1)
     xml = client.get(file_path, headers=headers).data
     saved = client.put(file_path, headers=revision(published), content_type="application/octet-stream",
@@ -119,6 +126,9 @@ def test_versioned_model_publishes_and_restores_saved_drafts(client, db_session,
     assert saved.status_code == 200, saved.json
     assert saved.json["draft_version"] == 2
     assert saved.json["has_unpublished_changes"] is True
+    # Saving a BPMN file warns about unmatched lane names too, not only publish.
+    assert saved.json["lane_warnings"] == ["Ghost"]
+    assert lane_checks[-1] == ("t1", xml.replace(b'name="Task"', b'name="Second"'))
     unchanged = client.put(file_path, headers=revision(saved), content_type="application/octet-stream",
                            data=xml.replace(b'name="Task"', b'name="Second"'))
     assert unchanged.json["working_revision"] == saved.json["working_revision"]

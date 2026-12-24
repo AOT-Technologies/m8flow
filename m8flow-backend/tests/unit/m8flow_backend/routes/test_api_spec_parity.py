@@ -25,8 +25,9 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # process-start variables, start_conditions, and the start route's 422 response;
 # the additive process model fact, conditional start and fact source endpoints;
 # additive process-instance cancel operation and event-row ``reason`` field, and
-# the ``has_failed_cancel`` field on instance details and list rows and its list filter.
-_LEGACY_V1_CONTRACT_SHA256 = "49c9a7aff31d0424ed248f09050429d22627f042c4367caf18b552180fd59882"
+# the ``has_failed_cancel`` field on instance details and list rows and its list filter,
+# and the optional lane_warnings property on the publish and file save responses.
+_LEGACY_V1_CONTRACT_SHA256 = "503e9327a36d9971593c44233359858953b3d19d715d8c97d976f1dcfd99ead6"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

@@ -548,6 +548,8 @@ export type ProcessModelIdentity = ProcessModelVersionState & {
   group_id: string;
   group_display_name: string;
   status: ProcessModelStatus;
+  /** Publish only: lane names that match no directory group or member of the tenant. */
+  lane_warnings?: string[];
 };
 
 export type ProcessModelCreateInput = {
@@ -837,6 +839,8 @@ export type ProcessModelFileSaveResult = ProcessModelVersionState & {
   name: string;
   size_bytes: number;
   updated_at: string;
+  /** Saved BPMN files: lane names that match no directory group or member of the tenant. */
+  lane_warnings?: string[];
 };
 
 /** Saves raw file content back to an existing process model file. */

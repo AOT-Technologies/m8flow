@@ -75,6 +75,7 @@
     "paused": "Em pausa"
   },
   "modelVersions": {
+    "laneGroupsMissing": "Nomes de raia que não correspondem a nenhum grupo ou utilizador: {{groups}}. As tarefas nestas raias ficarão sem responsável.",
     "history": "Histórico de versões",
     "historyDescription": "Consulte o rascunho e as versões anteriormente publicadas deste processo.",
     "version": "V{{version}}",

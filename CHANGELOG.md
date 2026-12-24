@@ -32,6 +32,8 @@ after you upgrade.
 
 ### Fixed
 
+* A lane can list several groups or users, separated by commas, such as `Approvers, Finance, bob`. Its tasks go to the members of every listed group and to every listed user; before, a lane that listed more than one group assigned its tasks to nobody. Saving or publishing a BPMN file returns `lane_warnings` with the lane names that match no group or user of the tenant, and the designer shows them. Assignment needs an `m8flow-core` release that includes this fix. See [Lanes and task owners](docs/reference/bpmn-support.md#lanes-and-task-owners).
+
 * The backend uses `m8flow-core` 1.1.0b16. Files with one executable pool next to other pools publish and start as a single process again, and users named in `lane_owners` no longer join the lane's group. Run the host migration before restarting the services; see [the beta 16 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b16).
 
 * Since `m8flow-core` 1.1.0b14, a process that begins with a signal can contain Call Activities, and invalid timer-start `timeCycle` values are rejected on publish. Run the host migration before restarting the services; see [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).

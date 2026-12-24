@@ -390,6 +390,36 @@ A plain **task** (`bpmn:task`) waits for a person to submit it, even without
 a form. The task goes to the lane's group, or to the
 process initiator when there's no lane.
 
+### Lanes and task owners
+
+A lane's name says who can complete the tasks in it. Put one group name in
+the lane, or several groups or users separated by commas:
+
+| Lane name | Who can complete its tasks |
+|---|---|
+| `Approvers` | Members of the Approvers group |
+| `Approvers, Finance` | Members of Approvers and members of Finance |
+| `Approvers, bob` | Members of Approvers, and the user `bob` |
+| `Legal, Risk` | Members of a group literally named `Legal, Risk`, if one exists, plus members of Legal and of Risk |
+| *(no name, or no lane)* | The user who started the instance |
+
+How each comma-separated name is matched:
+
+- Spaces around a name and letter case don't matter. Empty names and repeats
+  are ignored.
+- A name is a **group** when a group with that name has members in the
+  tenant.
+- Otherwise, it's a **user** when a tenant member has that username or email
+  address.
+- Otherwise, it matches nothing. The task can still go to the other names in
+  the lane, and anyone who later joins a group with that name gets the open
+  task.
+
+Saving or publishing a BPMN file returns `lane_warnings`, and the designer
+shows them: "Lane names that match no group or user: ...". Fix the name, or
+create the group or user, before people need to work on those tasks. The
+check is advisory and never blocks a save or publish.
+
 Several task types take m8flow-specific settings in the properties panel:
 
 - **User task.** Binds to a form schema file (JSON Schema) and an optional UI

@@ -74,6 +74,7 @@
     "paused": "Keskeytetty"
   },
   "modelVersions": {
+    "laneGroupsMissing": "Kaistojen nimet, jotka eivät vastaa mitään ryhmää tai käyttäjää: {{groups}}. Näiden kaistojen tehtävillä ei ole omistajaa.",
     "history": "Versiohistoria",
     "historyDescription": "Tarkastele tämän prosessin luonnosta ja aiemmin julkaistuja versioita.",
     "version": "V{{version}}",

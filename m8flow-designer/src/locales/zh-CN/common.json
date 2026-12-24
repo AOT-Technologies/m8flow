@@ -74,6 +74,7 @@
     "paused": "已暂停"
   },
   "modelVersions": {
+    "laneGroupsMissing": "以下泳道名称未匹配任何组或用户：{{groups}}。这些泳道中的任务将没有负责人。",
     "history": "版本历史",
     "historyDescription": "查看此流程的草稿和以前发布的版本。",
     "version": "V{{version}}",

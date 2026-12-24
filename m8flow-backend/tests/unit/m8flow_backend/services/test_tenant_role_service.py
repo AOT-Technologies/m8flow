@@ -19,6 +19,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -524,3 +525,90 @@ def test_group_role_grant_and_revoke_are_idempotent(_create_group_seams, monkeyp
 
     assert directory.set_group_roles_calls == [["reviewer"], ["reviewer"]]
     assert granted["mapped_roles"] == revoked["mapped_roles"] == ["reviewer"]
+
+
+_LANES_BPMN = b"""<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="p">
+    <bpmn:laneSet id="ls">
+      <bpmn:lane id="l0" />
+      <bpmn:lane id="l1" name="Approvers, finance" />
+      <bpmn:lane id="l2" name=" Ghost ,Approvers" />
+    </bpmn:laneSet>
+  </bpmn:process>
+</bpmn:definitions>"""
+
+
+def _stub_directory(monkeypatch, groups, members=()):
+    monkeypatch.setattr(roles, "_organization_for_tenant", lambda tenant_id: (None, "org-1"))
+    directory = SimpleNamespace(
+        list_groups=lambda tenant_ref: [Group(identifier=g) for g in groups],
+        list_members=lambda *, tenant_ref, query, limit: [
+            member for member in members if query in f"{member.username} {member.email}".casefold()
+        ],
+    )
+    monkeypatch.setattr(roles, "_directory_admin", lambda: directory)
+
+
+def test_unknown_lane_groups_lists_lane_parts_with_no_directory_group(monkeypatch):
+    _stub_directory(monkeypatch, ["Approvers", "/org/Finance"])
+
+    assert roles.unknown_lane_groups("t1", _LANES_BPMN) == ["Ghost"]
+
+
+def test_unknown_lane_groups_skips_whole_name_groups_and_tenant_users(monkeypatch):
+    bpmn = b"""<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="p">
+    <bpmn:laneSet id="ls">
+      <bpmn:lane id="l1" name="Legal, Risk" />
+      <bpmn:lane id="l2" name="Approvers, Bob" />
+      <bpmn:lane id="l3" name="Approvers, carol@example.com, Ghost" />
+    </bpmn:laneSet>
+  </bpmn:process>
+</bpmn:definitions>"""
+    members = [
+        SimpleNamespace(username="bob", email="bob@example.com"),
+        SimpleNamespace(username="carol", email="carol@example.com"),
+        SimpleNamespace(username="ghostwriter", email=None),
+    ]
+    _stub_directory(monkeypatch, ["Approvers", "Legal, Risk"], members)
+
+    assert roles.unknown_lane_groups("t1", bpmn) == ["Ghost"]
+
+
+def test_sample_multi_group_lanes_reports_only_the_unknown_name(monkeypatch):
+    sample = Path(__file__).parents[3] / "fixtures" / "multi_group_lanes.bpmn"
+    _stub_directory(
+        monkeypatch,
+        ["Approvers", "Finance", "Legal, Risk", "Billing: West"],
+        [SimpleNamespace(username="bob", email="bob@example.com")],
+    )
+
+    assert roles.unknown_lane_groups("t1", sample.read_bytes()) == ["ghost"]
+
+
+def test_unknown_lane_groups_skips_the_directory_without_named_lanes(monkeypatch):
+    def boom():
+        raise AssertionError("directory must not be called")
+
+    monkeypatch.setattr(roles, "_directory_admin", boom)
+    monkeypatch.setattr(roles, "_organization_for_tenant", lambda tenant_id: boom())
+    bpmn = b"""<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <bpmn:process id="p"><bpmn:laneSet id="ls"><bpmn:lane id="l0" /></bpmn:laneSet></bpmn:process>
+</bpmn:definitions>"""
+
+    assert roles.unknown_lane_groups("t1", bpmn) == []
+
+
+def test_unknown_lane_groups_is_empty_when_the_directory_fails(monkeypatch, caplog):
+    def boom(tenant_id):
+        raise ApiError("organization_not_found", "missing\nforged error", 404)
+
+    monkeypatch.setattr(roles, "_organization_for_tenant", boom)
+
+    assert roles.unknown_lane_groups("t1\r\nforged log", _LANES_BPMN) == []
+    records = [record for record in caplog.records if record.name == roles.__name__]
+    assert [record.getMessage() for record in records] == ["Lane group check skipped for tenant t1forged log"]
+    assert records[0].exc_info is None

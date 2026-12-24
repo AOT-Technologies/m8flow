@@ -294,6 +294,27 @@ describe('ProcessModelModelerPage file chrome', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('failed: 400');
     expect(draft).toHaveValue(unsavedXml);
   });
+  it('warns on save about lane names that match no group or user, and clears the warning once fixed', async () => {
+    const fetchMock = stubFetch();
+    const defaultFetch = fetchMock.getMockImplementation()!;
+    let laneWarnings = ['ghost'];
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).includes('/files/') && init?.method === 'PUT') {
+        return jsonResponse({ lane_warnings: laneWarnings });
+      }
+      return defaultFetch(input, init);
+    });
+    renderModeler(EDITOR_CONTEXT);
+    const draft = await screen.findByLabelText('Canvas draft');
+    fireEvent.change(draft, { target: { value: '<bpmn:definitions>lanes</bpmn:definitions>' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Lane names that match no group or user: ghost\./)).toBeInTheDocument();
+
+    laneWarnings = [];
+    fireEvent.change(draft, { target: { value: '<bpmn:definitions>fixed</bpmn:definitions>' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByText(/Lane names that match no group or user/)).not.toBeInTheDocument());
+  });
   afterEach(() => {
     canvasStub.onFetchConnectorProfiles = undefined;
     canvasStub.onLaunchCallActivityEditor = undefined;

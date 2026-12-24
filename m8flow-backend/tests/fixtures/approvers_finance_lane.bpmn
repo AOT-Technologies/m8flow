@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions
+    xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    targetNamespace="http://m8flow.example/bpmn">
+  <bpmn:collaboration id="collaboration">
+    <bpmn:participant id="participant" processRef="approvers_finance_lane" />
+  </bpmn:collaboration>
+  <bpmn:process id="approvers_finance_lane" name="Approvers Finance Lane" isExecutable="true">
+    <bpmn:laneSet id="lanes">
+      <bpmn:lane id="lane_requester">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>submit</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_approvers" name="Approvers, Finance">
+        <bpmn:flowNodeRef>approve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="Start" />
+    <bpmn:userTask id="submit" name="Submit Request" />
+    <bpmn:userTask id="approve" name="Approve Request" />
+    <bpmn:endEvent id="end" name="End" />
+    <bpmn:sequenceFlow id="flow1" sourceRef="start" targetRef="submit" />
+    <bpmn:sequenceFlow id="flow2" sourceRef="submit" targetRef="approve" />
+    <bpmn:sequenceFlow id="flow3" sourceRef="approve" targetRef="end" />
+  </bpmn:process>
+</bpmn:definitions>

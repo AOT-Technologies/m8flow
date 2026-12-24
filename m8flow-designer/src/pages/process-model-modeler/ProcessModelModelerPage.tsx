@@ -194,6 +194,7 @@ export default function ProcessModelModelerPage() {
   );
   const [lifecycleBusy, setLifecycleBusy] = useState<'publishing' | 'starting' | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [laneWarning, setLaneWarning] = useState<string | null>(null);
   const [startedWhileEditing, setStartedWhileEditing] = useState<number | null>(null);
   const [versionFeedback, setVersionFeedback] = useState('');
 
@@ -507,6 +508,9 @@ export default function ProcessModelModelerPage() {
       );
       fileRevision.current = result.working_revision ?? undefined;
       updateVersion(result);
+      setLaneWarning(result.lane_warnings?.length
+        ? t('common.modelVersions.laneGroupsMissing', { groups: result.lane_warnings.join(', ') })
+        : null);
       const stillDirty = canvasRef.current.markSaved(baseline);
       setSavePhase(stillDirty ? 'dirty' : 'saved');
     } catch (err) {
@@ -515,7 +519,7 @@ export default function ProcessModelModelerPage() {
       setSavePhase('error');
       setTimeout(() => setSavePhase('dirty'), ERROR_FLASH_MS);
     }
-  }, [modifiedId, file, effectiveTenantId, canManageCatalog, updateVersion]);
+  }, [modifiedId, file, effectiveTenantId, canManageCatalog, updateVersion, t]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -637,12 +641,16 @@ export default function ProcessModelModelerPage() {
   async function handlePublish() {
     setLifecycleBusy('publishing');
     setLifecycleError(null);
+    setLaneWarning(null);
     try {
       const revision = fileRevision.current ?? revisionRef.current;
       const identity = revision && modelStatus !== 'paused'
         ? await publishProcessModel(modifiedId, revision, effectiveTenantId)
         : await updateProcessModel(modifiedId, { status: 'published' }, effectiveTenantId, revision);
       setModelStatus(normalizeProcessModelStatus(identity.status ?? 'published'));
+      if (identity.lane_warnings?.length) {
+        setLaneWarning(t('common.modelVersions.laneGroupsMissing', { groups: identity.lane_warnings.join(', ') }));
+      }
       setTimerStartSchedules(null);
       try {
         const detail = await fetchProcessModelDetail(modifiedId, tenantId);
@@ -835,6 +843,13 @@ export default function ProcessModelModelerPage() {
         <p className="flex-none px-6 pt-3 text-sm text-destructive" role="alert">
           {lifecycleError}
         </p>
+      ) : null}
+      {laneWarning ? (
+        <div className="min-w-0 flex-none px-6">
+          <Alert tone="warning" className="mt-3 min-w-0 [overflow-wrap:anywhere]">
+            {laneWarning}
+          </Alert>
+        </div>
       ) : null}
 
       {/* `isolate`: diagram-js draws its context pad at z-index 100

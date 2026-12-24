@@ -75,6 +75,7 @@
     "paused": "En pause"
   },
   "modelVersions": {
+    "laneGroupsMissing": "Noms de couloir ne correspondant à aucun groupe ni utilisateur : {{groups}}. Les tâches de ces couloirs n’auront pas de propriétaire.",
     "history": "Historique des versions",
     "historyDescription": "Consultez le brouillon et les versions précédemment publiées de ce processus.",
     "version": "V{{version}}",
