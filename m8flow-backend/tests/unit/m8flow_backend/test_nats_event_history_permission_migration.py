@@ -180,13 +180,15 @@ def test_upgrade_on_postgres_revokes_seeded_tenant_admin_event_history(tmp_path,
     cfg = Config()
     cfg.set_main_option("script_location", str(_MIGRATION_PATH.parents[1]))
     command.upgrade(cfg, "head")
-    command.downgrade(cfg, _migration_module().down_revision)
-
     engine = sa.create_engine(database_uri)
+    # The current tenant ORM maps columns that do not exist at the old revision.
+    with Session(engine) as session, session.begin():
+        identity.ensure_tenant(session, tenant_id="nats_permissions", slug="nats_permissions")
+
+    command.downgrade(cfg, _migration_module().down_revision)
     old_seed = tmp_path / "pre-event-history-restriction.yml"
     old_seed.write_text(_PRE_EVENT_HISTORY_RESTRICTION_GRANTS, encoding="utf-8")
     with Session(engine) as session:
-        identity.ensure_tenant(session, tenant_id="nats_permissions", slug="nats_permissions")
         identity.import_yaml(session, tenant_id="nats_permissions", yaml_path=str(old_seed))
         session.commit()
     events = {("nats_permissions:tenant-admin", "/m8flow/nats/events"), ("nats_permissions:tenant-admin", "/m8flow/nats/events/%")}
