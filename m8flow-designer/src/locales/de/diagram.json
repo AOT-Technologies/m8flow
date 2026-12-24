@@ -395,7 +395,7 @@
   "Manual task": "Manuelle Aufgabe",
   "Manual Task": "Manuelle Aufgabe",
   "Max manual retries": "Maximale manuelle Wiederholungen",
-  "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.": "Maximale Anzahl zus?tzlicher manueller Versuche f?r diese Aufgabe. Leer lassen, um den Systemstandard ({count}) zu verwenden; 0 deaktiviert manuelle Wiederholungen.",
+  "Maximum additional manual attempts for this task. Leave empty to use the system default ({count}); 0 disables manual retry.": "Maximale Anzahl zusätzlicher manueller Versuche für diese Aufgabe. Leer lassen, um den Systemstandard ({count}) zu verwenden; 0 deaktiviert manuelle Wiederholungen.",
   "Match none": "Keinem Wert entsprechen",
   "Match one": "Einem Wert entsprechen",
   "Matching Conditions": "Abgleichsbedingungen",

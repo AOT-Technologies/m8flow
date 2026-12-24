@@ -80,7 +80,40 @@
       "suspend": "挂起",
       "resume": "恢复"
     },
-    "retry": { "title": "Failed task retry", "task": "Failed task: {{task}}", "action": "Retry task", "loading": "Checking retry availability…", "loadError": "Could not load retry availability", "actionError": "Could not retry the failed task", "refreshError": "???????????????????????????????????", "unavailable": "This task run cannot be retried.", "count": "{{used}} of {{limit}} manual retries used ({{remaining}} remaining)", "history": "Retry attempt history", "attempt": "Attempt {{number}}: {{outcome}} at {{started}}", "retrying": "Retrying…", "confirmTitle": "Retry this task?", "confirmDescription": "The failed task will run again in this process instance. External effects from the previous attempt may happen again.", "outcomes": { "running": "running", "succeeded": "succeeded", "failed": "failed" }, "reasons": { "process_not_in_error": "The process instance is no longer in Error.", "workflow_state_missing": "The workflow state required for retry is unavailable.", "task_run_unknown": "This task execution could not be found.", "task_run_not_currently_failed": "This task execution is no longer the failed task.", "multiple_failed_runs": "More than one failed execution needs review before retrying.", "unsupported_task_type": "Only failed Service Tasks and Script Tasks can be retried.", "definition_unavailable": "The process definition required for retry is unavailable.", "retry_limit_reached": "The manual retry limit has been reached.", "checkpoint_missing": "The saved task checkpoint required for retry is unavailable.", "checkpoint_invalid": "The saved task checkpoint cannot be used for retry." } },
+    "retry":       {
+        "title": "重试失败的任务",
+        "task": "失败的任务：{{task}}",
+        "action": "重试任务",
+        "loading": "正在检查是否可重试?",
+        "loadError": "无法加载重试状态",
+        "actionError": "无法重试失败的任务",
+        "refreshError": "重试请求已处理，但无法刷新流程实例。请重新加载页面以查看当前状态。",
+        "unavailable": "无法重试此任务执行。",
+        "count": "已使用 {{used}}/{{limit}} 次手动重试（剩余 {{remaining}} 次）",
+        "history": "重试记录",
+        "attempt": "第 {{number}} 次尝试：{{outcome}}，时间 {{started}}",
+        "retrying": "正在重试?",
+        "confirmTitle": "重试此任务？",
+        "confirmDescription": "失败的任务将在同一流程实例中重新运行。上次尝试的外部效果可能会再次发生。",
+        "outcomes": {
+          "running": "运行中",
+          "succeeded": "成功",
+          "failed": "失败"
+        },
+        "reasons": {
+          "process_not_in_error": "流程实例已不处于错误状态。",
+          "workflow_state_missing": "无法获取重试所需的工作流状态。",
+          "task_run_unknown": "未找到此任务执行记录。",
+          "task_run_not_currently_failed": "此任务执行已不是当前失败的任务。",
+          "multiple_failed_runs": "重试前需要检查多个失败的任务执行。",
+          "unsupported_task_type": "只能重试失败的服务任务和脚本任务。",
+          "definition_unavailable": "无法获取重试所需的流程定义。",
+          "retry_limit_reached": "已达到手动重试次数上限。",
+          "retry_disabled": "此任务已禁用手动重试。",
+          "checkpoint_missing": "无法获取重试所需的已保存检查点。",
+          "checkpoint_invalid": "无法使用已保存的检查点进行重试。"
+        }
+      },
     "meta": {
       "updated": "更新时间",
       "lastMilestone": "最近里程碑",

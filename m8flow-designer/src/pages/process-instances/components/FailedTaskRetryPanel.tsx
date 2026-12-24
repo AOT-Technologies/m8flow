@@ -127,7 +127,7 @@ export function FailedTaskRetryPanel({ instanceId, tenantId, task, onRetried }: 
       {refreshError ? <Alert tone="error" className="mt-3">{refreshError}</Alert> : null}
       {!loading && availability && !availability.available ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          {t(`processInstances.detail.retry.reasons.${availability.reason ?? 'unavailable'}`, {
+          {t(`processInstances.detail.retry.reasons.${availability.attempt_limit === 0 ? 'retry_disabled' : availability.reason ?? 'unavailable'}`, {
             defaultValue: t('processInstances.detail.retry.unavailable'),
           })}
         </p>

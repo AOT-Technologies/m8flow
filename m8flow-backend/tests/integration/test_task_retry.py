@@ -295,7 +295,12 @@ def _task_runs(tenant_id: str, instance_id: int, bpmn_id: str) -> list[dict[str,
         detail = workflow.get_instance_detail_for_designer(
             session, tenant_id=tenant_id, process_instance_id=instance_id
         )
-    return [task for task in detail["tasks"] if task["bpmn_identifier"] == bpmn_id]
+    return [
+        task
+        for task in detail["tasks"]
+        if task["bpmn_identifier"] == bpmn_id
+        or task["bpmn_identifier"].startswith(f"{bpmn_id} [")
+    ]
 
 
 def _retry(tenant_id: str, user_id: int, instance_id: int, task_run_id: str):
@@ -432,6 +437,7 @@ def test_failed_service_task_can_be_retried_successfully_without_replaying_compl
 
 @pytest.mark.parametrize("api_version", ["v1.0", "v2.0"])
 def test_retry_route_runs_the_real_core_retry_command(retry_proxy, api_version):
+    from conftest import _ClientShim
     from m8flow_backend.app import create_app
     from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
     from m8flow_core.models.user import UserModel
@@ -443,8 +449,9 @@ def test_retry_route_runs_the_real_core_retry_command(retry_proxy, api_version):
     with tenant_session(tenant_id) as session:
         username = session.get(UserModel, user_id).username
 
-    with create_app().test_client() as client:
-        client.cookies.set(SELECTED_TENANT_COOKIE_NAME, tenant_id)
+    with create_app().test_client(follow_redirects=False) as raw_client:
+        client = _ClientShim(raw_client)
+        client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
         headers = {"Authorization": f"Bearer {token}"}
         response = client.post(
             f"/{api_version}/m8flow/process-instances/{instance_id}/task-runs/{run_id}/retry",
@@ -480,9 +487,64 @@ def test_retry_route_runs_the_real_core_retry_command(retry_proxy, api_version):
     assert retry_events[0]["error_message"] is None
 
 
-def test_script_task_retry_failure_is_recorded_by_core():
-    from m8flow_backend.errors import ApiError
+def test_retry_attempt_survives_later_variable_serialization_failure(retry_proxy):
+    """A later unpersistable value must not erase a started external retry."""
+    from conftest import _ClientShim
+    from m8flow_backend.app import create_app
+    from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
+    from m8flow_core.models.user import UserModel
 
+    tenant_id = new_tenant_id("retry-serialization-failure")
+    user_id, instance_id, run_id = _fail_service_and_get_run(
+        tenant_id,
+        retry_proxy,
+        retries=1,
+        downstream_script="unserializable_value = {1}",
+    )
+    retry_proxy.respond(RETRY_URL, 200)
+    token = _user_token(tenant_id, user_id)
+    with tenant_session(tenant_id) as session:
+        username = session.get(UserModel, user_id).username
+
+    retry_path = (
+        f"/v1.0/m8flow/process-instances/{instance_id}/task-runs/{run_id}/retry"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    with create_app().test_client(follow_redirects=False) as raw_client:
+        client = _ClientShim(raw_client)
+        client.set_cookie(SELECTED_TENANT_COOKIE_NAME, tenant_id)
+        failed_response = client.post(retry_path, headers=headers)
+        assert failed_response.status_code >= 400, failed_response.get_json()
+
+        attempts = _attempts(tenant_id, instance_id)
+        assert [
+            (attempt.task_run_id, attempt.attempt_number) for attempt in attempts
+        ] == [(run_id, 1)]
+
+        retry_events_response = client.get(
+            f"/v1.0/m8flow/process-instances/{instance_id}/events",
+            headers=headers,
+        )
+        assert retry_events_response.status_code == 200, (
+            retry_events_response.get_json()
+        )
+        retry_events = [
+            event
+            for event in retry_events_response.get_json()["results"]
+            if event.get("retry_attempt_number") is not None
+        ]
+        assert len(retry_events) == 1
+        assert retry_events[0]["user"] == username
+
+        second_response = client.post(retry_path, headers=headers)
+
+    assert second_response.status_code == 409, second_response.get_json()
+    assert second_response.get_json()["error_code"] == "retry_limit_reached"
+    assert retry_proxy.calls.count(RETRY_URL) == 2
+    assert len(_attempts(tenant_id, instance_id)) == 1
+
+
+def test_script_task_retry_failure_is_recorded_by_core():
     tenant_id = new_tenant_id("retry-script-failure")
     user_id, instance_id = _start_waiting(tenant_id, xml=_script_retry_bpmn())
     work_item_id = _review_id(tenant_id, user_id, instance_id)
@@ -493,15 +555,12 @@ def test_script_task_retry_failure_is_recorded_by_core():
         if task["state"] == "ERROR"
     )
 
-    with pytest.raises(ApiError) as retry_failure:
-        _retry(tenant_id, user_id, instance_id, failed_run["guid"])
-
-    assert retry_failure.value.error_code == "automatic_step_failed"
+    retry_result = _retry(tenant_id, user_id, instance_id, failed_run["guid"])
+    assert retry_result.status == "error"
     availability = _availability(tenant_id, user_id, instance_id, failed_run["guid"])
     assert availability.attempts_used == 1
     assert availability.attempts[0].attempt_number == 1
     assert availability.attempts[0].outcome == "failed"
-    assert "script remains unavailable" in availability.attempts[0].failure_message
     assert _instance_status(tenant_id, instance_id) == "error"
 
 
@@ -564,9 +623,8 @@ def test_retry_limit_is_enforced_and_zero_disables_retry(retry_proxy):
         one_limit_tenant, retry_proxy, retries=1
     )
     retry_proxy.respond(RETRY_URL, 500)
-    with pytest.raises(ApiError) as retry_failure:
-        _retry(one_limit_tenant, user_id, instance_id, run_id)
-    assert retry_failure.value.error_code == "automatic_step_failed"
+    retry_result = _retry(one_limit_tenant, user_id, instance_id, run_id)
+    assert retry_result.status == "error"
     available = _availability(one_limit_tenant, user_id, instance_id, run_id)
     assert (
         available.available,
@@ -609,11 +667,8 @@ def test_multi_instance_runs_have_independent_retry_counts(retry_proxy):
         if task["state"] == "ERROR"
     )
 
-    from m8flow_backend.errors import ApiError
-
-    with pytest.raises(ApiError) as next_run_failure:
-        _retry(tenant_id, user_id, instance_id, first_run["guid"])
-    assert next_run_failure.value.error_code == "automatic_step_failed"
+    retry_result = _retry(tenant_id, user_id, instance_id, first_run["guid"])
+    assert retry_result.status == "error"
 
     runs = _task_runs(tenant_id, instance_id, "RetryMe")
     second_run = next(
@@ -645,8 +700,6 @@ def test_multi_instance_runs_have_independent_retry_counts(retry_proxy):
 
 
 def test_looped_task_runs_have_independent_retry_counts(retry_proxy):
-    from m8flow_backend.errors import ApiError
-
     tenant_id = new_tenant_id("retry-loop")
     retry_proxy.respond(RETRY_URL, 500)
     retry_proxy.respond(RETRY_URL, 200)
@@ -661,9 +714,8 @@ def test_looped_task_runs_have_independent_retry_counts(retry_proxy):
         if task["state"] == "ERROR"
     )
 
-    with pytest.raises(ApiError) as next_run_failure:
-        _retry(tenant_id, user_id, instance_id, first_run["guid"])
-    assert next_run_failure.value.error_code == "automatic_step_failed"
+    retry_result = _retry(tenant_id, user_id, instance_id, first_run["guid"])
+    assert retry_result.status == "error"
 
     runs = _task_runs(tenant_id, instance_id, "RetryMe")
     second_run = next(

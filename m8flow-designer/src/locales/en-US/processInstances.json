@@ -87,7 +87,7 @@
       "loading": "Checking retry availability…",
       "loadError": "Could not load retry availability",
       "actionError": "Could not retry the failed task",
-      "refreshError": "Task retry succeeded, but the process instance could not be refreshed. Reload the page to verify its current state.",
+        "refreshError": "The retry request completed, but the process instance could not be refreshed. Reload the page to verify its current state.",
       "unavailable": "This task run cannot be retried.",
       "count": "{{used}} of {{limit}} manual retries used ({{remaining}} remaining)",
       "history": "Retry attempt history",
@@ -109,6 +109,7 @@
         "unsupported_task_type": "Only failed Service Tasks and Script Tasks can be retried.",
         "definition_unavailable": "The process definition required for retry is unavailable.",
         "retry_limit_reached": "The manual retry limit has been reached.",
+        "retry_disabled": "Manual retry is disabled for this task.",
         "checkpoint_missing": "The saved task checkpoint required for retry is unavailable.",
         "checkpoint_invalid": "The saved task checkpoint cannot be used for retry."
       }

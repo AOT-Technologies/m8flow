@@ -479,6 +479,7 @@ def retry_process_instance(process_instance_id: int):
 )
 def get_task_retry_availability(process_instance_id: int, task_run_id: str):
     """Return whether one failed task run can be retried and its attempt history."""
+    task_run_id = task_run_id.lower()
     user = require_current_user()
     session = g.db_session
     tenant_id = require_tenant_id(user)
@@ -532,6 +533,7 @@ def get_task_retry_availability(process_instance_id: int, task_run_id: str):
 )
 def retry_failed_task_run(process_instance_id: int, task_run_id: str):
     """Retry a specific failed task run in the existing process instance."""
+    task_run_id = task_run_id.lower()
     user = require_current_user()
     session = g.db_session
     tenant_id = require_tenant_id(user)
