@@ -22,6 +22,8 @@
     "userInputRequired": "Vyžaduje vstup uživatele",
     "suspended": "Pozastaveno",
     "terminated": "Ukončeno",
+    "cancelling": "Ruší se",
+    "cancelled": "Zrušeno",
     "notStarted": "Nespuštěno"
   },
   "list": {
@@ -78,6 +80,7 @@
     "noMessages": "Pro tuto instanci procesu nebyly zaznamenány žádné zprávy.",
     "actions": {
       "terminate": "Ukončit",
+      "cancel": "Zrušit instanci",
       "retry": "Zopakovat kompenzaci",
       "suspend": "Pozastavit",
       "resume": "Obnovit"
@@ -98,6 +101,12 @@
     "terminateConfirm": {
       "title": "Ukončit instanci procesu?",
       "description": "Tuto akci nelze vrátit zpět."
+    },
+    "cancelConfirm": {
+      "title": "Zrušit instanci procesu?",
+      "description": "Dokončená práce s kroky pro vrácení se vrátí, od nejnovější, a instance pak skončí jako Zrušeno. Tuto akci nelze vrátit.",
+      "reasonLabel": "Důvod (nepovinné)",
+      "keep": "Nechat běžet"
     }
   },
   "openTasks": {
@@ -129,6 +138,7 @@
     "anyTaskType": "Libovolný typ úlohy",
     "hasError": "Událost obsahuje chybu",
     "viewStateWhenCompleted": "Zobrazit stav v okamžiku dokončení úlohy",
+    "cancelReason": "Důvod: {{reason}}",
     "errorDetails": {
       "title": "Podrobnosti chyby události",
       "taskId": "ID úlohy",

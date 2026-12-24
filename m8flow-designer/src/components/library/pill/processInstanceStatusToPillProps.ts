@@ -33,6 +33,8 @@ const STATUS_CONFIG: Record<string, { labelKey: ParseKeys; tone: PillTone; dot: 
   waiting: { labelKey: "common.instanceStatus.waiting", tone: "muted", dot: false },
   suspended: { labelKey: "common.instanceStatus.suspended", tone: "muted", dot: false },
   terminated: { labelKey: "common.instanceStatus.terminated", tone: "muted", dot: false },
+  cancelling: { labelKey: "common.instanceStatus.cancelling", tone: "warning", dot: false },
+  cancelled: { labelKey: "common.instanceStatus.cancelled", tone: "muted", dot: false },
   not_started: { labelKey: "common.instanceStatus.notStarted", tone: "muted", dot: false },
 }
 

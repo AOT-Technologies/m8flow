@@ -34,6 +34,7 @@ export const permissionCheckTargets = {
   resumeProcessInstances: ['/process-instances/{id}/resume', 'POST'],
   retryProcessInstances: ['/process-instances/{id}/retry', 'POST'],
   terminateProcessInstances: ['/process-instances/{id}/terminate', 'POST'],
+  cancelProcessInstances: ['/process-instances/{id}/cancel', 'POST'],
   deleteProcessInstances: ['/process-instances/{id}', 'DELETE'],
   readMcpConnection: ['/m8flow/mcp-connection', 'GET'],
   readMessages: ['/messages', 'GET'],

@@ -23,8 +23,10 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # manual_start_available and collaborationCorrelationKey, task assignment
 # filters, response fields and assignees/assignment-action routes, optional
 # process-start variables, start_conditions, and the start route's 422 response;
-# and the additive process model fact, conditional start and fact source endpoints.
-_LEGACY_V1_CONTRACT_SHA256 = "748eb371d1ee037c19150752ea3c397d90a88311906bfbb9352ec7f70c1dcaaf"
+# the additive process model fact, conditional start and fact source endpoints;
+# additive process-instance cancel operation and event-row ``reason`` field, and
+# the ``has_failed_cancel`` field on instance details and list rows and its list filter.
+_LEGACY_V1_CONTRACT_SHA256 = "49c9a7aff31d0424ed248f09050429d22627f042c4367caf18b552180fd59882"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

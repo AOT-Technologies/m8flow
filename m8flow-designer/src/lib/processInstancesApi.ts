@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { apiFetch, apiGet } from './api';
+import { apiFetch, apiGet, apiPost } from './api';
 
 /**
  * Client for m8flow-backend's `/m8flow/process-instances*` routes.
@@ -216,6 +216,8 @@ export type ProcessInstanceEventRow = {
   user: string;
   occurred_at: string | null;
   error_message: string | null;
+  /** Cancel reason, on process_instance_cancel_requested rows only. */
+  reason?: string | null;
 };
 
 export type ProcessInstanceEventFilters = {
@@ -363,7 +365,7 @@ export function fetchProcessInstanceCompletedTasks(
   }));
 }
 
-export type ProcessInstanceLifecycleAction = 'suspend' | 'resume' | 'terminate' | 'retry';
+export type ProcessInstanceLifecycleAction = 'suspend' | 'resume' | 'terminate' | 'cancel' | 'retry';
 
 export type ProcessInstanceLifecycleResult = {
   id: number;
@@ -383,8 +385,10 @@ export async function postProcessInstanceLifecycle(
   id: number,
   action: ProcessInstanceLifecycleAction,
   tenantId?: string | null,
+  body?: { reason?: string },
 ): Promise<ProcessInstanceLifecycleResult> {
   const path = processInstanceLifecyclePath(id, action, tenantId);
+  if (body) return apiPost<ProcessInstanceLifecycleResult>(path, body);
   const response = await apiFetch(path, { method: 'POST' });
   return (await response.json()) as ProcessInstanceLifecycleResult;
 }

@@ -188,3 +188,43 @@ def test_complete_requires_a_claim_and_a_second_completion_is_rejected():
     with tenant_session(tenant_id) as session:
         assert session.get(WorkItemModel, work_item_id).completed_by_user_id == submitter_id
     assert _status(tenant_id, instance_id) == "complete"
+
+
+def test_concurrent_cancels_keep_only_the_reason_that_took_effect():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel
+    from sqlalchemy import select
+
+    from m8flow_backend import workflow
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    tenant_id = new_tenant_id("cancel-race")
+    editor_id, _submitter_id, instance_id = _publish_and_start(tenant_id)
+    together = Barrier(2, timeout=10)
+
+    def cancel(reason: str) -> str:
+        with tenant_session(tenant_id) as session:
+            together.wait()
+            return workflow.cancel_instance(
+                session, tenant_id=tenant_id, process_instance_id=instance_id, user_id=editor_id, reason=reason
+            ).status
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(cancel, ["first", "second"])) == ["cancelled", "cancelled"]
+
+    with tenant_session(tenant_id) as session:
+        requested = session.scalars(
+            select(ProcessInstanceEventModel).where(
+                ProcessInstanceEventModel.process_instance_id == instance_id,
+                ProcessInstanceEventModel.event_type == "process_instance_cancel_requested",
+            )
+        ).all()
+        assert len(requested) == 1
+        reasons = session.scalars(
+            select(ProcessInstanceCancellationModel).where(
+                ProcessInstanceCancellationModel.process_instance_id == instance_id
+            )
+        ).all()
+        assert len(reasons) == 1

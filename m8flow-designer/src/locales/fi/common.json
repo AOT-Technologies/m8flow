@@ -63,6 +63,8 @@
     "waiting": "Odottaa",
     "suspended": "Jäädytetty",
     "terminated": "Lopetettu",
+    "cancelling": "Peruutetaan",
+    "cancelled": "Peruutettu",
     "notStarted": "Ei aloitettu"
   },
   "modelStatus": {
