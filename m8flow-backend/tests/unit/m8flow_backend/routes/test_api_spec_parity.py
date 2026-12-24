@@ -23,8 +23,9 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # manual_start_available and collaborationCorrelationKey, task assignment
 # filters, response fields and assignees/assignment-action routes, optional
 # process-start variables, start_conditions, the start route's 422 response,
+# the additive process model fact, conditional start and fact source endpoints,
 # and the optional lane_warnings property on the publish and file save responses.
-_LEGACY_V1_CONTRACT_SHA256 = "c01e98ded67f5d3b054328c0380733835928c5f415d3040571f63b89286b6b9e"
+_LEGACY_V1_CONTRACT_SHA256 = "836871ddbf2ad0fff460c39b2091f14d08aa60a62d2bc564e4fc392adaaf0dad"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

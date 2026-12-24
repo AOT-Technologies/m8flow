@@ -84,6 +84,14 @@ def migrated_database() -> Iterator[MigratedDatabase]:
             conn.execute(sa.text(f'GRANT USAGE ON SCHEMA public TO "{role}"'))
             conn.execute(sa.text(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{role}"'))
             conn.execute(sa.text(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"'))
+            # Migration round-trip tests recreate tables and sequences. Give
+            # them the same runtime grants as the initial migrated schema.
+            conn.execute(sa.text(
+                f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{role}"'
+            ))
+            conn.execute(sa.text(
+                f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "{role}"'
+            ))
         admin.dispose()
 
         yield MigratedDatabase(admin_uri=admin_uri, runtime_uri=runtime_uri)

@@ -9,13 +9,12 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from m8flow_core import api
 from m8flow_core.models.process_instance import (
     WORKFLOW_STATE_JSON_DATA_KEY,
     ProcessInstanceModel,
 )
 from m8flow_core.models.scheduler_job import SchedulerJobModel
-from m8flow_core.models import JsonDataModel, SignalPublicationModel, SignalSubscriptionModel
+from m8flow_core.models import JsonDataModel, SignalDeliveryModel, SignalPublicationModel, SignalSubscriptionModel
 
 from m8flow_backend import catalog, scheduler, workflow
 from m8flow_backend.catalog import versioned
@@ -181,8 +180,7 @@ def assert_message_gateway_waiting(runtime):
 def emit_gateway_event(runtime, event):
     tenant_id, user_id, _ = runtime
     complete(tenant_id, user_id, pending(tenant_id, user_id)[f"emit_{event}"])
-    # The host scheduler consumes modeled messages. Cross-instance signal
-    # delivery uses the core's separate poller with the same tenant context.
+    # The host scheduler consumes both modeled messages and durable signal deliveries.
     processed = scheduler.poll_due_jobs()
     if event == "message":
         assert processed == 1
@@ -193,11 +191,17 @@ def emit_gateway_event(runtime, event):
             )) is None
     if event == "signal":
         with tenant_session(tenant_id) as session:
-            assert session.scalar(select(SignalPublicationModel).where(
+            publication = session.scalar(select(SignalPublicationModel).where(
                 SignalPublicationModel.m8f_tenant_id == tenant_id,
                 SignalPublicationModel.signal_name == "Notice",
-            )) is not None
-            return [delivery.status for delivery in api.run_signal_deliveries(session, tenant_id=tenant_id)]
+            ))
+            assert publication is not None
+            statuses = list(session.scalars(select(SignalDeliveryModel.status).where(
+                SignalDeliveryModel.m8f_tenant_id == tenant_id,
+                SignalDeliveryModel.publication_id == publication.id,
+            )))
+            assert processed == len(statuses)
+            return statuses
 
 
 def exercise_message_gateway(runtime, winner):
@@ -232,7 +236,7 @@ def exercise_signal_tenant_isolation():
     assert emit_gateway_event(tenant_b, "signal") == ["delivered"]
     assert set(pending(*tenant_b[:2])) == {"emit_message", "signal_won"}
     with tenant_session(tenant_a[0]) as session:
-        assert api.run_signal_deliveries(session, tenant_id=tenant_a[0]) == []
+        assert workflow.run_due(session, tenant_id=tenant_a[0]) == 0
     assert_message_gateway_waiting(tenant_a)
     assert emit_gateway_event(tenant_a, "signal") == ["delivered"]
     assert set(pending(*tenant_a[:2])) == {"emit_message", "signal_won"}

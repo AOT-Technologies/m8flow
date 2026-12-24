@@ -38,6 +38,49 @@ The engine runs the following elements:
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
 
+### Timer start cycles
+
+Timer start events accept standard BPMN ISO 8601 cycle values and supported
+Camunda-style cron cycles. For example, `R/PT5M` is a repeating ISO 8601 cycle
+with a five-minute interval. Cron values use six required fields—seconds,
+minutes, hours, day of month, month, and day of week—with an optional seventh
+year field. For example, `0 0/5 * * * ?` runs every five minutes. Exactly one
+of day of month or day of week must be `?`; numeric weekdays use `1` for Sunday
+through `7` for Saturday. The optional year field supports years 1970 through
+2199. Cron schedules are calculated in UTC. Core supports a Camunda-style
+subset, so unsupported expressions are rejected when the model is published
+with a validation error.
+
+### Signal publication and broadcast
+
+Signal throws publish one occurrence to every eligible waiting signal catch,
+boundary, event-subprocess start and top-level Signal Start in the same tenant.
+Matching uses the resolved signal name, including case, rather than the XML ID.
+The throwing instance does not need a local catcher. Intermediate and end
+throws are supported, including catches after an event-based gateway.
+
+Local catchers react during the throwing transition. Other instances and
+top-level Signal Starts receive deliveries through Celery scheduler polls. Run the
+worker and beat scheduler (`m8flow_backend.scheduler.poll_due_task`). The
+default poll interval is 10 seconds (`M8FLOW_SCHEDULER_POLL_SECONDS`). NATS is
+not required: core persists publications, subscription snapshots and delivery
+receipts in the application database. A failed attempt remains retryable, and
+committed delivery does not consume the same occurrence twice. Later catchers
+do not receive old occurrences. The host has no external signal publication endpoint.
+
+The scheduler rotates which active tenant goes first in each poll, so a tenant
+with a sustained backlog cannot indefinitely delay another tenant. Within a
+tenant's batch, the scheduler reserves capacity for signal deliveries even when
+the timer or message queue is full. Unused capacity is available to the other
+queue. A custom positive batch limit of one permits one item from each queue,
+up to two total across tenants. Larger limits keep their total batch cap.
+
+Publishing or resuming a model enables its current release's Signal Starts.
+Pausing, unpublishing or deleting the model stops later signals from matching its
+Signal Starts. The scheduler still attempts deliveries queued before that change
+and starts instances from the release captured when the signal was thrown.
+Existing running instances keep their own subscriptions. Signals never cross tenants.
+
 ### Signal races after event-based gateways
 
 Each event-based gateway supports at most one timer catch branch; saving a model
@@ -57,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b9`, which includes the
+M8Flow uses `m8flow-core==1.1.0b14`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
@@ -80,10 +123,6 @@ signal can start another handler while the enclosing scope remains active,
 including while previous handlers are still running. Handler human tasks can
 be claimed and completed normally.
 
-Signals thrown within the same process instance are delivered immediately.
-The scheduler delivers signals to other instances and deployed Signal Starts
-on its next poll. The host has no external signal publication endpoint.
-
 ### Top-level Signal Starts
 
 An Intermediate Signal Throw or Signal End Event broadcasts within the tenant.
@@ -96,8 +135,10 @@ all listed signals again.
 
 The Designer offers **Start process** for a model with a None Start, including
 models with both None and Signal Starts. Draft and paused models receive no
-new Signal Starts. Pausing, unpublishing, or replacing a release retires its
-queued starts and clears its unfinished Parallel Multiple cycles.
+new Signal Starts. Pausing, unpublishing, or replacing a release disables future
+matching for that release. Captured signal deliveries remain eligible, including
+Parallel Multiple Start progress for the same release. A replacement release
+begins its own cycle.
 
 See [Verify Signal Start Events](../examples/signal-starts/README.md) for importable examples and expected results.
 
@@ -140,6 +181,66 @@ Designer preserves these constructs through XML import and export; no additional
 visual authoring controls are introduced.
 
 Correlation data uses the existing workflow and message subscription schema.
+
+### Conditional start events
+
+A conditional start event placed directly on a process starts an instance when
+its condition becomes true. The condition reads **facts**: named values stored
+per process model, written over HTTP, by a script with `set_fact`, or by a
+scheduled connector read. See
+[process model facts](http-api.md#process-model-facts).
+
+```xml
+<bpmn:startEvent id="StockLow">
+  <bpmn:extensionElements>
+    <m8flow:conditionalStart key="sku" singleActive="true" holdFor="PT10M" />
+  </bpmn:extensionElements>
+  <bpmn:conditionalEventDefinition>
+    <bpmn:condition xsi:type="bpmn:tFormalExpression">stock_level &lt; 50</bpmn:condition>
+  </bpmn:conditionalEventDefinition>
+</bpmn:startEvent>
+```
+
+The `m8flow` prefix is `https://m8flow.io/schema/bpmn/1.0`. All options are
+optional:
+
+- `key` names the item the facts describe, such as a product code. Facts and
+  start decisions are tracked per key, and the instance receives the key as a
+  variable of that name.
+- `singleActive="true"` skips a start while the previous instance for the key
+  is still open.
+- `holdFor` is an ISO 8601 duration. The condition must still be true after it.
+
+An instance starts once each time the condition turns from false to true for a
+key, with the facts it saw as variables. It starts again only after the
+condition has been false. Each start event is tracked on its own, so separate
+thresholds use separate start events. Only the published version watches
+facts, with the conditional starts of every BPMN file in it, as timer starts
+do. A draft with an invalid condition or option still saves; publishing it
+fails with the reason.
+When you publish, every key whose condition is already true starts one
+instance; a new version remembers the previous one's results. A process whose
+only start events are conditional refuses a manual start with 422
+`start_condition_not_met`, unless the `variables` supplied with it meet the
+condition.
+
+A process with a conditional start can't contain a
+[call activity](#call-activities) yet. Publishing or resuming it fails with
+`unsupported_bpmn`.
+
+A paused model starts nothing, but it still stores new facts and its fact
+sources keep polling, so resuming uses current values. Deleting a model removes
+its fact sources, facts and start results. A new model at the same path starts
+without them.
+
+In a script, `set_fact("inventory/reorder", "stock_level", 40, key="A1")`
+writes a fact of any model in the same tenant. A chain of ten starts that feed
+each other is stopped as a loop.
+
+Put every user task of a conditionally started process in a lane. The
+instance is started by the system, not by a person, so a task with no lane
+goes to the system and nobody can complete it. Timer and signal starts work
+the same way.
 
 ### Call activities
 

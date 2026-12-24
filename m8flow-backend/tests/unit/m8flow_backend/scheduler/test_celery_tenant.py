@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from celery import Celery
 
 from m8flow_backend.identity import ensure_tenant
@@ -114,7 +115,7 @@ def test_poll_due_jobs_runs_per_active_tenant_never_none(monkeypatch, db_session
         calls.append((kwargs.get("tenant_id"), get_context_tenant_id()))
         return 0
 
-    monkeypatch.setattr("m8flow_backend.workflow.run_due", fake_run_due)
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     processed = poll_due_jobs(limit=100, worker_id="test-worker")
 
     assert processed == 0
@@ -129,9 +130,33 @@ def test_poll_due_jobs_with_no_tenants_does_not_call_run_due(monkeypatch, db_ses
         called.append(kwargs)
         return 1
 
-    monkeypatch.setattr("m8flow_backend.workflow.run_due", fake_run_due)
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     assert poll_due_jobs() == 0
     assert called == []
+
+
+def test_poll_due_jobs_rotates_first_tenant_and_wraps_after_deactivation(monkeypatch, db_session):
+    first = ensure_tenant(db_session, tenant_id="t1", slug="t1")
+    second = ensure_tenant(db_session, tenant_id="t2", slug="t2")
+    ensure_tenant(db_session, tenant_id="t3", slug="t3")
+    db_session.commit()
+    called = []
+
+    def fake_run_due(session, *, tenant_id, limit, **kwargs):
+        called.append(tenant_id)
+        return limit
+
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
+    assert poll_due_jobs(limit=2, worker_id="worker-one") == 2
+    first.status = TenantStatus.INACTIVE
+    db_session.commit()
+    assert poll_due_jobs(limit=2, worker_id="worker-two") == 2
+    assert poll_due_jobs(limit=2, worker_id="worker-one") == 2
+    assert poll_due_jobs(limit=2, worker_id="worker-two") == 2
+    second.status = TenantStatus.INACTIVE
+    db_session.commit()
+    assert poll_due_jobs(limit=2) == 2
+    assert called == ["t1", "t2", "t3", "t2", "t3"]
 
 
 def test_poll_due_jobs_shares_remaining_limit_across_tenants(monkeypatch, db_session):
@@ -151,9 +176,28 @@ def test_poll_due_jobs_shares_remaining_limit_across_tenants(monkeypatch, db_ses
             return 20
         return 1
 
-    monkeypatch.setattr("m8flow_backend.workflow.run_due", fake_run_due)
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
     assert poll_due_jobs(limit=100, worker_id="test-worker") == 100
     assert seen_limits == [100, 20]
+
+
+@pytest.mark.parametrize("limit,first_count,expected_limits", [(1, 1, [2, 1]), (3, 2, [3, 1])])
+def test_poll_due_jobs_does_not_expand_last_tenant_budget(
+    monkeypatch, db_session, limit, first_count, expected_limits,
+):
+    for tenant_id in ("t1", "t2", "t3"):
+        ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    db_session.commit()
+    seen_limits = []
+
+    def fake_run_due(session, **kwargs):
+        seen_limits.append(kwargs["limit"])
+        assert kwargs["queue_limit"] == (1 if limit == 1 else None)
+        return first_count if kwargs["tenant_id"] == "t1" else 1
+
+    monkeypatch.setattr("m8flow_backend.workflow._run_due_bounded", fake_run_due)
+    assert poll_due_jobs(limit=limit) == max(2, limit)
+    assert seen_limits == expected_limits
 
 
 def test_worker_process_installs_postgres_rls_hook():
@@ -168,6 +212,20 @@ def test_worker_process_installs_postgres_rls_hook():
         "from sqlalchemy.orm import Session\n"
         "from m8flow_backend.auth.bind import _on_session_after_begin\n"
         "assert event.contains(Session, 'after_begin', _on_session_after_begin)\n"
+    )
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[4] / "src")
+    subprocess.run([sys.executable, "-c", probe], check=True, env=env)
+
+
+def test_worker_process_installs_the_connector_registry():
+    """Without ``create_app()``, core's default registry has no connectors, so
+    the worker's service tasks and fact source polls could not reach the proxy."""
+    probe = (
+        "import m8flow_backend.scheduler\n"
+        "from m8flow_core.services import service_tasks\n"
+        "from m8flow_backend.secrets import build_host_service_task_registry\n"
+        "assert service_tasks._DEFAULT_SERVICE_TASK_REGISTRY_FACTORY is build_host_service_task_registry\n"
     )
     env = os.environ.copy()
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[4] / "src")

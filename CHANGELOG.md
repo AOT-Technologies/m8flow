@@ -14,6 +14,12 @@ after you upgrade.
 
 * Saving, importing or publishing a BPMN file that contains Conversation or Choreography elements now fails with `unsupported_bpmn` and a message naming the construct. These modeling-only elements used to be accepted and then ignored. Versions that are already published keep starting instances, but you must remove these elements before you save, publish or resume the model again. See [BPMN support](docs/reference/bpmn-support.md#rejected-constructs).
 
+* Publishing or resuming a process that has both a conditional start event and a Call Activity now fails with `unsupported_bpmn`. Versions that are already published can still be started by hand, but remove the Call Activity or the conditional start and publish that change before you pause the model. See [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
+
+### Added
+
+* Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
+
 ### Changed
 
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
@@ -25,6 +31,10 @@ after you upgrade.
 ### Fixed
 
 * A lane can list several groups or users, separated by commas, such as `Approvers, Finance, bob`. Its tasks go to the members of every listed group and to every listed user; before, a lane that listed more than one group assigned its tasks to nobody. Saving or publishing a BPMN file returns `lane_warnings` with the lane names that match no group or user of the tenant, and the designer shows them. Assignment needs an `m8flow-core` release that includes this fix. See [Lanes and task owners](docs/reference/bpmn-support.md#lanes-and-task-owners).
+
+* The backend uses `m8flow-core` 1.1.0b14. A process that begins with a signal can now contain Call Activities, and invalid timer-start `timeCycle` values are rejected on publish. Run the host migration before restarting the services; see [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
+
+* The host scheduler now drains durable BPMN signal deliveries, so one throw reaches eligible catches and boundaries across process instances and starts matching Signal Start processes within its tenant. Signal Starts follow the published model lifecycle, including releases with multiple BPMN files.
 
 * With `m8flow-core` `1.1.0b9`, collaboration models accept validated BPMN correlation keys, properties, subscriptions and bindings. Internal messages select the matching receiver within the shared collaboration group. External delivery accepts `collaborationCorrelationKey`, and Designer preserves qualified correlation references on XML import and export. See [the beta 9 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b9).
 

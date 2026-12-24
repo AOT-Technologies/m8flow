@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -35,8 +35,10 @@ from m8flow_core.models.bpmn_process_definition import (
 from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
 from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
+from m8flow_core.models.signals import SignalSubscriptionModel
 from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
+from m8flow_core.services.signal_registry import MANAGED_SIGNAL_STARTS
 from m8flow_backend.errors import ApiError, map_bpmn_error
 from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases, ProcessModelRelease
 from m8flow_backend.auth import is_super_admin_request
@@ -370,6 +372,61 @@ def correlate_message(
         raise map_bpmn_error(exc) from exc
 
 
+def _core_facts(function: Callable[..., Any], session: Session, **kwargs: Any) -> Any:
+    try:
+        return function(session, **kwargs)
+    except BpmnCoreError as exc:
+        raise map_bpmn_error(exc) from exc
+
+
+def write_process_model_facts(
+    session: Session,
+    *,
+    tenant_id: str,
+    user_id: int,
+    process_model_identifier: str,
+    values: dict[str, Any],
+    key: str | None = None,
+    delivery_id: str | None = None,
+) -> api.FactWriteResult:
+    """Save pushed facts; core queues a start for each condition that turns true."""
+    return _core_facts(
+        api.write_process_model_facts,
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        values=values,
+        key=key,
+        delivery_id=delivery_id,
+        source="push",
+        source_ref=str(user_id),
+    )
+
+
+def list_process_model_facts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_facts, session, **kwargs)
+
+
+def list_process_model_fact_log(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_fact_log, session, **kwargs)
+
+
+def list_conditional_starts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_conditional_starts, session, **kwargs)
+
+
+def list_fact_sources(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_fact_sources, session, **kwargs)
+
+
+def save_fact_source(session: Session, **kwargs: Any):
+    return _core_facts(api.save_fact_source, session, **kwargs)
+
+
+def delete_fact_source(session: Session, **kwargs: Any) -> None:
+    _core_facts(api.delete_fact_source, session, **kwargs)
+
+
 def import_definition(
     session: Session,
     *,
@@ -384,10 +441,6 @@ def import_definition(
     version_reference: str | None = None,
     membership_already_scoped: bool = False,
 ) -> Any:
-    signal_options = (
-        {"activate_signal_starts": False}
-        if hasattr(api, "reconcile_signal_start_definitions") else {}
-    )
     try:
         with (
             nullcontext() if membership_already_scoped
@@ -406,18 +459,14 @@ def import_definition(
                     process_xml_digest=process_xml_digest,
                     bpmn_version_control_type="m8flow_release" if version_reference else None,
                     bpmn_version_control_identifier=version_reference,
-                    **signal_options,
                 ),
             )
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
 
-
-# ``timer_start_occurrence`` is present in the core development version used by
-# the timer-start integration, but not in the currently pinned b3 release.
-# Keep this cleanup query compatible with both: the host may encounter these
-# occurrence rows after upgrading core, and importing the host must still work
-# against the pinned release.
+# ``timer_start_occurrence`` is a newer scheduler job type. Keep cleanup
+# compatible with core releases that do not define it and with persisted rows
+# created by releases that do.
 _TIMER_START_OCCURRENCE_JOB_TYPE = getattr(
     SchedulerJobType, "timer_start_occurrence", None
 )
@@ -439,7 +488,7 @@ def reconcile_process_model_timer_starts(
     active_definition_id: int | None = None,
     tenant_lock_held: bool = False,
 ) -> None:
-    """Keep core timer-start jobs aligned with the catalog's deployed state.
+    """Keep core timer and signal starts aligned with the catalog's deployed state.
 
     Core owns BPMN parsing, timer evaluation, and scheduler execution. The host
     owns the catalog lifecycle, so it removes jobs for draft/paused models and
@@ -447,6 +496,7 @@ def reconcile_process_model_timer_starts(
     When called during publication without an active definition, sync the
     current primary BPMN through core before retiring historical definitions.
     Reuse an unchanged definition when it already owns an active timer job.
+    Signal starts follow every deployed BPMN file in the published release.
     Callers that acquire the tenant lock before importing a definition must
     pass ``tenant_lock_held=True``; otherwise this function acquires it. The
     import and reconciliation must remain in the same locked transaction.
@@ -568,22 +618,114 @@ def reconcile_process_model_timer_starts(
     if not definition_ids:
         return
 
+    # Conditional starts watch facts only for the published definition. Core
+    # starts keys whose condition is already true and keeps per-model memory.
+    published = status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+    api.reconcile_conditional_starts(
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        active_definition_ids=[active_definition_id] if published and active_definition_id is not None else [],
+    )
+
     jobs_to_remove = delete(SchedulerJobModel).where(
         SchedulerJobModel.m8f_tenant_id == tenant_id,
         SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
         SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
     )
+    active_signal_definition_ids: set[int] = set()
     if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED:
         if active_definition_id is None:
             return
         jobs_to_remove = jobs_to_remove.where(
             SchedulerJobModel.bpmn_process_definition_id != active_definition_id
         )
+        active_signal_definition_ids = _published_signal_start_definition_ids(
+            session,
+            tenant_id=tenant_id,
+            model_id=process_model_identifier,
+            legacy_definition_id=active_definition_id,
+        )
     session.execute(jobs_to_remove)
-    _reconcile_signal_starts(
+    _sync_model_signal_starts(
         session, tenant_id=tenant_id, model_id=process_model_identifier,
-        definition_ids={active_definition_id} if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED else set(),
+        active_definition_ids=active_signal_definition_ids,
     )
+
+
+def _published_signal_start_definition_ids(
+    session: Session, *, tenant_id: str, model_id: str, legacy_definition_id: int,
+) -> set[int]:
+    from m8flow_backend.catalog import PROCESS_MODEL_STATUS_PUBLISHED, versioned, versions
+
+    model = versions.write_state(session, tenant_id, model_id)
+    if model is None:
+        return {legacy_definition_id}
+    if model.deleted or model.status != PROCESS_MODEL_STATUS_PUBLISHED:
+        return set()
+
+    release = versions.release(session, model, model.latest_version)
+    if release is None:
+        raise ApiError("published_release_not_found", "The published process model has no release to reconcile.", 500)
+    bpmn_names = versions.bpmn_names(release.contents)
+    digests = [versions.definition_digest(release, name) for name in bpmn_names]
+    definitions = select(BpmnProcessDefinitionModel.id).where(
+        BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+        BpmnProcessDefinitionModel.properties_json[PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY].as_string() == model_id,
+    )
+    definition_ids = set(session.scalars(definitions.where(
+        BpmnProcessDefinitionModel.process_xml_digest.in_(digests),
+    )))
+    if digests and len(definition_ids) == len(digests):
+        return definition_ids
+    if release.published_at is None:
+        # An imported legacy baseline can be published before its release is deployed.
+        return definition_ids or {legacy_definition_id}
+
+    reference = versions.definition_reference(release)
+    LOGGER.warning(
+        "Matched %s of %s BPMN definition digests for published release %s of %s in tenant %s during Signal Start reconciliation",
+        len(definition_ids), len(digests), reference, sanitize_log_value(model_id), sanitize_log_value(tenant_id),
+    )
+    definition_ids.update(session.scalars(definitions.where(
+        BpmnProcessDefinitionModel.bpmn_version_control_type == "m8flow_release",
+        BpmnProcessDefinitionModel.bpmn_version_control_identifier == reference,
+    )))
+    if bpmn_names and len(definition_ids) == len(bpmn_names):
+        return definition_ids
+
+    # The timer definition may come from the working draft. Reuse it only if
+    # it represents the entire published release and its sources still match.
+    if len(bpmn_names) == 1:
+        legacy = session.scalar(definitions.with_only_columns(BpmnProcessDefinitionModel).where(
+            BpmnProcessDefinitionModel.id == legacy_definition_id,
+        ))
+        xml = versioned.bpmn_xml(release.contents, bpmn_names[0])
+        if legacy is not None and _same_definition_sources(legacy, xml, versioned.dmn_xml(release.contents, xml)):
+            return {legacy_definition_id}
+    raise ApiError("published_definition_not_found", "Could not resolve the published BPMN definitions for Signal Starts.", 500)
+
+
+def _sync_model_signal_starts(
+    session: Session, *, tenant_id: str, model_id: str, active_definition_ids: set[int],
+) -> None:
+    from m8flow_backend.catalog import versions
+
+    # Keep core's registry refresh from reactivating an inactive catalog release.
+    if versions.state(session, tenant_id, model_id) is not None:
+        for definition in _model_definitions(session, tenant_id=tenant_id, model_id=model_id):
+            properties = definition.properties_json or {}
+            if not properties.get(MANAGED_SIGNAL_STARTS):
+                definition.properties_json = {**properties, MANAGED_SIGNAL_STARTS: True}
+
+    # Core imports choose one definition per model. A host release can contain
+    # several BPMN files. Changing eligibility preserves previously queued deliveries.
+    for subscription in session.scalars(select(SignalSubscriptionModel).where(
+        SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+        SignalSubscriptionModel.process_model_identifier == model_id,
+        SignalSubscriptionModel.kind == "start",
+    )):
+        subscription.active = subscription.definition_id in active_definition_ids
     session.flush()
 
 
@@ -617,7 +759,10 @@ def deploy_release(
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
         # A start's bootstrap deploys an existing release; publish and resume are authoring.
-        versioned.validate_bpmn(xml, authoring=resume or not bootstrap)
+        authoring = resume or not bootstrap
+        root = versioned.validate_bpmn(xml, authoring=authoring)
+        if authoring:
+            _reject_conditional_start_calls(root)
         dmn = versioned.dmn_xml(entry.contents, xml)
         digest = versions.definition_digest(entry, name)
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
@@ -659,8 +804,35 @@ def deploy_release(
     for job in jobs:
         if job.bpmn_process_definition_id not in current_ids:
             session.delete(job)
-    _reconcile_signal_starts(session, tenant_id=tenant_id, model_id=model_id, definition_ids=current_ids)
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=current_ids)
     session.flush()
+    # Like timer starts, every BPMN file of the release watches facts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=sorted(current_ids),
+    )
+
+
+def _reject_conditional_start_calls(root) -> None:
+    """Refuse a conditional start on a process that contains a Call Activity.
+
+    Core's scheduler starts these instances without a Call Activity resolver,
+    so every start would fail.
+    ponytail: drop once core's scheduler run accepts a resolver.
+    """
+    bpmn = f"{{{_BPMN_MODEL_NS}}}"
+    for process in root.iter(f"{bpmn}process"):
+        call = next(process.iter(f"{bpmn}callActivity"), None)
+        if call is None:
+            continue
+        for start in process.findall(f"{bpmn}startEvent"):
+            if start.find(f"{bpmn}conditionalEventDefinition") is not None:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Conditional start event '{start.get('id')}' can't start process '{process.get('id')}' "
+                    f"because it contains Call Activity '{call.get('id')}'. "
+                    "Conditional starts don't support Call Activities yet.",
+                    400,
+                )
 
 
 def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
@@ -674,22 +846,45 @@ def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
 
 
 def disable_model_start_events(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Disable new timer and signal starts; retain running instances and captured deliveries."""
     definitions = _model_definitions(session, tenant_id=tenant_id, model_id=model_id)
     for job in _timer_start_jobs(session, tenant_id=tenant_id, definition_ids={row.id for row in definitions}):
         session.delete(job)
-    _reconcile_signal_starts(session, tenant_id=tenant_id, model_id=model_id, definition_ids=set())
+    _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set())
     session.flush()
+    # A paused or deleted model stops watching facts and drops queued starts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=[],
+    )
 
 
-def _reconcile_signal_starts(
-    session: Session, *, tenant_id: str, model_id: str, definition_ids: set[int],
-) -> None:
-    reconcile = getattr(api, "reconcile_signal_start_definitions", None)
-    if reconcile is not None:
-        reconcile(
-            session, tenant_id=tenant_id, process_model_identifier=model_id,
-            definition_ids=definition_ids,
+def forget_model_facts(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Drop a deleted model's fact sources, facts and start memory.
+
+    Otherwise its sources keep polling, and a new model at the same path
+    inherits facts and results it never had. The fact log stays as history,
+    without delivery ids, so a sender can use them again for the new model.
+    Call after ``disable_model_start_events``: it finds queued starts by their
+    start memory.
+    """
+    from m8flow_core.models.conditional_starts import (
+        ConditionalStartStateModel,
+        ProcessModelFactLogModel,
+        ProcessModelFactModel,
+    )
+
+    for source in list_fact_sources(session, tenant_id=tenant_id, process_model_identifier=model_id):
+        delete_fact_source(session, tenant_id=tenant_id, process_model_identifier=model_id, name=source.name)
+    for row in (ProcessModelFactModel, ConditionalStartStateModel):
+        session.execute(delete(row).where(row.m8f_tenant_id == tenant_id, row.process_model_identifier == model_id))
+    session.execute(
+        update(ProcessModelFactLogModel)
+        .where(
+            ProcessModelFactLogModel.m8f_tenant_id == tenant_id,
+            ProcessModelFactLogModel.process_model_identifier == model_id,
         )
+        .values(delivery_id=None)
+    )
 
 
 def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
@@ -702,7 +897,7 @@ def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
     versions.lock_tenant(session, tenant_id)
     for model in versions.states(session, tenant_id):
         if model.deleted or model.status != "published":
-            _reconcile_signal_starts(session, tenant_id=tenant_id, model_id=model.model_id, definition_ids=set())
+            _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=set())
             continue
         entry = versions.release(session, model, model.latest_version)
         if entry is None:
@@ -717,9 +912,21 @@ def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
         ]
         digests = {versions.definition_digest(entry, name) for name in names}
         if digests <= definitions.keys():
-            _reconcile_signal_starts(
-                session, tenant_id=tenant_id, model_id=model.model_id,
-                definition_ids={definitions[digest] for digest in digests},
+            active_ids = {definitions[digest] for digest in digests}
+            # The core reconciliation API retires captured deliveries for omitted
+            # definitions. Keep those definitions registered during backfill,
+            # then apply catalog eligibility without retiring their deliveries.
+            captured_ids = set(session.scalars(select(SignalSubscriptionModel.definition_id).where(
+                SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+                SignalSubscriptionModel.process_model_identifier == model.model_id,
+                SignalSubscriptionModel.kind == "start",
+            )))
+            api.reconcile_signal_start_definitions(
+                session, tenant_id=tenant_id, process_model_identifier=model.model_id,
+                definition_ids=active_ids | captured_ids,
+            )
+            _sync_model_signal_starts(
+                session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=active_ids,
             )
             continue
         actor = ensure_user(
@@ -738,7 +945,10 @@ def run_signal_jobs(session: Session, *, tenant_id: str, now: datetime, limit: i
     if not hasattr(api, "reconcile_signal_start_definitions"):
         return 0
     versions.lock_tenant(session, tenant_id)
-    deliveries = api.run_signal_deliveries(session, tenant_id=tenant_id, now=now, limit=limit)
+    deliveries = api.run_signal_deliveries(
+        session, tenant_id=tenant_id, now=now, limit=limit,
+        call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+    )
     for delivery in deliveries:
         if delivery.status == "pending" and delivery.last_error:
             LOGGER.warning("Signal delivery %s in tenant %s will be retried", delivery.id, sanitize_log_value(tenant_id))
@@ -926,6 +1136,7 @@ def _call_activity_definition_index(session: Session, *, tenant_id: str) -> _Cal
 def _call_activity_resolver(
     session: Session, *, definitions: bool = False,
     resolved_releases: dict[str, dict[str, str]] | None = None,
+    record_resolved_releases: bool = False,
 ):
     """Resolve called BPMN processes from definitions owned by the same tenant.
 
@@ -937,6 +1148,10 @@ def _call_activity_resolver(
     ``definitions=True`` returns the matched ``BpmnProcessDefinitionModel``
     instead of core's ``CallActivityDefinition`` (the instance diagram needs
     the child's process model identifier).
+
+    Signal deliveries create their parent instances inside a core savepoint.
+    Record their called releases in that transaction so failed deliveries roll
+    back both the instance and the release snapshot.
     """
     from m8flow_core.errors import CallActivityResolutionError
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
@@ -1066,12 +1281,33 @@ def _call_activity_resolver(
 
     def resolve(context):
         definition = resolve_definition(context)
-        if resolved_releases is not None and getattr(definition, "release_reference", None):
-            resolved_releases[context.called_element] = {
+        if getattr(definition, "release_reference", None):
+            release = {
                 "model_id": definition.process_model_identifier,
                 "reference": definition.release_reference,
                 "file_name": definition.file_name,
             }
+            if resolved_releases is not None:
+                resolved_releases[context.called_element] = release
+            if record_resolved_releases and context.parent_process_instance_id is not None:
+                key = (context.tenant_id, context.parent_process_instance_id)
+                # Autoflush is disabled, so a release snapshot added by an
+                # earlier call may still be pending in this delivery's savepoint.
+                record = next((
+                    pending for pending in session.new
+                    if isinstance(pending, ProcessInstanceCalledReleases)
+                    and (pending.m8f_tenant_id, pending.process_instance_id) == key
+                ), None)
+                if record is None:
+                    record = session.get(ProcessInstanceCalledReleases, key)
+                if record is None:
+                    session.add(ProcessInstanceCalledReleases(
+                        m8f_tenant_id=context.tenant_id,
+                        process_instance_id=context.parent_process_instance_id,
+                        releases={context.called_element: release},
+                    ))
+                else:
+                    record.releases = {**record.releases, context.called_element: release}
         return CallActivityDefinition(
             process_id=context.called_element,
             bpmn_xml=definition.source_bpmn_xml,
@@ -2397,19 +2633,41 @@ def list_pending_tasks(
     return list(session.scalars(stmt))
 
 
-def list_pending_tasks_for_super_admin(session: Session) -> list[WorkItemModel]:
+def _pending_tasks_for_super_admin():
     if not is_super_admin_request():
         raise ApiError("permission_denied", "Super-admin access required", 403)
-    return list(
-        session.scalars(
-            select(WorkItemModel)
-            .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
-            .where(
-                WorkItemModel.completed.is_(False),
-                ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
-            )
+    return (
+        select(WorkItemModel)
+        .join(ProcessInstanceModel, ProcessInstanceModel.id == WorkItemModel.process_instance_id)
+        .where(
+            WorkItemModel.completed.is_(False),
+            ProcessInstanceModel.status != ProcessInstanceStatus.suspended.value,
         )
     )
+
+
+def list_pending_tasks_for_super_admin(session: Session) -> list[WorkItemModel]:
+    return list(session.scalars(_pending_tasks_for_super_admin()))
+
+
+def page_pending_tasks_for_super_admin(
+    session: Session, *, tenant_id: str | None, limit: int, offset: int, sort: str,
+    assignment: str, user_id: int,
+) -> tuple[list[WorkItemModel], int]:
+    stmt = _pending_tasks_for_super_admin()
+    if tenant_id is not None:
+        stmt = stmt.where(WorkItemModel.m8f_tenant_id == tenant_id)
+    if assignment == "unassigned":
+        stmt = stmt.where(WorkItemModel.actual_owner_id.is_(None))
+    elif assignment == "mine":
+        stmt = stmt.where(WorkItemModel.actual_owner_id == user_id)
+    total = session.scalar(stmt.with_only_columns(func.count(), maintain_column_froms=True))
+    order = (
+        (WorkItemModel.created_at.asc().nulls_first(), WorkItemModel.id.asc())
+        if sort == "oldest"
+        else (WorkItemModel.created_at.desc().nulls_last(), WorkItemModel.id.desc())
+    )
+    return list(session.scalars(stmt.order_by(*order).offset(offset).limit(limit))), int(total or 0)
 
 
 def list_instances_for_super_admin(
@@ -4299,7 +4557,33 @@ def run_due(
     worker_id: str = "inline",
     tenant_id: str | None = None,
 ) -> int:
-    """Poll due scheduler jobs, including collaboration message delivery.
+    """Poll due scheduler jobs and durable signal deliveries for an explicit tenant.
+
+    Reserve one slot for signals so a busy scheduler cannot starve them. A
+    positive limit of one allows one item from each queue (at most two total).
+    With no explicit tenant, only scheduler jobs run and the limit is unchanged.
+    """
+    return _run_due_bounded(
+        session, now=now, limit=2 if tenant_id is not None and limit == 1 else limit,
+        worker_id=worker_id, tenant_id=tenant_id,
+        queue_limit=1 if limit == 1 else None,
+    )
+
+
+def _run_due_bounded(
+    session: Session,
+    *,
+    now: datetime | None = None,
+    limit: int = 100,
+    worker_id: str = "inline",
+    tenant_id: str | None = None,
+    queue_limit: int | None = None,
+) -> int:
+    """Drain both queues within the caller's remaining aggregate budget.
+
+    ``queue_limit`` caps each queue separately for a public singleton poll.
+    A final single remaining slot goes to signals first, then scheduler jobs
+    if no signal is ready. It must not expand the caller's aggregate budget.
 
     The single-process timer-start, intermediate-timer, and
     process-retry job paths handled here call into m8flow_core
@@ -4322,13 +4606,43 @@ def run_due(
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
     try:
-        return api.run_due_scheduler_jobs(
-            session,
-            now=now,
-            limit=limit,
-            worker_id=worker_id,
-            tenant_id=tenant_id,
-        )
+        if limit <= 0:
+            # Preserve core's validation and the host's existing error mapping.
+            return api.run_due_scheduler_jobs(
+                session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        scheduler_limit = limit if tenant_id is None else limit - 1
+        if queue_limit is not None:
+            scheduler_limit = min(scheduler_limit, queue_limit)
+        scheduler_processed = 0
+        if scheduler_limit > 0:
+            scheduler_processed = api.run_due_scheduler_jobs(
+                session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        processed = scheduler_processed
+        # Core's timer/message scheduler does not drain the signal registry.
+        # The caller commits workflow advancement and consumption together.
+        if tenant_id is not None and processed < limit:
+            signal_limit = limit - processed
+            if queue_limit is not None:
+                signal_limit = min(signal_limit, queue_limit)
+            processed += len(api.execute_command(
+                session,
+                api.RunSignalDeliveriesCommand(
+                    tenant_id=tenant_id, now=now, limit=signal_limit,
+                    call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+                ),
+            ))
+        # Reuse the signal reservation when it was not needed, but do not
+        # repoll a scheduler queue that already returned an underfilled batch.
+        scheduler_remaining = limit - processed
+        if queue_limit is not None:
+            scheduler_remaining = min(scheduler_remaining, queue_limit - scheduler_processed)
+        if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
+            processed += api.run_due_scheduler_jobs(
+                session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
+            )
+        return processed
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
 

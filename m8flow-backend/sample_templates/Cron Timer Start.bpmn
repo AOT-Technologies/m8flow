@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  id="Definitions_cron_timer_start"
+  targetNamespace="https://m8flow.org/examples/cron-timer-start">
+  <bpmn:process id="Process_cron_timer_start" name="Cron Timer Start" isExecutable="true">
+    <bpmn:laneSet id="LaneSet_cron_timer_start">
+      <bpmn:lane id="Lane_reviewer" name="reviewer">
+        <bpmn:flowNodeRef>Task_inspect_cron_occurrence</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_cron" name="Every minute (cron)">
+      <bpmn:timerEventDefinition id="TimerDefinition_every_minute_cron">
+        <bpmn:timeCycle xsi:type="bpmn:tFormalExpression">'0 0/1 * * * ?'</bpmn:timeCycle>
+      </bpmn:timerEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_cron_to_review" sourceRef="Start_cron" targetRef="Task_inspect_cron_occurrence" />
+    <bpmn:userTask id="Task_inspect_cron_occurrence" name="Inspect cron occurrence" />
+    <bpmn:sequenceFlow id="Flow_review_to_end" sourceRef="Task_inspect_cron_occurrence" targetRef="End_cron" />
+    <bpmn:endEvent id="End_cron" name="Occurrence completed" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_cron_timer_start">
+    <bpmndi:BPMNPlane id="Plane_cron_timer_start" bpmnElement="Process_cron_timer_start">
+      <bpmndi:BPMNShape id="Lane_reviewer_di" bpmnElement="Lane_reviewer" isHorizontal="true">
+        <dc:Bounds x="100" y="80" width="400" height="120" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_cron_di" bpmnElement="Start_cron">
+        <dc:Bounds x="120" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_inspect_cron_occurrence_di" bpmnElement="Task_inspect_cron_occurrence">
+        <dc:Bounds x="230" y="100" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_cron_di" bpmnElement="End_cron">
+        <dc:Bounds x="430" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_cron_to_review_di" bpmnElement="Flow_cron_to_review">
+        <di:waypoint x="156" y="140" />
+        <di:waypoint x="230" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_review_to_end_di" bpmnElement="Flow_review_to_end">
+        <di:waypoint x="360" y="140" />
+        <di:waypoint x="430" y="140" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
