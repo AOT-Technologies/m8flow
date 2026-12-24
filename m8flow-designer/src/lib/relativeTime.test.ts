@@ -31,3 +31,15 @@ describe('formatRelativeTimeVerbose', () => {
     expect(formatRelativeTimeVerbose(nowSec - 3 * 86400, nowMs)).toBe('3 days ago');
   });
 });
+
+describe('formatDateTime', () => {
+  it('uses the app language, not the browser locale', async () => {
+    const { default: i18n } = await import('@/i18n');
+    const { formatDateTime } = await import('./relativeTime');
+    const iso = '2026-12-23T10:05:00Z';
+    const expected = new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+    expect(formatDateTime(iso)).toBe(expected);
+    expect(formatDateTime(null)).toBe('—');
+    expect(formatDateTime('not a date')).toBe('—');
+  });
+});

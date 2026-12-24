@@ -148,11 +148,21 @@ owns the task, and its claim time in UTC.
 Use `POST /v1.0/m8flow/task-review/{work_item_id}/{action}` for `claim`,
 `unclaim`, `reassign`, `take-over`, and `submit-claimed`. Tenant Admin and
 Super Admin can assign an unclaimed task or reassign another user's claim to any active user in the tenant. The `task-reassign` role allows group-scoped reassignment.
-Current owners must release their own claims. Use the
-concrete URI and method with `permissions-check` to decide which actions to show.
+Current owners must release their own claims. A Tenant Admin in the task's
+group, or a Super Admin, can `unclaim` another user's claim to return it to the
+group queue in one step; history records one release event naming the previous
+owner. Use the concrete URI and method with `permissions-check` to decide which
+actions to show.
+
+A Super Admin has no selected-tenant cookie, so add `?tenantId=` to
+`permissions-check`, the action routes, and `/assignees`. The task detail
+(`GET /v1.0/m8flow/task-review/{work_item_id}`) returns the task's tenant in
+`task.tenant_id`; the Designer sends that value. The backend ignores `tenantId`
+for other users.
 
 `GET /v1.0/m8flow/task-review/{work_item_id}/assignees` returns the groups
-and active users available to the caller. For a handoff, send the returned
+and active users available to the caller. The user who holds the task has
+`current: true`. For a handoff, send the returned
 `group`, `username`, and `subject`, plus an optional `comment`.
 The original reviewer group remains the task's queue if the new owner releases it.
 

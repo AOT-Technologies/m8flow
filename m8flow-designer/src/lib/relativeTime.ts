@@ -61,3 +61,14 @@ export function formatRelativeTimeVerbose(
   const days = Math.floor(hours / 24);
   return i18n.t('common.relativeTime.daysAgoVerbose', { count: days });
 }
+
+/**
+ * Absolute date and time in the app language, so every user of the same
+ * language sees one format regardless of browser locale. Returns "—" when missing.
+ */
+export function formatDateTime(timestamp: string | null | undefined): string {
+  if (timestamp == null) return '—';
+  const timestampMs = Date.parse(timestamp);
+  if (!Number.isFinite(timestampMs)) return '—';
+  return new Date(timestampMs).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+}

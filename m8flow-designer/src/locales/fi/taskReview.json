@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Osoitus",
     "since": "Alkaen {{time}}",
-    "unassignedHint": "Osoittamaton – odottaa ryhmän jonossa.",
+    "unassignedHint": "Ryhmän jonossa",
     "assign": "Osoita",
     "assignAction": "Osoita…",
     "reassignAction": "Osoita uudelleen…",
     "assignTitle": "Osoita tehtävä",
     "reassignTitle": "Osoita tehtävä uudelleen",
     "dialogDescription": "Valitse, kuka käsittelee tämän tehtävän. Hän löytää sen kohdasta Minulle osoitetut.",
-    "noUsers": "Ei vastaavia käyttäjiä"
+    "noUsers": "Ei vastaavia käyttäjiä",
+    "returnToQueue": "Palauta jonoon",
+    "current": "Nykyinen",
+    "confirm": {
+      "releaseTitle": "Vapautetaanko tämä tehtävä?",
+      "releaseBody": "Tehtävä palaa ryhmän jonoon, josta kuka tahansa ryhmän jäsen voi ottaa sen käsittelyyn.",
+      "returnTitle": "Palautetaanko tämä tehtävä jonoon?",
+      "returnBody": "Tehtävä ei ole enää käyttäjällä {{name}}. Se palaa ryhmän jonoon.",
+      "takeOverTitle": "Otetaanko tämä tehtävä haltuun?",
+      "takeOverBody": "Tehtävä siirtyy käyttäjältä {{name}} sinulle. Muutos kirjataan tehtävän historiaan.",
+      "unsavedChanges": "Lomakkeen tallentamattomat muutokset menetetään."
+    }
   },
   "inbox": {
     "subtitle": "Tarkistustasi odottavat tehtävät.",
@@ -66,7 +77,9 @@
       "ready": "Odottaa tarkistustasi",
       "claimed": "Tarkistettavana",
       "completed": "Valmis",
-      "cancelled": "Peruttu"
+      "cancelled": "Peruttu",
+      "assignedToMe": "Osoitettu sinulle",
+      "inReviewBy": "Tarkistettavana · {{name}}"
     },
     "events": {
       "processInstanceCreated": "käynnisti prosessin",
@@ -100,6 +113,7 @@
       "started": "Aloitettu",
       "currentMilestone": "Nykyinen virstanpylväs",
       "viewFull": "Näytä koko instanssi"
-    }
+    },
+    "claimHint": "Ota tämä tehtävä käsittelyyn täyttääksesi ja lähettääksesi lomakkeen."
   }
 }

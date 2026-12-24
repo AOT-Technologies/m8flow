@@ -77,9 +77,12 @@ def assignee_choices(
     except ProviderUnavailable as exc:
         raise ApiError("directory_unavailable", "The tenant directory is unavailable", 503) from exc
     needle = query.strip().casefold()
+    owner = task.actual_owner
+    owner_subject = owner.service_id if owner is not None else None
     choices = [
         {"username": member.username, "subject": member.subject,
-         "name": member.display_name or member.username}
+         "name": member.display_name or member.username,
+         "current": owner_subject is not None and member.subject == owner_subject}
         for member in members
         if member.enabled and member.username and member.subject != actor.service_id
         and (needle in member.username.casefold() or needle in (member.display_name or "").casefold())
@@ -193,6 +196,8 @@ def run_assignment(
             verified_ids += (assignee.id,)
             command = api.ReassignTaskCommand(**args, assignee_id=assignee.id, comment=body.get("comment"))
         elif action == "unclaim":
+            if task.actual_owner_id != actor.id:
+                _verify_takeover_group(session, task, actor)
             command = api.UnclaimTaskCommand(**args)
         elif action == "take-over":
             _verify_takeover_group(session, task, actor)

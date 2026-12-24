@@ -20,6 +20,8 @@ after you upgrade.
 
 ### Changed
 
+* Task Review: a Tenant Admin in the task's group, or a Super Admin, can return another user's claimed task to the group queue in one step, without taking it over first. Release, Return to queue and Take over now ask for confirmation, and Release warns about unsaved form changes. The task page explains why the form is locked before claiming, the badge reads "Assigned to you" for the claimer and "In review · name" for others, dates follow the app language, the Reassign picker marks the current assignee, and open unassigned approval steps show "Unassigned" instead of "System". Requires m8flow-core 1.1.0b17.
+
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
 
 * The Processes, Templates, Process Instances and Task Review pages keep their title, actions, search and filters in place while the list scrolls. Table column headings stay pinned, pagination and the record count stay at the bottom, and a **Back to top** button appears once you scroll down. Processes, Process Instances and Task Review offer 25, 50 or 100 rows per page; Processes is now paginated, and Task Review shows 25 rows by default instead of 20.
@@ -27,6 +29,8 @@ after you upgrade.
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed
+
+* Task Review: a Super Admin now sees Assign, Reassign, Take over and Return to queue on the task page. The page scopes its permission check and actions to the task's tenant, which the task detail now returns as `task.tenant_id`.
 
 * The host scheduler now drains durable BPMN signal deliveries, so one throw reaches eligible catches and boundaries across process instances and starts matching Signal Start processes within its tenant. Signal Starts follow the published model lifecycle, including releases with multiple BPMN files.
 

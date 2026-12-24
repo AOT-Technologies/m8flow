@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Zuweisung",
     "since": "Seit {{time}}",
-    "unassignedHint": "Nicht zugewiesen – wartet in der Gruppenwarteschlange.",
+    "unassignedHint": "In der Gruppenwarteschlange",
     "assign": "Zuweisen",
     "assignAction": "Zuweisen…",
     "reassignAction": "Neu zuweisen…",
     "assignTitle": "Aufgabe zuweisen",
     "reassignTitle": "Aufgabe neu zuweisen",
     "dialogDescription": "Wählen Sie, wer diese Aufgabe bearbeiten soll. Sie erscheint dort unter „Mir zugewiesen“.",
-    "noUsers": "Keine passenden Benutzer"
+    "noUsers": "Keine passenden Benutzer",
+    "returnToQueue": "Zurück in die Warteschlange",
+    "current": "Aktuell",
+    "confirm": {
+      "releaseTitle": "Diese Aufgabe freigeben?",
+      "releaseBody": "Sie geht zurück in die Gruppenwarteschlange, wo jedes Gruppenmitglied sie übernehmen kann.",
+      "returnTitle": "Diese Aufgabe in die Warteschlange zurückgeben?",
+      "returnBody": "{{name}} hat diese Aufgabe dann nicht mehr. Sie geht zurück in die Gruppenwarteschlange.",
+      "takeOverTitle": "Diese Aufgabe an sich ziehen?",
+      "takeOverBody": "Die Aufgabe geht von {{name}} an Sie über. Die Änderung wird im Aufgabenverlauf festgehalten.",
+      "unsavedChanges": "Nicht gespeicherte Änderungen am Formular gehen verloren."
+    }
   },
   "inbox": {
     "subtitle": "Ausstehende Aufgaben, die auf Ihre Prüfung warten.",
@@ -66,7 +77,9 @@
       "ready": "Wartet auf Ihre Prüfung",
       "claimed": "In Prüfung",
       "completed": "Abgeschlossen",
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "assignedToMe": "Ihnen zugewiesen",
+      "inReviewBy": "In Prüfung · {{name}}"
     },
     "events": {
       "processInstanceCreated": "hat den Prozess gestartet",
@@ -100,6 +113,7 @@
       "started": "Gestartet",
       "currentMilestone": "Aktueller Meilenstein",
       "viewFull": "Vollständige Instanz anzeigen"
-    }
+    },
+    "claimHint": "Übernehmen Sie diese Aufgabe, um das Formular auszufüllen und abzusenden."
   }
 }

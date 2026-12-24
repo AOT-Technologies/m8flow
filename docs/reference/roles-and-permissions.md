@@ -117,7 +117,7 @@ filter includes tasks within the delegated manager's eligible groups.
 | Action | Unclaimed task | Claimed by you | Claimed by someone else |
 |---|---|---|---|
 | Claim | Eligible reviewer | Not applicable | Not applicable |
-| Release | Not applicable | Owner | Not applicable |
+| Release | Not applicable | Owner | Tenant Admin in the task group, Super Admin (return to queue) |
 | Reassign within the task's group | Tenant Admin, Super Admin, delegate in group | Release first | Tenant Admin, Super Admin, delegate in group |
 | Reassign to another group or assign no-lane task | Tenant Admin, Super Admin | Release first | Tenant Admin, Super Admin |
 | Take over | Not applicable | Not applicable | Tenant Admin in the task group, Super Admin |

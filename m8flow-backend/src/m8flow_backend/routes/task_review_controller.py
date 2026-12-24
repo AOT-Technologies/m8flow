@@ -373,6 +373,8 @@ def get_task_review(work_item_id: int):
     payload = {
         "task": {
             "id": task.id,
+            # Super-admins scope follow-up action calls with ?tenantId= from this.
+            "tenant_id": task.m8f_tenant_id,
             "task_title": task.task_title,
             "task_name": task.task_name,
             "task_type": task.task_type,

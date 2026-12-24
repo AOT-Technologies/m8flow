@@ -2,13 +2,17 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const permissions = vi.hoisted(() => ({ canSubmitTaskReviews: true, canReadTaskReview: true }));
-vi.mock('@/components/session/hooks', () => ({ useCapabilities: () => permissions }));
+const session = vi.hoisted(() => ({ superAdmin: false }));
+vi.mock('@/components/session/hooks', () => ({
+  useCapabilities: () => permissions,
+  useActiveTenant: () => ({ isSuperAdmin: session.superAdmin }),
+}));
 
 vi.mock('@/lib/tasksApi', () => ({
   fetchTaskReviewDetail: vi.fn(),
@@ -23,7 +27,10 @@ vi.mock('@/lib/tasksApi', () => ({
 }));
 
 import { ApiError, NetworkError } from '@/lib/api';
-import { changeTaskAssignment, checkTaskAssignmentActions, fetchTaskReviewDetail, type TaskReviewDetail } from '@/lib/tasksApi';
+import { formatDateTime } from '@/lib/relativeTime';
+import {
+  changeTaskAssignment, checkTaskAssignmentActions, fetchAssigneeChoices, fetchTaskReviewDetail, type TaskReviewDetail,
+} from '@/lib/tasksApi';
 import TaskReviewDetailPage from './TaskReviewDetailPage';
 
 const mockFetch = fetchTaskReviewDetail as unknown as ReturnType<typeof vi.fn>;
@@ -127,6 +134,7 @@ function renderDetail(initial = '/task-review/42') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  session.superAdmin = false;
 });
 
 describe('TaskReviewDetailPage', () => {
@@ -158,7 +166,7 @@ describe('TaskReviewDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Release' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: /Assign…|Reassign…/ })).not.toBeInTheDocument();
-    expect(mockSubmit).toHaveBeenCalledWith(42, 'claim', {});
+    expect(mockSubmit).toHaveBeenCalledWith(42, 'claim', {}, undefined);
   });
 
   it('assigns an unclaimed task from the dialog without claiming it first', async () => {
@@ -170,7 +178,7 @@ describe('TaskReviewDetailPage', () => {
     vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim', 'reassign']));
     mockSubmit.mockResolvedValueOnce({});
     renderDetail();
-    expect(await screen.findByText(/Unassigned — waiting/)).toBeInTheDocument();
+    expect(await screen.findByText('In the group queue')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Assign…' }));
     expect(await screen.findByRole('heading', { name: 'Assign task' })).toBeInTheDocument();
     // Single group: no group picker.
@@ -182,7 +190,7 @@ describe('TaskReviewDetailPage', () => {
     fireEvent.click(submit);
     await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'reassign', {
       group: '/Finance', username: 'ravi', subject: 'ravi-sub', comment: 'Please cover',
-    }));
+    }, undefined));
     expect(await screen.findByText('With Ravi Kumar')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Assign task' })).not.toBeInTheDocument();
   });
@@ -276,7 +284,7 @@ describe('TaskReviewDetailPage', () => {
         wfh_date: '2026-09-01',
         reason: 'Deep focus work needed at home.',
         outcome: 'approve',
-      }),
+      }, undefined),
     );
     expect(await screen.findByText('INBOX MARKER')).toBeInTheDocument();
   });
@@ -320,7 +328,7 @@ describe('TaskReviewDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {}));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {}, undefined));
     expect(await screen.findByText('INBOX MARKER')).toBeInTheDocument();
   });
 
@@ -344,7 +352,7 @@ describe('TaskReviewDetailPage', () => {
         wfh_type: 'Full Day',
         wfh_date: '2026-09-01',
         reason: 'Deep focus work needed at home.',
-      }),
+      }, undefined),
     );
   });
 
@@ -421,7 +429,7 @@ describe('TaskReviewDetailPage', () => {
         wfh_type: 'Full Day',
         wfh_date: '2026-09-02',
         reason: 'Home internet install visit.',
-      }),
+      }, undefined),
     );
   });
 
@@ -485,6 +493,125 @@ describe('TaskReviewDetailPage', () => {
     expect(failureAlert).toHaveTextContent('Error message: Script task failed.');
     expect(failureAlert).not.toHaveTextContent('Process instance');
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  });
+
+  it('explains the locked form until the task is claimed', async () => {
+    mockFetch.mockResolvedValueOnce(mockDetail());
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValueOnce(new Set(['claim']));
+    renderDetail();
+    expect(await screen.findByText('Claim this task to fill in and submit the form.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  });
+
+  it('names the assignee in the status badge for the viewer', async () => {
+    const ready = mockDetail();
+    const claimedAt = '2026-12-23T10:05:00Z';
+    mockFetch.mockResolvedValueOnce({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to_me: true, claimed_at: claimedAt },
+    });
+    const view = renderDetail();
+    expect(await screen.findByText('Assigned to you')).toBeInTheDocument();
+    expect(screen.getByText(`Since ${formatDateTime(claimedAt)}`)).toBeInTheDocument();
+    view.unmount();
+
+    mockFetch.mockResolvedValueOnce({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to: 'Asha Rao', claimed_at: claimedAt },
+    });
+    renderDetail();
+    expect(await screen.findByText('In review · Asha Rao')).toBeInTheDocument();
+    expect(screen.queryByText('Assigned to you')).not.toBeInTheDocument();
+  });
+
+  it('confirms Release and warns about unsaved form changes', async () => {
+    const ready = mockDetail();
+    mockFetch.mockResolvedValue({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to_me: true, claimed_at: '2026-12-01T09:00:00Z' },
+    });
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValue(new Set(['unclaim', 'submit-claimed']));
+    mockSubmit.mockResolvedValueOnce({});
+    renderDetail();
+    fireEvent.change(await screen.findByLabelText(/Reason for WFH/), { target: { value: 'Plumber visit at home' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    expect(await screen.findByRole('heading', { name: 'Release this task?' })).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes to the form will be lost.')).toBeInTheDocument();
+    expect(mockSubmit).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Release' }));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'unclaim', {}, undefined));
+  });
+
+  it('lets an admin return, take over or reassign another user\'s claim after confirming', async () => {
+    const ready = mockDetail();
+    mockFetch.mockResolvedValue({
+      ...ready,
+      task: { ...ready.task, status: 'CLAIMED', assigned_to: 'Asha Rao', claimed_at: '2026-12-01T09:00:00Z' },
+    });
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValue(new Set(['unclaim', 'take-over', 'reassign']));
+    mockSubmit.mockResolvedValue({});
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Take over' }));
+    expect(await screen.findByText(/moves from Asha Rao to you/)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(mockSubmit).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Return to queue' }));
+    expect(await screen.findByRole('heading', { name: 'Return this task to the queue?' })).toBeInTheDocument();
+    expect(screen.queryByText('Unsaved changes to the form will be lost.')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Return to queue' }));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'unclaim', {}, undefined));
+
+    vi.mocked(fetchAssigneeChoices).mockResolvedValueOnce({
+      groups: [{ id: '/Finance', name: 'Finance' }],
+      group: '/Finance',
+      users: [
+        { username: 'asha', subject: 'asha-sub', name: 'Asha Rao', current: true },
+        { username: 'ravi', subject: 'ravi-sub', name: 'Ravi Kumar' },
+      ],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reassign…' }));
+    expect(await screen.findByRole('heading', { name: 'Reassign task' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reassign' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: /Asha Rao.*Current/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Ravi Kumar/ })).not.toHaveAccessibleName(/Current/);
+  });
+
+  it('scopes a super-admin\'s permission check and actions to the task tenant', async () => {
+    session.superAdmin = true;
+    const ready = mockDetail();
+    mockFetch.mockResolvedValue({
+      ...ready,
+      task: {
+        ...ready.task, tenant_id: 't2', status: 'CLAIMED', assigned_to: 'Asha Rao',
+        claimed_at: '2026-12-01T09:00:00Z',
+      },
+    });
+    vi.mocked(checkTaskAssignmentActions).mockResolvedValue(new Set(['take-over', 'reassign']));
+    mockSubmit.mockResolvedValue({});
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Take over' }));
+    expect(checkTaskAssignmentActions).toHaveBeenCalledWith(42, 't2');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take over' }));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(42, 'take-over', {}, 't2'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reassign…' }));
+    await waitFor(() => expect(fetchAssigneeChoices).toHaveBeenCalledWith(42, '', '', 't2'));
+  });
+
+  it('shows an open unassigned approval step as Unassigned, not System', async () => {
+    const ready = mockDetail();
+    mockFetch.mockResolvedValue({
+      ...ready,
+      activity: [],
+      approval_chain: [{ ...ready.approval_chain[1], name: null }],
+    });
+    renderDetail();
+    expect(await screen.findByText('Unassigned')).toBeInTheDocument();
+    expect(screen.queryByText('System')).not.toBeInTheDocument();
   });
 
   it('renders the approval chain and activity log', async () => {

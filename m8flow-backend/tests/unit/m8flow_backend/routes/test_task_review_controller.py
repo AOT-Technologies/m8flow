@@ -798,6 +798,41 @@ def test_tenant_admin_assigns_unclaimed_task_without_claiming(client, db_session
         assert client.get("/v1.0/tasks", headers=headers[name]).status_code == 200
 
 
+def test_tenant_admin_returns_claimed_task_to_queue_in_one_step(client, db_session, monkeypatch):
+    _, users, headers, item = _seed_finance_queue(client, db_session, monkeypatch)
+    task_url = f"/v1.0/m8flow/task-review/{item.id}"
+    assert client.post(f"{task_url}/claim", headers=headers["asha"], json={}).status_code == 200
+
+    # The current assignee is marked in the Reassign picker.
+    picker = client.get(f"{task_url}/assignees", headers=headers["other_admin"])
+    assert picker.status_code == 200, picker.get_json()
+    current = {user["username"]: user["current"] for user in picker.get_json()["users"]}
+    assert current["asha"] is True and current["ravi"] is False
+
+    # Fellow candidates and admins outside the task group cannot release the claim.
+    for name in ("ravi", "other_admin"):
+        assert _can(client, headers[name], "POST", f"{task_url}/unclaim") is False
+        assert client.post(f"{task_url}/unclaim", headers=headers[name], json={}).status_code == 403
+    db_session.refresh(item)
+    assert item.actual_owner_id == users["asha"].id
+
+    assert _can(client, headers["tenant_admin"], "POST", f"{task_url}/unclaim") is True
+    returned = client.post(f"{task_url}/unclaim", headers=headers["tenant_admin"], json={})
+    assert returned.status_code == 200, returned.get_json()
+    assert returned.get_json()["assigned_to"] is None
+    db_session.refresh(item)
+    assert item.actual_owner_id is None and item.task_status == "READY"
+
+    activity = client.get(task_url, headers=headers["ravi"]).get_json()["activity"]
+    assert [row["event_type"] for row in activity] == ["task_claimed", "task_unclaimed"]
+    assert activity[-1]["actor_name"] == "tenant_admin"
+    assert activity[-1]["assignment"]["from_name"] == "asha"
+    assert activity[-1]["assignment"]["to_name"] is None
+    for name in ("asha", "ravi"):
+        assert client.get("/v1.0/onboarding", headers=headers[name]).status_code == 200
+        assert client.get("/v1.0/tasks", headers=headers[name]).status_code == 200
+
+
 def test_current_owner_respects_command_denies_in_permission_checks_and_routes(client, db_session, monkeypatch):
     from m8flow_core.services.authorization import grant_permission_to_user
 
@@ -1063,6 +1098,8 @@ def test_super_admin_detail_resolves_tenant_from_task(client, db_session):
     assert response.status_code == 200
     body = response.get_json()
     assert body["task"]["id"] == task.id
+    # The UI scopes the super-admin's follow-up action calls with this tenant.
+    assert body["task"]["tenant_id"] == "t2"
     assert body["instance"]["id"] == instance.id
 
     # An explicit tenant scope is still honored: the wrong tenant -> 404.
@@ -2107,6 +2144,9 @@ def test_delegated_task_reassign_and_current_membership(client, db_session, monk
     to_audit = {"group": "/Audit", "username": "auditor", "subject": "auditor"}
     assert client.post(f"{task_url}/claim", headers=headers["asha"], json={}).status_code == 200
     assert _can(client, headers["supervisor"], "POST", f"{task_url}/take-over") is False
+    # Delegated reassign does not confer return-to-queue either.
+    assert _can(client, headers["supervisor"], "POST", f"{task_url}/unclaim") is False
+    assert client.post(f"{task_url}/unclaim", headers=headers["supervisor"], json={}).status_code == 403
     assert _can(client, headers["supervisor"], "POST", f"{task_url}/reassign") is True
     assert client.post(f"{task_url}/reassign", headers=headers["supervisor"], json=to_audit).status_code == 403
     assert client.post(f"{task_url}/reassign", headers=headers["supervisor"], json=to_ravi).status_code == 200

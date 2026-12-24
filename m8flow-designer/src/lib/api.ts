@@ -346,8 +346,11 @@ export type PermissionCheckResult = Record<string, Record<string, boolean>>;
  */
 export function checkPermissions(
   requestsToCheck: Record<string, string[]>,
+  /** Super-admin tenant scope; ignored by the backend for other users. */
+  tenantId?: string,
 ): Promise<PermissionCheckResult> {
-  return apiPost<{ results: PermissionCheckResult }>('/permissions-check', {
+  const path = tenantId ? `/permissions-check?tenantId=${encodeURIComponent(tenantId)}` : '/permissions-check';
+  return apiPost<{ results: PermissionCheckResult }>(path, {
     requests_to_check: requestsToCheck,
   }).then((response) => response.results ?? {});
 }

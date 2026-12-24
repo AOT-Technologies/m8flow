@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Assignment",
     "since": "Since {{time}}",
-    "unassignedHint": "Unassigned — waiting in the group queue.",
+    "unassignedHint": "In the group queue",
     "assign": "Assign",
     "assignAction": "Assign…",
     "reassignAction": "Reassign…",
     "assignTitle": "Assign task",
     "reassignTitle": "Reassign task",
     "dialogDescription": "Choose who should work on this task. They'll find it under Assigned to me.",
-    "noUsers": "No matching users"
+    "noUsers": "No matching users",
+    "returnToQueue": "Return to queue",
+    "current": "Current",
+    "confirm": {
+      "releaseTitle": "Release this task?",
+      "releaseBody": "It goes back to the group queue for any group member to claim.",
+      "returnTitle": "Return this task to the queue?",
+      "returnBody": "{{name}} will no longer hold this task. It goes back to the group queue.",
+      "takeOverTitle": "Take over this task?",
+      "takeOverBody": "The task moves from {{name}} to you. The change is recorded in the task history.",
+      "unsavedChanges": "Unsaved changes to the form will be lost."
+    }
   },
   "inbox": {
     "subtitle": "Pending tasks awaiting your review.",
@@ -66,7 +77,9 @@
       "ready": "Awaiting your review",
       "claimed": "In review",
       "completed": "Completed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "assignedToMe": "Assigned to you",
+      "inReviewBy": "In review · {{name}}"
     },
     "events": {
       "processInstanceCreated": "started the process",
@@ -100,6 +113,7 @@
       "started": "Started",
       "currentMilestone": "Current milestone",
       "viewFull": "View full instance"
-    }
+    },
+    "claimHint": "Claim this task to fill in and submit the form."
   }
 }

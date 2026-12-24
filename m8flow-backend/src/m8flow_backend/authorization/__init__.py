@@ -652,6 +652,18 @@ def _owns_review_task(session: Session, user_id: int, tenant_id: str, item_id: i
     return session.scalar(stmt.limit(1)) is not None
 
 
+def _can_override_claim(session: Session, user: UserModel, task: WorkItemModel, tenant_id: str) -> bool:
+    """Take over or return another user's claim: ``task.override`` plus lane membership."""
+    if not can_override_tasks(session, user, tenant_id):
+        return False
+    return actor_is_super_admin(user) or (
+        task.lane_assignment_id is not None and bool(session.scalar(select(exists().where(
+            UserGroupAssignmentModel.group_id == task.lane_assignment_id,
+            UserGroupAssignmentModel.user_id == user.id,
+        ))))
+    )
+
+
 def _allow_task_review_action(
     session: Session | None, user: UserModel, method_action: str, item_id: int, action: str,
     *, allow_claim_conflict: bool = False,
@@ -692,16 +704,12 @@ def _allow_task_review_action(
     if owner_id is None:
         return False
     if action == "unclaim":
-        return owner_id == user.id and _allows_task_command(session, user, task, "task.unclaim")
+        # The owner releases; an override holder returns another's claim to the queue.
+        if owner_id == user.id:
+            return _allows_task_command(session, user, task, "task.unclaim")
+        return _can_override_claim(session, user, task, tenant_id)
     if action == "take-over":
-        if owner_id == user.id or not can_override_tasks(session, user, tenant_id):
-            return False
-        return actor_is_super_admin(user) or (
-            task.lane_assignment_id is not None and bool(session.scalar(select(exists().where(
-                UserGroupAssignmentModel.group_id == task.lane_assignment_id,
-                UserGroupAssignmentModel.user_id == user.id,
-            ))))
-        )
+        return owner_id != user.id and _can_override_claim(session, user, task, tenant_id)
     if owner_id == user.id:
         return bool(session.scalar(select(exists().where(
             WorkItemModel.id == item_id,

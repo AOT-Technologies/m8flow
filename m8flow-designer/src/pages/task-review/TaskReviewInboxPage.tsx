@@ -17,7 +17,7 @@ import { processInstanceStatusToPillProps } from '@/components/library/pill/proc
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DEFAULT_PAGE_SIZE, LIST_QUERY_KEYS, PAGE_SIZE_OPTIONS, readPageSize, useListParams } from '@/lib/listState';
-import { formatRelativeTime } from '@/lib/relativeTime';
+import { formatDateTime, formatRelativeTime } from '@/lib/relativeTime';
 import {
   fetchTaskReviewList,
   type TaskReviewAssignmentFilter,
@@ -163,7 +163,7 @@ export default function TaskReviewInboxPage() {
         const owner = task.assigned_to_me ? t('taskReview.assignment.me') : task.assigned_to;
         if (!owner) return t('taskReview.assignment.unassigned');
         return task.claimed_at
-          ? t('taskReview.assignment.withOwnerSince', { name: owner, time: new Date(task.claimed_at).toLocaleString() })
+          ? t('taskReview.assignment.withOwnerSince', { name: owner, time: formatDateTime(task.claimed_at) })
           : t('taskReview.assignment.withOwner', { name: owner });
       },
     },
