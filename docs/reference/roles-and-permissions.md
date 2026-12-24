@@ -32,7 +32,7 @@ access, and **No** means no access.
 | Create and edit process groups and models | Yes | Yes | Yes | No | No | No | No |
 | Start a process | Yes | Yes | Yes | No | No | Yes | No |
 | View process instances | Read | Read | Read | No | No | Read | Read |
-| Suspend, resume, retry, terminate, or delete an instance | No | Yes | Yes | No | No | No | No |
+| Suspend, resume, retry, terminate, cancel, or delete an instance | No | Yes | Yes | No | No | No | No |
 | Work and complete tasks | Read | Yes | Yes | No | Yes | Yes | Read |
 | Manage templates | No | Yes | Yes | No | No | No | No |
 | View templates | Read | Read | Read | No | No | No | Read |

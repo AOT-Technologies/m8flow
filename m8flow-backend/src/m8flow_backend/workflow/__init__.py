@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lxml import etree
-from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, or_, select, table, text
+from sqlalchemy import and_, case, column, delete, exists, false as sa_false, true as sa_true, func, inspect as sa_inspect, not_, or_, select, table, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -78,9 +78,11 @@ _TERMINAL_INSTANCE_STATUSES = frozenset(
         ProcessInstanceStatus.complete.value,
         ProcessInstanceStatus.error.value,
         ProcessInstanceStatus.terminated.value,
+        ProcessInstanceStatus.cancelled.value,
         "complete",
         "error",
         "terminated",
+        "cancelled",
     }
 )
 
@@ -372,6 +374,61 @@ def correlate_message(
         raise map_bpmn_error(exc) from exc
 
 
+def _core_facts(function: Callable[..., Any], session: Session, **kwargs: Any) -> Any:
+    try:
+        return function(session, **kwargs)
+    except BpmnCoreError as exc:
+        raise map_bpmn_error(exc) from exc
+
+
+def write_process_model_facts(
+    session: Session,
+    *,
+    tenant_id: str,
+    user_id: int,
+    process_model_identifier: str,
+    values: dict[str, Any],
+    key: str | None = None,
+    delivery_id: str | None = None,
+) -> api.FactWriteResult:
+    """Save pushed facts; core queues a start for each condition that turns true."""
+    return _core_facts(
+        api.write_process_model_facts,
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        values=values,
+        key=key,
+        delivery_id=delivery_id,
+        source="push",
+        source_ref=str(user_id),
+    )
+
+
+def list_process_model_facts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_facts, session, **kwargs)
+
+
+def list_process_model_fact_log(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_process_model_fact_log, session, **kwargs)
+
+
+def list_conditional_starts(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_conditional_starts, session, **kwargs)
+
+
+def list_fact_sources(session: Session, **kwargs: Any) -> list:
+    return _core_facts(api.list_fact_sources, session, **kwargs)
+
+
+def save_fact_source(session: Session, **kwargs: Any):
+    return _core_facts(api.save_fact_source, session, **kwargs)
+
+
+def delete_fact_source(session: Session, **kwargs: Any) -> None:
+    _core_facts(api.delete_fact_source, session, **kwargs)
+
+
 def import_definition(
     session: Session,
     *,
@@ -563,6 +620,16 @@ def reconcile_process_model_timer_starts(
     if not definition_ids:
         return
 
+    # Conditional starts watch facts only for the published definition. Core
+    # starts keys whose condition is already true and keeps per-model memory.
+    published = status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+    api.reconcile_conditional_starts(
+        session,
+        tenant_id=tenant_id,
+        process_model_identifier=process_model_identifier,
+        active_definition_ids=[active_definition_id] if published and active_definition_id is not None else [],
+    )
+
     jobs_to_remove = delete(SchedulerJobModel).where(
         SchedulerJobModel.m8f_tenant_id == tenant_id,
         SchedulerJobModel.bpmn_process_definition_id.in_(definition_ids),
@@ -694,7 +761,10 @@ def deploy_release(
     for name in versions.bpmn_names(entry.contents):
         xml = versioned.bpmn_xml(entry.contents, name)
         # A start's bootstrap deploys an existing release; publish and resume are authoring.
-        versioned.validate_bpmn(xml, authoring=resume or not bootstrap)
+        authoring = resume or not bootstrap
+        root = versioned.validate_bpmn(xml, authoring=authoring)
+        if authoring:
+            _reject_conditional_start_calls(root)
         dmn = versioned.dmn_xml(entry.contents, xml)
         digest = versions.definition_digest(entry, name)
         previous = next((row for row in existing if row.process_xml_digest == digest), None)
@@ -738,6 +808,33 @@ def deploy_release(
             session.delete(job)
     _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=current_ids)
     session.flush()
+    # Like timer starts, every BPMN file of the release watches facts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=sorted(current_ids),
+    )
+
+
+def _reject_conditional_start_calls(root) -> None:
+    """Refuse a conditional start on a process that contains a Call Activity.
+
+    Core's scheduler starts these instances without a Call Activity resolver,
+    so every start would fail.
+    ponytail: drop once core's scheduler run accepts a resolver.
+    """
+    bpmn = f"{{{_BPMN_MODEL_NS}}}"
+    for process in root.iter(f"{bpmn}process"):
+        call = next(process.iter(f"{bpmn}callActivity"), None)
+        if call is None:
+            continue
+        for start in process.findall(f"{bpmn}startEvent"):
+            if start.find(f"{bpmn}conditionalEventDefinition") is not None:
+                raise ApiError(
+                    "unsupported_bpmn",
+                    f"Conditional start event '{start.get('id')}' can't start process '{process.get('id')}' "
+                    f"because it contains Call Activity '{call.get('id')}'. "
+                    "Conditional starts don't support Call Activities yet.",
+                    400,
+                )
 
 
 def _same_definition_sources(definition, bpmn: str, dmn: str | None) -> bool:
@@ -757,6 +854,39 @@ def disable_model_start_events(session: Session, *, tenant_id: str, model_id: st
         session.delete(job)
     _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model_id, active_definition_ids=set())
     session.flush()
+    # A paused or deleted model stops watching facts and drops queued starts.
+    api.reconcile_conditional_starts(
+        session, tenant_id=tenant_id, process_model_identifier=model_id, active_definition_ids=[],
+    )
+
+
+def forget_model_facts(session: Session, *, tenant_id: str, model_id: str) -> None:
+    """Drop a deleted model's fact sources, facts and start memory.
+
+    Otherwise its sources keep polling, and a new model at the same path
+    inherits facts and results it never had. The fact log stays as history,
+    without delivery ids, so a sender can use them again for the new model.
+    Call after ``disable_model_start_events``: it finds queued starts by their
+    start memory.
+    """
+    from m8flow_core.models.conditional_starts import (
+        ConditionalStartStateModel,
+        ProcessModelFactLogModel,
+        ProcessModelFactModel,
+    )
+
+    for source in list_fact_sources(session, tenant_id=tenant_id, process_model_identifier=model_id):
+        delete_fact_source(session, tenant_id=tenant_id, process_model_identifier=model_id, name=source.name)
+    for row in (ProcessModelFactModel, ConditionalStartStateModel):
+        session.execute(delete(row).where(row.m8f_tenant_id == tenant_id, row.process_model_identifier == model_id))
+    session.execute(
+        update(ProcessModelFactLogModel)
+        .where(
+            ProcessModelFactLogModel.m8f_tenant_id == tenant_id,
+            ProcessModelFactLogModel.process_model_identifier == model_id,
+        )
+        .values(delivery_id=None)
+    )
 
 
 def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
@@ -1800,6 +1930,8 @@ def complete(
     )
     if terminal == "complete":
         record_process_instance_terminal(tenant_id, outcome="completed")
+    elif terminal == "cancelled":  # the last human undo task of a cancel
+        record_process_instance_terminal(tenant_id, outcome="cancelled")
     _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
     return result
 
@@ -2267,6 +2399,10 @@ def retry_instance(
                 # Clear partial writes before membership restoration commits.
                 session.rollback()
         _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
+        if _emit_process_instance_terminal_log(
+            session, tenant_id=tenant_id, process_instance_id=instance.id
+        ) == "cancelled":  # retried undo finished a cancel
+            record_process_instance_terminal(tenant_id, outcome="cancelled")
         session.commit()
         return instance
     except BpmnCoreError as exc:
@@ -2304,6 +2440,122 @@ def terminate_instance(
     )
     _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
     return instance
+
+
+def cancel_instance(
+    session: Session,
+    *,
+    tenant_id: str,
+    process_instance_id: int,
+    user_id: int,
+    reason: str | None = None,
+) -> ProcessInstanceModel:
+    """Cancel an instance: core undoes its completed work, then ends it ``cancelled``.
+
+    The reason is stored host-side (core has no column for it), only when this
+    call actually starts the cancel; repeating a cancel changes nothing. Core
+    holds the instance's row lock until commit, so of two cancels at the same
+    moment the later one finds the first one's row and adds none. If an
+    undo step fails, core flushes the recovery point and ``_map_execution_error``
+    commits it with the reason, so "Retry compensation" can finish the cancel.
+    """
+    from m8flow_backend.models.process_instance_cancellation import (
+        CANCEL_REASON_MAX_LENGTH,
+        ProcessInstanceCancellationModel,
+    )
+
+    reason = (reason or "").strip() or None
+    if reason is not None and len(reason) > CANCEL_REASON_MAX_LENGTH:
+        raise ApiError(
+            "invalid_cancel_reason",
+            f"Cancel reason must be at most {CANCEL_REASON_MAX_LENGTH} characters",
+            400,
+        )
+
+    def store_reason() -> bool:
+        if _was_cancelled(session, tenant_id=tenant_id, process_instance_id=process_instance_id):
+            return False
+        session.add(
+            ProcessInstanceCancellationModel(
+                m8f_tenant_id=tenant_id,
+                process_instance_id=process_instance_id,
+                user_id=user_id,
+                reason=reason,
+            )
+        )
+        session.flush()
+        return True
+
+    try:
+        with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+            instance = api.execute_command(
+                session,
+                api.CancelProcessInstanceCommand(
+                    tenant_id=tenant_id,
+                    process_instance_id=process_instance_id,
+                    user_id=user_id,
+                ),
+            )
+    except BpmnCoreError as exc:
+        if getattr(exc, "compensation_recovery_flushed", False):
+            store_reason()
+            _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
+        raise _map_execution_error(session, exc) from exc
+    if not store_reason():
+        return instance  # a repeated cancel: keep the undo tasks' links, report nothing twice
+    # Retire the stopped flow's links first, then issue links for human undo tasks.
+    _cancel_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
+    _emit_external_form_requests(session, tenant_id=tenant_id, process_instance_id=instance.id)
+    if _emit_process_instance_terminal_log(session, tenant_id=tenant_id, process_instance_id=instance.id) == "cancelled":
+        record_process_instance_terminal(tenant_id, outcome="cancelled")
+    return instance
+
+
+def _was_cancelled(session: Session, *, tenant_id: str, process_instance_id: int) -> bool:
+    """Whether a cancel started: ``cancel_instance`` stores one row, even without a reason."""
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return (
+        session.scalar(
+            select(ProcessInstanceCancellationModel.id)
+            .where(
+                ProcessInstanceCancellationModel.m8f_tenant_id == tenant_id,
+                ProcessInstanceCancellationModel.process_instance_id == process_instance_id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _has_failed_cancel() -> Any:
+    """SQL condition: in error because an undo step of its cancel failed.
+
+    Once a cancel starts, only a failed undo step can put the instance in error.
+    """
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return and_(
+        ProcessInstanceModel.status == ProcessInstanceStatus.error.value,
+        exists().where(
+            ProcessInstanceCancellationModel.m8f_tenant_id == ProcessInstanceModel.m8f_tenant_id,
+            ProcessInstanceCancellationModel.process_instance_id == ProcessInstanceModel.id,
+        ),
+    )
+
+
+def latest_cancel_reason(session: Session, *, tenant_id: str, process_instance_id: int) -> str | None:
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
+
+    return session.scalar(
+        select(ProcessInstanceCancellationModel.reason)
+        .where(
+            ProcessInstanceCancellationModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceCancellationModel.process_instance_id == process_instance_id,
+        )
+        .order_by(ProcessInstanceCancellationModel.id.desc())
+        .limit(1)
+    )
 
 
 def _delete_compensation_journal(session: Session, *, tenant_id: str, process_instance_id: int) -> None:
@@ -2348,8 +2600,8 @@ def delete_instance(
 ) -> int:
     """Permanently delete one *finished* process instance and its run data.
 
-    Only complete / terminated / error instances can be deleted; an active or
-    suspended one must be terminated first (409 otherwise), so deletion never
+    Only complete / terminated / cancelled / error instances can be deleted; an
+    active, suspended or cancelling one must be terminated first (409 otherwise), so deletion never
     races a running workflow. Core has no delete command, so this removes the
     instance through the ORM: the ProcessInstanceModel relationships cascade
     to tasks, human tasks (and their potential owners), events, metadata and
@@ -2360,6 +2612,7 @@ def delete_instance(
     from sqlalchemy import delete as sql_delete
 
     from m8flow_backend.models.external_form_request import ExternalFormRequestModel
+    from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
     from m8flow_backend.models.native import (
         ProcessInstanceFileDataModel,
         TaskDraftDataModel,
@@ -2373,7 +2626,8 @@ def delete_instance(
         raise ApiError(
             "process_instance_not_finished",
             f"Process instance is {_instance_status_value(instance.status)}; "
-            "only complete, terminated or error instances can be deleted. Terminate it first.",
+            "only complete, terminated, cancelled or error instances can be deleted. "
+            "Terminate it first.",
             409,
         )
     _delete_compensation_journal(session, tenant_id=tenant_id, process_instance_id=process_instance_id)
@@ -2382,6 +2636,7 @@ def delete_instance(
         TaskInstructionsForEndUserModel,
         ProcessInstanceFileDataModel,
         ExternalFormRequestModel,
+        ProcessInstanceCancellationModel,
         ProcessInstanceCalledReleases,
     ):
         session.execute(
@@ -2962,6 +3217,7 @@ def list_instances_for_designer(
     scope: str | None = None,
     user_id: int | None = None,
     completed_today: bool = False,
+    has_failed_cancel: bool | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Process Instances page (m8flow-designer). Real filters/pagination —
     NOT a wrapper around `list_instances`/`ListProcessInstancesQuery`
@@ -3012,6 +3268,8 @@ def list_instances_for_designer(
             stmt = stmt.where(ProcessInstanceModel.status == status)
         if completed_today:
             stmt = stmt.where(_completed_today_clause())
+        if has_failed_cancel is not None:
+            stmt = stmt.where(_has_failed_cancel() if has_failed_cancel else not_(_has_failed_cancel()))
         if started_by:
             from m8flow_backend.identity import TIMER_SYSTEM_USERNAME
 
@@ -3039,7 +3297,7 @@ def list_instances_for_designer(
     relation = (
         (_started_by(user_id), _assigned_to(user_id)) if user_id is not None else (sa_false(), sa_false())
     )
-    stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation))
+    stmt = _apply_filters(select(ProcessInstanceModel, UserModel.username, *relation, _has_failed_cancel()))
     order_by = _INSTANCE_SORTS.get(sort or "", _INSTANCE_SORTS["newest"])()
     stmt = stmt.order_by(*order_by).limit(capped_per_page).offset(
         (capped_page - 1) * capped_per_page
@@ -3047,7 +3305,7 @@ def list_instances_for_designer(
 
     rows: list[dict[str, Any]] = []
     display_names: dict[tuple[str, str], str] = {}
-    for instance, username, started_by_me, assigned_to_me in session.execute(stmt):
+    for instance, username, started_by_me, assigned_to_me, failed_cancel in session.execute(stmt):
         rows.append(
             {
                 "id": instance.id,
@@ -3055,6 +3313,7 @@ def list_instances_for_designer(
                 "process_model_identifier": instance.process_model_identifier,
                 "process_model_display_name": _display_name_for_row(instance, display_names),
                 "status": instance.status,
+                "has_failed_cancel": bool(failed_cancel),
                 "started_by": _started_by_display_name(username),
                 "started_at": _iso_datetime(instance.started_at),
                 "ended_at": _iso_datetime(instance.ended_at),
@@ -3547,9 +3806,13 @@ def get_instance_detail_for_designer(
 
     error_message = None
     has_failed_compensation = False
+    has_failed_cancel = False
     if instance.status == ProcessInstanceStatus.error.value:
         has_failed_compensation = _has_failed_compensation(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
+        )
+        has_failed_cancel = bool(
+            session.scalar(select(_has_failed_cancel()).where(ProcessInstanceModel.id == process_instance_id))
         )
         error_message = _unhandled_error_message(
             session, tenant_id=scope_tenant_id, process_instance_id=process_instance_id
@@ -3573,6 +3836,7 @@ def get_instance_detail_for_designer(
         "called_process": called_process,
         "error_message": error_message,
         "has_failed_compensation": has_failed_compensation and _compensation_only_retry_command() is not None,
+        "has_failed_cancel": has_failed_cancel,
     }
 
 
@@ -3991,6 +4255,10 @@ def list_instance_events_for_designer(
                 "occurred_at": _iso_datetime(event.occurred_at),
             }
         )
+        if event.event_type == "process_instance_cancel_requested":
+            rows[-1]["reason"] = latest_cancel_reason(
+                session, tenant_id=tenant_id, process_instance_id=process_instance_id
+            )
     for task, bpmn_process, task_name, task_identifier, task_type_ in session.execute(task_stmt):
         synthesized_type = _TASK_EVENT_BY_STATE[task.state]
         if (task.guid, synthesized_type) in seen:
@@ -4503,7 +4771,10 @@ def _run_due_bounded(
                 signal_limit = min(signal_limit, queue_limit)
             processed += len(api.execute_command(
                 session,
-                api.RunSignalDeliveriesCommand(tenant_id=tenant_id, now=now, limit=signal_limit),
+                api.RunSignalDeliveriesCommand(
+                    tenant_id=tenant_id, now=now, limit=signal_limit,
+                    call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+                ),
             ))
         # Reuse the signal reservation when it was not needed, but do not
         # repoll a scheduler queue that already returned an underfilled batch.

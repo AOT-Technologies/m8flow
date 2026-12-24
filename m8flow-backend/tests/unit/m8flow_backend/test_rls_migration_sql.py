@@ -29,6 +29,7 @@ _CASES = {
     "2c7e9a41d5f3_add_nats_event_audit.py": lambda m: m._enable_rls(),
     "7d4b1e9c3a20_nats_api_keys_full_schema.py": lambda m: m._enable_rls("m8flow_nats_api_key"),
     "b7e1c2d3f4a5_add_process_instance_error.py": lambda m: m._enable_rls(),
+    "process_instance_cancellation.py": lambda m: m._enable_rls(),
     "b2c3d4e5f6a7_upgrade_core_0_2_0_compatibility.py": lambda m: m._ensure_tenant_rls("work_item"),
 }
 

@@ -136,17 +136,45 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b16
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Run the
+host migrations through `process_instance_cancellation` with the beta 16 backend
+installed before restarting the services. This adds the table that stores who
+cancelled a process instance and why. Existing tenants get the `process.cancel`
+permission at their next permission sync.
+
+Users named in a model's `lane_owners` no longer join the lane's group. They
+keep the tasks they are named for, but stop receiving later tasks in that lane.
+Existing group memberships stay as they are, so remove any you don't want, and
+add users to the group yourself if you relied on this.
+
+For rollback to beta 14, first let every `cancelling` instance finish, because
+beta 14 doesn't know the `cancelling` and `cancelled` statuses. Then downgrade
+the schema to `task_search_variables` with the beta 16 backend still installed.
+This removes the stored cancel reasons.
+
 ## Upgrade to m8flow-core 1.1.0b14
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
 host migrations through `task_search_variables` with the beta 14 backend
 installed before restarting the services. This adds the tenant-scoped task
-search configuration and variable projection tables. To enable variable search
-for a tenant, follow [Search M8Flow tasks from Formsflow](search-tasks-from-formsflow.md#enable-variable-search-for-a-tenant).
+search configuration and variable projection tables. Core reads the
+configuration whenever it saves workflow state, so starting a workflow fails
+until the migration has run. To enable variable search for a tenant, follow
+[Search M8Flow tasks from Formsflow](search-tasks-from-formsflow.md#enable-variable-search-for-a-tenant).
 
-For rollback to beta 12, downgrading to `catalog_managed_signal_starts` removes
-the task-search tables created by the migration, including configuration and
-projected values. Back up that data before downgrading.
+Models with a conditional start event that were published before this upgrade
+don't watch their conditions until you pause and resume them, or publish a new
+version. If the process also contains a Call Activity, don't pause it: remove
+the Call Activity or the conditional start and publish that version first. If
+the model is already paused, it can't be resumed: make the same change,
+unpublish it, then publish it.
+
+For rollback to beta 12, downgrade the schema to `catalog_managed_signal_starts`
+with the beta 14 backend still installed. This removes the task-search tables
+created by the migration, including configuration and projected values. Back up
+that data before downgrading.
 
 ## Upgrade to m8flow-core 1.1.0b12
 

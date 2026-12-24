@@ -236,7 +236,7 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         with engine.begin() as connection:
             inspector = sa.inspect(connection)
             assert _CORE_RELEASE_TABLES | _TASK_SEARCH_TABLES <= set(inspector.get_table_names())
-            assert connection.scalars(stamp).all() == ["task_search_variables"]
+            assert connection.scalars(stamp).all() == ["process_instance_cancellation"]
             assert "claimed_at" in {column["name"] for column in inspector.get_columns("work_item")}
             assert "assignment" in {column["name"] for column in inspector.get_columns("process_instance_event")}
             assert {index["name"] for index in inspector.get_indexes("task_retry_attempt")} == {

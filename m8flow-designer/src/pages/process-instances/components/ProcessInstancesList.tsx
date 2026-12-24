@@ -74,6 +74,8 @@ const STATUS_OPTIONS: { value: string; labelKey: ParseKeys }[] = [
   { value: 'complete', labelKey: 'common.instanceStatus.complete' },
   { value: 'error', labelKey: 'common.instanceStatus.error' },
   { value: 'terminated', labelKey: 'processInstances.status.terminated' },
+  { value: 'cancelling', labelKey: 'processInstances.status.cancelling' },
+  { value: 'cancelled', labelKey: 'processInstances.status.cancelled' },
   { value: 'not_started', labelKey: 'processInstances.status.notStarted' },
 ];
 

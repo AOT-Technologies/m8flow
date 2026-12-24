@@ -155,6 +155,19 @@ async def test_delete_with_terminate_stops_running_instance_first(tools):
     assert result == {"id": 42, "deleted": True}
 
 
+async def test_delete_with_terminate_leaves_a_cancelled_instance_alone(tools):
+    with (
+        patch("src.mcp_tools.process_instances.client.get", new_callable=AsyncMock) as get,
+        patch("src.mcp_tools.process_instances.client.post", new_callable=AsyncMock) as post,
+        patch("src.mcp_tools.process_instances.client.delete", new_callable=AsyncMock) as delete,
+    ):
+        get.return_value = {"id": 42, "status": "cancelled"}
+        delete.return_value = {}
+        result = await tools["delete_process_instance"](42, terminate=True)
+    post.assert_not_awaited()
+    assert result == {"id": 42, "deleted": True}
+
+
 async def test_start_with_variables_errors_instead_of_dropping_them(tools):
     with patch("src.mcp_tools.process_instances.client.post", new_callable=AsyncMock) as post:
         result = await tools["start_process_instance"]("finance/expense", {"amount": 5})

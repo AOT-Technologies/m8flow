@@ -122,16 +122,18 @@ async def test_cleanup_sandbox_deletes_finished_instances_then_model(tools, api)
         "results": [
             {"id": 11, "status": "complete", "process_model_identifier": "sandbox/a-1000000000"},
             {"id": 12, "status": "terminated", "process_model_identifier": "sandbox/a-1000000000"},
+            {"id": 14, "status": "cancelled", "process_model_identifier": "sandbox/a-1000000000"},
         ],
         "pagination": {"pages": 1},
     }
     get.side_effect = [[{"id": "sandbox/a-1000000000"}], {"files": []}, listing]
-    delete.side_effect = [M8flowAPIError(409, "has instances"), {}, {}, {}]
+    delete.side_effect = [M8flowAPIError(409, "has instances"), {}, {}, {}, {}]
     result = await tools["cleanup_sandbox_workflows"]()
     assert [c.args[0] for c in delete.await_args_list] == [
         "/v1.0/m8flow/process-models/sandbox:a-1000000000",
         "/v1.0/m8flow/process-instances/11",
         "/v1.0/m8flow/process-instances/12",
+        "/v1.0/m8flow/process-instances/14",
         "/v1.0/m8flow/process-models/sandbox:a-1000000000",
     ]
     post.assert_not_awaited()  # nothing was active, nothing terminated
