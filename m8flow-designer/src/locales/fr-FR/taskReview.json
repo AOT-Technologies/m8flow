@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Attribution",
     "since": "Depuis {{time}}",
-    "unassignedHint": "Non attribuée : en attente dans la file du groupe.",
+    "unassignedHint": "Dans la file du groupe",
     "assign": "Attribuer",
     "assignAction": "Attribuer…",
     "reassignAction": "Réattribuer…",
     "assignTitle": "Attribuer la tâche",
     "reassignTitle": "Réattribuer la tâche",
     "dialogDescription": "Choisissez qui doit traiter cette tâche. Elle apparaîtra dans « Attribuées à moi ».",
-    "noUsers": "Aucun utilisateur correspondant"
+    "noUsers": "Aucun utilisateur correspondant",
+    "returnToQueue": "Remettre dans la file",
+    "current": "Actuel",
+    "confirm": {
+      "releaseTitle": "Libérer cette tâche ?",
+      "releaseBody": "Elle retourne dans la file du groupe, où tout membre du groupe peut la prendre en charge.",
+      "returnTitle": "Remettre cette tâche dans la file ?",
+      "returnBody": "{{name}} n'aura plus cette tâche. Elle retourne dans la file du groupe.",
+      "takeOverTitle": "Reprendre cette tâche ?",
+      "takeOverBody": "La tâche passe de {{name}} à vous. Le changement est enregistré dans l'historique de la tâche.",
+      "unsavedChanges": "Les modifications non enregistrées du formulaire seront perdues."
+    }
   },
   "inbox": {
     "subtitle": "Tâches en attente de votre revue.",
@@ -66,7 +77,9 @@
       "ready": "En attente de votre revue",
       "claimed": "En cours de revue",
       "completed": "Terminée",
-      "cancelled": "Annulée"
+      "cancelled": "Annulée",
+      "assignedToMe": "Attribuée à vous",
+      "inReviewBy": "En cours de revue · {{name}}"
     },
     "events": {
       "processInstanceCreated": "a démarré le processus",
@@ -102,6 +115,7 @@
       "started": "Démarrage",
       "currentMilestone": "Jalon actuel",
       "viewFull": "Voir l’instance complète"
-    }
+    },
+    "claimHint": "Prenez en charge cette tâche pour remplir et envoyer le formulaire."
   }
 }

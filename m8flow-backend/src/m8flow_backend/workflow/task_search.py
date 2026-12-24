@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, case, exists, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload
 
 from m8flow_backend.errors import ApiError
@@ -21,7 +21,6 @@ from m8flow_core.models.task import TaskModel
 from m8flow_core.models.task_definition import TaskDefinitionModel
 from m8flow_core.models.user import UserModel
 from m8flow_core.models.work_item import WorkItemModel
-from m8flow_core.models.work_item_user import WorkItemUserModel
 
 Item = WorkItemModel
 Instance = ProcessInstanceModel
@@ -89,13 +88,9 @@ def _search_source(tenant_id: str, candidate_id: int | None, include_candidates:
         .where(Item.m8f_tenant_id == tenant_id)
     )
     if candidate_id is not None:
-        visibility = Item.actual_owner_id == candidate_id
-        if include_candidates:
-            visibility = or_(visibility, exists().where(
-                WorkItemUserModel.m8f_tenant_id == Item.m8f_tenant_id,
-                WorkItemUserModel.work_item_id == Item.id,
-                WorkItemUserModel.user_id == candidate_id,
-            ))
+        visibility = api.task_candidate_condition(candidate_id)
+        if not include_candidates:
+            visibility = and_(visibility, Item.actual_owner_id == candidate_id)
         statement = statement.where(visibility)
     return statement
 

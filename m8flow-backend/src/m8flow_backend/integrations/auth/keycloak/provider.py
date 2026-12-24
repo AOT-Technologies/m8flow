@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import Any
 
 from m8flow_backend.integrations.auth.base.capabilities import SupportsDirectoryAdmin, SupportsProvisioning
-from m8flow_backend.integrations.auth.base.errors import UserNotFound
+from m8flow_backend.integrations.auth.base.errors import CapabilityNotSupported, UserNotFound
 from m8flow_backend.integrations.auth.base.models import (
     Group,
     IssuerRef,
@@ -120,6 +120,12 @@ class KeycloakAuthProvider(OidcAuthProvider):
         if representation is None:
             raise UserNotFound(username)
         return directory.user_from_representation(representation)
+
+    def get_user_by_issuer_claim(self, *, username: str, issuer_claim: str) -> User:
+        realm = extract_realm_from_issuer(issuer_claim)
+        if realm is None or realm not in trusted_realm_names():
+            raise CapabilityNotSupported("Directory lookup for this issuer is unavailable")
+        return self.get_user(username=username, issuer=IssuerRef(value=realm))
 
     def search_users(
         self,

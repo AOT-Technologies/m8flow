@@ -24,9 +24,10 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # filters, response fields and assignees/assignment-action routes, optional
 # process-start variables, start_conditions, and the start route's 422 response;
 # the additive process model fact, conditional start and fact source endpoints;
-# additive process-instance cancel operation and event-row ``reason`` field, and
-# the ``has_failed_cancel`` field on instance details and list rows and its list filter.
-_LEGACY_V1_CONTRACT_SHA256 = "49c9a7aff31d0424ed248f09050429d22627f042c4367caf18b552180fd59882"
+# additive process-instance cancel operation and event-row ``reason`` field,
+# the ``has_failed_cancel`` field on instance details and list rows and its list filter,
+# and the task-reassign tenant role.
+_LEGACY_V1_CONTRACT_SHA256 = "00e093657f0c5c5a0dea7ae7d4d6ae090f5627fae8388bbff1e628ec66b1a1d1"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 
@@ -107,11 +108,11 @@ def test_every_operation_id_resolves_to_a_callable():
         assert not unresolved, f"{spec_file} operationIds not resolvable:\n" + "\n".join(unresolved)
 
 
-_TENANT_ROLE_ENUM = ["tenant-admin", "editor", "integrator", "reviewer", "submitter", "viewer"]
+_TENANT_ROLE_ENUM = ["tenant-admin", "editor", "integrator", "reviewer", "submitter", "task-reassign", "viewer"]
 
 
 @pytest.mark.parametrize("spec_file", _SPEC_FILES)
-def test_tenant_role_enums_include_submitter(spec_file):
+def test_tenant_role_enums_include_delegated_reassignment(spec_file):
     """Member-role path params and TenantMember.roles omitted submitter while
     group-role params and the service layer already accept it."""
     document = _document(spec_file)

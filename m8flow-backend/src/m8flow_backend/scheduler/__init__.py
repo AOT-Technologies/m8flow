@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import os
+import logging
+from hashlib import sha256
 from bisect import bisect_right
 from datetime import datetime, timezone
 
@@ -13,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from m8flow_backend import workflow
+from m8flow_backend import identity, workflow
 from m8flow_backend.auth import install_postgres_rls_hook
 from m8flow_backend.config import celery_worker_state_db
 from m8flow_backend.db import session_scope
@@ -116,6 +118,89 @@ def poll_signal_deliveries(*, limit: int = 100) -> int:
     return processed
 
 
+def _reserve_task_owner_batch(session: Session, tenant_id: str, limit: int) -> list[int]:
+    from m8flow_core.models.work_item import WorkItemModel
+
+    key = "scheduler.task_owner_cursor." + sha256(tenant_id.encode()).hexdigest()
+    insert = sqlite_insert if session.get_bind().dialect.name == "sqlite" else postgresql_insert
+    cursor = int(session.scalar(
+        insert(ConfigurationModel).values(key=key, value="0")
+        .on_conflict_do_update(index_elements=[ConfigurationModel.key], set_={"value": ConfigurationModel.value})
+        .returning(ConfigurationModel.value)
+    ) or 0)
+    stmt = select(WorkItemModel.actual_owner_id).where(
+        WorkItemModel.m8f_tenant_id == tenant_id,
+        WorkItemModel.completed.is_(False),
+        WorkItemModel.actual_owner_id.is_not(None),
+    ).distinct().order_by(WorkItemModel.actual_owner_id)
+    owner_ids = list(session.scalars(stmt.where(WorkItemModel.actual_owner_id > cursor).limit(limit)))
+    if len(owner_ids) < limit:
+        owner_ids.extend(session.scalars(
+            stmt.where(WorkItemModel.actual_owner_id <= cursor).limit(limit - len(owner_ids))
+        ))
+    session.execute(update(ConfigurationModel).where(ConfigurationModel.key == key).values(
+        value=str(owner_ids[-1] if owner_ids else 0)
+    ))
+    return owner_ids
+
+
+def reconcile_task_owners(*, limit: int = 100) -> int:
+    """Refresh a bounded batch of open-task owners per tenant."""
+    from m8flow_core.models.user import UserModel
+    from m8flow_backend.integrations.auth import get_auth_provider
+    from m8flow_backend.integrations.auth.base.errors import AuthProviderError, UserNotFound
+    from m8flow_backend.authorization import actor_is_super_admin
+
+    if limit <= 0:
+        return 0
+    with session_scope() as session:
+        tenant_ids = _active_tenant_ids(session)
+    released = 0
+    for tenant_id in tenant_ids:
+        token = set_context_tenant_id(tenant_id)
+        try:
+            with session_scope() as session:
+                tenant = session.get(M8flowTenantModel, tenant_id)
+                if tenant is None or not tenant.directory_managed_lanes:
+                    continue
+                owner_ids = _reserve_task_owner_batch(session, tenant_id, limit)
+            for owner_id in owner_ids:
+                try:
+                    with session_scope() as session:
+                        user = session.get(UserModel, owner_id)
+                        tenant = session.get(M8flowTenantModel, tenant_id)
+                        if user is None or tenant is None:
+                            continue
+                        if actor_is_super_admin(user):
+                            # A platform account can intentionally own a task after
+                            # takeover without belonging to the selected organization.
+                            try:
+                                member = get_auth_provider().get_user_by_issuer_claim(
+                                    username=user.username, issuer_claim=user.service,
+                                )
+                            except UserNotFound:
+                                reason = "owner_removed"
+                            else:
+                                if member.subject != user.service_id:
+                                    continue
+                                if member.enabled:
+                                    continue
+                                reason = "owner_inactive"
+                        else:
+                            reason = identity.refresh_directory_task_memberships(session, user=user, tenant=tenant)
+                        released += workflow.reconcile_task_owners_for_user(
+                            session, tenant_id=tenant_id, user_id=user.id, reason=reason,
+                        )
+                except AuthProviderError:
+                    logging.getLogger(__name__).warning(
+                        "Task owner directory reconciliation unavailable for tenant %s", tenant_id,
+                        exc_info=True,
+                    )
+        finally:
+            reset_context_tenant_id(token)
+    return released
+
+
 def create_celery_app():
     app = TenantAwareCelery("m8flow_backend")
     broker = (
@@ -130,7 +215,11 @@ def create_celery_app():
         "m8flow-run-due": {
             "task": "m8flow_backend.scheduler.poll_due_task",
             "schedule": poll_seconds,
-        }
+        },
+        "m8flow-reconcile-task-owners": {
+            "task": "m8flow_backend.scheduler.reconcile_task_owners_task",
+            "schedule": 60.0,
+        },
     }
     # Set as config rather than --statedb so the worker reports it through inspect conf,
     # which is how the Celery page knows whether that worker's revokes survive a restart.
@@ -169,3 +258,9 @@ def poll_due_task() -> int:
 def poll_signal_deliveries_task() -> int:
     # Keep the previous task name available for already queued Celery messages.
     return poll_signal_deliveries()
+
+
+
+@celery_app.task(name="m8flow_backend.scheduler.reconcile_task_owners_task")
+def reconcile_task_owners_task() -> int:
+    return reconcile_task_owners()

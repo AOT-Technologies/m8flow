@@ -111,6 +111,7 @@ jobs:
       - name: Prepare .env for a throwaway test stack
         run: |
           cp sample.env .env
+          echo "M8FLOW_TEST_PAIRED_CORE=true" >> .env
           # Test-only values; the stack is destroyed after the run.
           echo "M8FLOW_CONNECTOR_PROXY_API_KEY=e2e-ci-connector-key" >> .env
 

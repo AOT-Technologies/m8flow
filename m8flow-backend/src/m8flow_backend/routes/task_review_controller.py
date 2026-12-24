@@ -14,7 +14,9 @@ from m8flow_backend import human_task, workflow
 from m8flow_backend.auth import require_current_user
 from m8flow_backend.authorization import (
     actor_is_super_admin,
-    can_override_tasks,
+    can_manage_task_assignments,
+    can_reassign_task,
+    task_management_scope,
     database_permission,
     instance_initiator_scope,
     user_has_permission,
@@ -90,18 +92,14 @@ def _tenant_name_by_id(session: Any, tenant_ids: set[str]) -> dict[str, str]:
 
 
 def require_task_candidate(session: Any, user: UserModel, task: WorkItemModel) -> None:
-    """Only the task's candidates (direct, or via a lane group, which core expands
-    into work_item_user rows) read or submit it, whatever their role grants, so
-    the task-level grants are not a way to reach any task by id; this does not
-    lean on core's own assignment check. Completed tasks stay readable on
-    purpose: the same assignment keeps the instance and its completed tasks
-    visible to them. Super-admin reads any task (read-only). The
-    task's tenant is the caller's own here: callers match it first. Missing
-    assignment -> 404, so task ids are not confirmable.
+    """Restrict task details and submission to current eligible candidates.
+
+    This also applies to completed tasks so visibility follows current lane
+    membership. Super administrators retain read access. Callers first verify
+    the task's tenant; inaccessible detail records return 404.
     """
     if (
-        task.actual_owner_id != user.id
-        and not actor_is_super_admin(user)
+        not actor_is_super_admin(user)
         and not workflow.is_task_candidate(
             session, tenant_id=task.m8f_tenant_id, work_item_id=task.id, user_id=user.id
         )
@@ -138,7 +136,7 @@ def list_task_review():
     if assignment not in {"all", "unassigned", "mine", "team"}:
         raise ApiError("invalid_assignment_filter", "Unknown task assignment filter", 400)
     if assignment == "team" and (
-        scope_tenant_id is None or not can_override_tasks(session, user, scope_tenant_id)
+        scope_tenant_id is None or not can_manage_task_assignments(session, user, scope_tenant_id)
     ):
         raise ApiError("permission_denied", "Select a tenant where you can manage task assignments", 403)
     include_candidates = database_permission(user, "GET", "/m8flow/task-review-access", session=session)
@@ -159,10 +157,12 @@ def list_task_review():
             sort=sort,
             assignment=assignment,
             include_candidates=include_candidates,
+            team_scope=task_management_scope(session, user, scope_tenant_id) if assignment == "team" else None,
         )
         total = workflow.count_pending_tasks(
             session, tenant_id=scope_tenant_id, user_id=user.id,
             assignment=assignment, include_candidates=include_candidates,
+            team_scope=task_management_scope(session, user, scope_tenant_id) if assignment == "team" else None,
         )
 
     # ``work_item`` is the canonical claim-state row in m8flow-core
@@ -210,7 +210,7 @@ def list_task_review():
         for row in page_rows
     ]
     payload = {"results": results, "pagination": {"page": page, "per_page": per_page, "total": total}}
-    payload["can_manage_assignments"] = scope_tenant_id is not None and can_override_tasks(
+    payload["can_manage_assignments"] = scope_tenant_id is not None and can_manage_task_assignments(
         session, user, scope_tenant_id
     )
     return success_response(payload, 200)
@@ -315,7 +315,7 @@ def get_task_review(work_item_id: int):
     tenant_id = task.m8f_tenant_id
     work_item = task
     # Assignment managers open any open task in the tenant to (re)assign it.
-    managing = not task.completed and can_override_tasks(session, user, tenant_id)
+    managing = can_reassign_task(session, user, task)
     if not managing:
         require_task_candidate(session, user, task)
 
@@ -373,6 +373,8 @@ def get_task_review(work_item_id: int):
     payload = {
         "task": {
             "id": task.id,
+            # Super-admins scope follow-up action calls with ?tenantId= from this.
+            "tenant_id": task.m8f_tenant_id,
             "task_title": task.task_title,
             "task_name": task.task_name,
             "task_type": task.task_type,
@@ -422,6 +424,10 @@ def submit_task_review(work_item_id: int):
     task = session.get(WorkItemModel, work_item_id)
     if task is None or task.m8f_tenant_id != tenant_id:
         raise ApiError("not_found", "Task not found", 404)
+    if task.lane_assignment_id is not None and not workflow.is_task_candidate(
+        session, tenant_id=tenant_id, work_item_id=work_item_id, user_id=user.id,
+    ):
+        raise ApiError("permission_denied", "User is not assigned to this task", 403)
     require_task_candidate(session, user, task)
 
     body = request.get_json(silent=True) or {}

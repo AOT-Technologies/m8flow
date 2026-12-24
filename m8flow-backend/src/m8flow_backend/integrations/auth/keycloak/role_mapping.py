@@ -38,6 +38,7 @@ ORGANIZATION_GROUP_FOR_TENANT_ROLE = MappingProxyType(
         "editor": "Designers",
         "integrator": "Support",
         "reviewer": "Approvers",
+        "task-reassign": "Task Reassigners",
         "submitter": "Submitters",
         "viewer": "Viewers",
     }

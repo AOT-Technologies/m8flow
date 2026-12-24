@@ -67,6 +67,38 @@ def test_lane_task_reaches_lane_members_only_and_a_late_joiner_after_reconcile()
     assert member.id in {user_id for user_id, _ in assignees}
 
 
+def test_revoked_lane_owner_is_released_under_postgres_rls():
+    from sqlalchemy import select
+    from m8flow_core.models.work_item import WorkItemModel
+
+    from m8flow_backend import identity, workflow
+    from m8flow_backend.errors import ApiError
+
+    tenant_id = new_tenant_id("revoke")
+    with tenant_session(tenant_id) as session:
+        editor = provision_member(session, tenant_id=tenant_id, role="editor")
+        member = provision_member(session, tenant_id=tenant_id, role="submitter", lanes=(LANE,))
+        save_model(session, tenant_id=tenant_id, user_id=editor.id, path=MODEL, fixture="submitters_lane.bpmn")
+        instance = workflow.start(session, tenant_id=tenant_id, user_id=editor.id, process_model_identifier=MODEL)
+        item = session.scalar(select(WorkItemModel).where(WorkItemModel.process_instance_id == instance.id))
+        assert item is not None
+        workflow.claim(session, tenant_id=tenant_id, work_item_id=item.id, user_id=member.id)
+        item_id = item.id
+        member_id = member.id
+        identity.remove_lane_membership(session, user_id=member_id, group_id=item.lane_assignment_id)
+        assert workflow.list_pending_tasks(session, tenant_id=tenant_id, user_id=member_id) == []
+        with pytest.raises(ApiError):
+            workflow.complete(session, tenant_id=tenant_id, work_item_id=item_id, user_id=member_id, task_payload={})
+        assert workflow.reconcile_task_owners_for_user(
+            session, tenant_id=tenant_id, user_id=member_id, reason=None,
+        ) == 1
+        assert workflow.reconcile_task_owners_for_user(
+            session, tenant_id=tenant_id, user_id=member_id, reason=None,
+        ) == 0
+        assert item.actual_owner_id is None
+        assert item.claimed_at is None
+
+
 def test_same_lane_name_in_another_tenant_does_not_receive_the_task():
     from m8flow_backend import workflow
 

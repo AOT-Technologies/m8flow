@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Přiřazení",
     "since": "Od {{time}}",
-    "unassignedHint": "Nepřiřazeno – čeká ve frontě skupiny.",
+    "unassignedHint": "Ve frontě skupiny",
     "assign": "Přiřadit",
     "assignAction": "Přiřadit…",
     "reassignAction": "Přeřadit…",
     "assignTitle": "Přiřadit úkol",
     "reassignTitle": "Přeřadit úkol",
     "dialogDescription": "Vyberte, kdo má na úkolu pracovat. Najde ho v sekci Přiřazené mně.",
-    "noUsers": "Žádní odpovídající uživatelé"
+    "noUsers": "Žádní odpovídající uživatelé",
+    "returnToQueue": "Vrátit do fronty",
+    "current": "Aktuální",
+    "confirm": {
+      "releaseTitle": "Uvolnit tento úkol?",
+      "releaseBody": "Úkol se vrátí do fronty skupiny, kde si ho může převzít kterýkoli člen skupiny.",
+      "returnTitle": "Vrátit tento úkol do fronty?",
+      "returnBody": "Uživatel {{name}} už tento úkol mít nebude. Úkol se vrátí do fronty skupiny.",
+      "takeOverTitle": "Převzít tento úkol?",
+      "takeOverBody": "Úkol přejde od uživatele {{name}} na vás. Změna se zaznamená do historie úkolu.",
+      "unsavedChanges": "Neuložené změny ve formuláři budou ztraceny."
+    }
   },
   "inbox": {
     "subtitle": "Úlohy čekající na vaši kontrolu.",
@@ -66,7 +77,9 @@
       "ready": "Čeká na vaši kontrolu",
       "claimed": "Probíhá kontrola",
       "completed": "Dokončeno",
-      "cancelled": "Zrušeno"
+      "cancelled": "Zrušeno",
+      "assignedToMe": "Přiřazeno vám",
+      "inReviewBy": "Probíhá kontrola · {{name}}"
     },
     "events": {
       "processInstanceCreated": "spustil(a) proces",
@@ -102,6 +115,7 @@
       "started": "Spuštěno",
       "currentMilestone": "Aktuální milník",
       "viewFull": "Zobrazit celou instanci"
-    }
+    },
+    "claimHint": "Převezměte tento úkol, abyste mohli vyplnit a odeslat formulář."
   }
 }

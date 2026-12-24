@@ -21,6 +21,7 @@ VALID_TENANT_ROLE_NAMES = frozenset(
         "editor",
         "integrator",
         "reviewer",
+        "task-reassign",
         "submitter",
         "viewer",
     )

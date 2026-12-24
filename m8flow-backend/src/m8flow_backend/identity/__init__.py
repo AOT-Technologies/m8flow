@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -43,7 +43,8 @@ GLOBAL_GROUP = "super-admin"
 # Version 10 adds the tenant-admin message correlation grant.
 # Version 11 lets tenant admins manage task assignments (task.override).
 # Version 12 adds the process.cancel lifecycle grant (tenant-admin, editor).
-TENANT_PERMISSION_SEED_VERSION = 12
+# Version 13 adds delegated and tenant-wide reassignment grants.
+TENANT_PERMISSION_SEED_VERSION = 13
 
 # Permission-target URI macros used in config/permissions/m8flow.yml, expanded
 # to the same wildcard targets m8flow-core seeds. Kept in sync with the
@@ -85,6 +86,7 @@ def ensure_tenant(
         name=name or tenant_id,
         slug=slug or tenant_id,
         status=TenantStatus.ACTIVE,
+        directory_managed_lanes=True,
         created_by="system",
         modified_by="system",
         created_at=now,
@@ -340,6 +342,112 @@ def sync_groups(
     return changed
 
 
+def _find_directory_member(directory, tenant_ref, user: UserModel):
+    """Confirm membership for the stable provider subject, even after a rename."""
+    from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, UserNotFound
+
+    try:
+        member = directory.get_member(username=user.username, tenant_ref=tenant_ref)
+    except UserNotFound:
+        member = None
+    if member is not None and member.subject == user.service_id:
+        return member
+
+    # A username lookup can miss a renamed member. Verify the tenant's
+    # paginated roster before treating the old subject as removed.
+    seen_subjects: set[str] = set()
+    offset = 0
+    while True:
+        members = directory.list_members(tenant_ref=tenant_ref, limit=100, offset=offset)
+        for candidate in members:
+            if candidate.subject == user.service_id:
+                return candidate
+            if candidate.subject in seen_subjects:
+                raise ProviderUnavailable("Directory membership pagination did not advance")
+            seen_subjects.add(candidate.subject)
+        if len(members) < 100:
+            raise UserNotFound(user.username)
+        offset += len(members)
+
+
+
+def refresh_directory_task_memberships(
+    session: Session, *, user: UserModel, tenant: M8flowTenantModel,
+) -> str | None:
+    """Replace this tenant's role/lane memberships with a confirmed directory snapshot.
+
+    Return a release reason for disabled or removed users. Provider failures
+    propagate before any membership changes so a failed lookup cannot revoke access.
+    """
+    from m8flow_backend.integrations.auth import get_auth_provider
+    from m8flow_backend.integrations.auth.base.errors import CapabilityNotSupported, UserNotFound
+    from m8flow_backend.integrations.auth.base.models import TenantRef
+    from m8flow_backend.integrations.auth.core import AuthService
+    from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
+
+    # FOR NO KEY UPDATE serializes membership syncs without blocking foreign-key
+    # checks on the user row, e.g. Core inserting a process instance in its own session.
+    session.scalars(select(UserModel).where(UserModel.id == user.id).with_for_update(key_share=True)).one()
+    try:
+        directory = AuthService(get_auth_provider()).directory_admin
+    except AttributeError as exc:
+        raise CapabilityNotSupported("The provider has no authoritative tenant directory") from exc
+    tenant_ref = TenantRef(id=tenant.id, alias=tenant.slug)
+    reason = None
+    roles: set[str] = set()
+    lanes: list[str] = []
+    try:
+        member = _find_directory_member(directory, tenant_ref, user)
+    except UserNotFound:
+        reason = "owner_removed"
+    else:
+        if not member.enabled:
+            reason = "owner_inactive"
+        else:
+            if member.username:
+                user.username = member.username
+            groups = directory.list_member_groups(username=user.username, tenant_ref=tenant_ref)
+            lanes = [group.identifier for group in groups]
+            for group in groups:
+                roles.update(directory.roles_for_group(group))
+    role_identifiers = {
+        f"{tenant.id}:{role}" for role in roles if role in VALID_TENANT_ROLE_NAMES
+    }
+    lane_ids = {
+        resolve_lane_assignment_id(lane, tenant_id=tenant.id) for lane in lanes
+    }
+    current = session.execute(
+        select(GroupModel.id, GroupModel.identifier, GroupModel.authorization_key)
+        .join(UserGroupAssignmentModel, UserGroupAssignmentModel.group_id == GroupModel.id)
+        .where(UserGroupAssignmentModel.user_id == user.id)
+    ).all()
+    removed_group_ids = [
+        group_id for group_id, identifier, key in current
+        if identifier and identifier.startswith(f"{tenant.id}:")
+        and (
+            group_id not in lane_ids
+            if (
+                (key or "").startswith("authorization:lane:")
+                or group_id == resolve_lane_assignment_id(
+                    identifier.split(":", 1)[1], tenant_id=tenant.id,
+                )
+            )
+            else identifier not in role_identifiers
+        )
+    ]
+    if removed_group_ids:
+        session.execute(delete(UserGroupAssignmentModel).where(
+            UserGroupAssignmentModel.user_id == user.id,
+            UserGroupAssignmentModel.group_id.in_(removed_group_ids),
+        ))
+    sync_groups(session, user=user, group_identifiers=sorted(role_identifiers), tenant_id=tenant.id)
+    sync_lane_groups(session, user=user, tenant_id=tenant.id, lane_group_identifiers=lanes)
+    session.flush()
+    session.expire(user, ["groups"])
+    return reason
+
+
+
 def _ensure_user_group_assignment(
     session: Session,
     *,
@@ -385,6 +493,16 @@ def _ensure_user_group_assignment(
             raise
         return False
     return True
+
+
+def remove_lane_membership(session: Session, *, user_id: int, group_id: int) -> None:
+    """Remove a directory-disproved membership in the already validated task lane."""
+    session.execute(delete(UserGroupAssignmentModel).where(
+        UserGroupAssignmentModel.user_id == user_id,
+        UserGroupAssignmentModel.group_id == group_id,
+    ))
+    session.flush()
+
 
 
 def sync_lane_groups(

@@ -51,19 +51,26 @@ def fetch_member_group_representations(
         raise ValueError("member_id is required")
     normalized_org = str(organization_id).strip()
     normalized_member = str(member_id).strip()
-    payload = KeycloakAdminClient(admin_token=admin_token).get(
-        shared_realm_name(),
-        "organizations",
-        normalized_org,
-        "members",
-        normalized_member,
-        "groups",
-        params={"briefRepresentation": "true", "max": 100},
-        context=f"list groups for member {normalized_member!r}",
-    ).json()
-    if not isinstance(payload, list):
-        return []
-    return [item for item in payload if isinstance(item, dict)]
+    client = KeycloakAdminClient(admin_token=admin_token)
+    result: list[dict[str, Any]] = []
+    while True:
+        payload = client.get(
+            shared_realm_name(),
+            "organizations",
+            normalized_org,
+            "members",
+            normalized_member,
+            "groups",
+            params={"briefRepresentation": "true", "first": len(result), "max": 100},
+            context=f"list groups for member {normalized_member!r}",
+        ).json()
+        if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
+            raise ProviderUnavailable("Invalid directory group response")
+        if len(payload) == 100 and result and payload == result[-100:]:
+            raise ProviderUnavailable("Directory group pagination did not advance")
+        result.extend(payload)
+        if len(payload) < 100:
+            return result
 
 
 def _membership_with_directory_groups(
@@ -284,8 +291,8 @@ def search_member_representations(
         params=params,
         context=f"search members of tenant {normalized_id!r}",
     ).json()
-    if not isinstance(payload, list):
-        return []
+    if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
+        raise ProviderUnavailable('Invalid directory member response')
     return [item for item in payload if isinstance(item, dict)]
 
 
@@ -312,9 +319,9 @@ def fetch_member_representation(
             admin_token=admin_token,
         )
     exact = [member for member in members if member.get("username") == normalized_username]
-    if len(exact) != 1:
-        return None
-    return exact[0]
+    if len(exact) > 1:
+        raise ProviderUnavailable('Directory member identity is ambiguous')
+    return exact[0] if exact else None
 
 
 def add_member_by_user_id(

@@ -16,6 +16,7 @@ Each role grants a fixed set of permissions:
 | `integrator` | One tenant | Manage secrets and connector profiles |
 | `reviewer` | One tenant | Work assigned tasks in **Task Review** |
 | `submitter` | One tenant | Start processes and submit assigned tasks |
+| `task-reassign` | One tenant | Reassign open tasks between current members of the task group |
 | `viewer` | One tenant | Read-only access |
 
 Every signed-in user also belongs to the `everybody` group, which grants basic
@@ -26,28 +27,29 @@ access such as reading their own session and onboarding data.
 In the following table, **Yes** means full access, **Read** means read-only
 access, and **No** means no access.
 
-| Capability | super-admin | tenant-admin | editor | integrator | reviewer | submitter | viewer |
-|---|---|---|---|---|---|---|---|
-| View process groups and models | Read | Read | Read | No | Read | Read | Read |
-| Create and edit process groups and models | Yes | Yes | Yes | No | No | No | No |
-| Start a process | Yes | Yes | Yes | No | No | Yes | No |
-| View process instances | Read | Read | Read | No | No | Read | Read |
-| Suspend, resume, retry, terminate, cancel, or delete an instance | No | Yes | Yes | No | No | No | No |
-| Work and complete tasks | Read | Yes | Yes | No | Yes | Yes | Read |
-| Manage templates | No | Yes | Yes | No | No | No | No |
-| View templates | Read | Read | Read | No | No | No | Read |
-| Manage secrets | Yes | Yes | No | Yes | No | No | No |
-| View secret keys | Read | Read | No | Read | No | No | Read |
-| Manage connector profiles | Yes | Yes | No | Yes | No | No | No |
-| View connector profiles | Read | Read | Read | Read | Read | Read | Read |
-| Manage messages and data stores | No | Yes | Yes | No | No | No | No |
-| Manage tenant members and groups | Yes | Yes | No | No | No | No | No |
-| Manage the tenant registry and invitations | Yes | No | No | No | No | No | No |
-| Manage API keys | No | Yes | No | No | No | No | No |
-| View API keys and trigger events | Read | Read | No | No | No | No | No |
-| Use the **MCP Tools** page | Yes | Yes | No | No | No | No | No |
-| View the **MCP Connection** page | Yes | Yes | Yes | Yes | No | No | No |
-| View NATS streams and consumers | Read | No | No | No | No | No | No |
+| Capability | super-admin | tenant-admin | editor | integrator | reviewer | submitter | viewer | task-reassign |
+|---|---|---|---|---|---|---|---|---|
+| View process groups and models | Read | Read | Read | No | Read | Read | Read | No |
+| Create and edit process groups and models | Yes | Yes | Yes | No | No | No | No | No |
+| Start a process | Yes | Yes | Yes | No | No | Yes | No | No |
+| View process instances | Read | Read | Read | No | No | Read | Read | No |
+| Suspend, resume, retry, terminate, cancel, or delete an instance | No | Yes | Yes | No | No | No | No | No |
+| Work and complete tasks | Read | Yes | Yes | No | Yes | Yes | Read | Read (group) |
+| Reassign open tasks | Yes | Yes | No | No | No | No | No | Own task groups |
+| Manage templates | No | Yes | Yes | No | No | No | No | No |
+| View templates | Read | Read | Read | No | No | No | Read | No |
+| Manage secrets | Yes | Yes | No | Yes | No | No | No | No |
+| View secret keys | Read | Read | No | Read | No | No | Read | No |
+| Manage connector profiles | Yes | Yes | No | Yes | No | No | No | No |
+| View connector profiles | Read | Read | Read | Read | Read | Read | Read | No |
+| Manage messages and data stores | No | Yes | Yes | No | No | No | No | No |
+| Manage tenant members and groups | Yes | Yes | No | No | No | No | No | No |
+| Manage the tenant registry and invitations | Yes | No | No | No | No | No | No | No |
+| Manage API keys | No | Yes | No | No | No | No | No | No |
+| View API keys and trigger events | Read | Read | No | No | No | No | No | No |
+| Use the **MCP Tools** page | Yes | Yes | No | No | No | No | No | No |
+| View the **MCP Connection** page | Yes | Yes | Yes | Yes | No | No | No | No |
+| View NATS streams and consumers | Read | No | No | No | No | No | No | No |
 
 ## How a role reaches a user
 
@@ -70,6 +72,7 @@ default organization:
 | Approvers | `reviewer` |
 | Submitters | `submitter` |
 | Viewers | `viewer` |
+| Task Reassigners (new tenants) | `task-reassign` |
 
 ## Permission entries
 
@@ -101,20 +104,28 @@ from the database as well as from the file.
 - [Manage tenants and members](../how-to/manage-tenants-and-members.md)
 ## Task Review assignment
 
-Claim and reassign are separate actions. Tenant Admin and Super Admin can assign
-and reassign in the selected tenant. Tenant Admin receives the `task.override`
-grant through `manage-task-assignments` in `m8flow.yml`. An explicit
-`task.override` grant can also allow takeover. Only the current owner can
-complete a claimed task, so an admin takes it over first.
+Tenant admins and super admins can assign an unclaimed task or reassign
+another user's claim within the selected tenant. The tenant admin's
+reassignment grant permits active recipients in every group and users with
+no group. Takeover continues to require its existing permission.
+
+Map `task-reassign` to a custom tenant group (for example,
+`manager_reassign`). A Finance member with that role can manage Finance
+tasks and hand them to another active Finance member. Task Review's Team
+filter includes tasks within the delegated manager's eligible groups.
 
 | Action | Unclaimed task | Claimed by you | Claimed by someone else |
 |---|---|---|---|
 | Claim | Eligible reviewer | Not applicable | Not applicable |
-| Release | Not applicable | Owner | Not applicable |
-| Reassign within the task's group | Tenant Admin, Super Admin | Release first | Tenant Admin, Super Admin |
-| Reassign to another group | Super Admin | Release first | Super Admin |
-| Take over | Not applicable | Not applicable | Tenant admin in the task's group, Super Admin |
-| Complete | Eligible reviewer | Owner | Not applicable (take over first) |
+| Release | Not applicable | Owner | Tenant Admin in the task group, Super Admin (return to queue) |
+| Reassign within the task's group | Tenant Admin, Super Admin, delegate in group | Release first | Tenant Admin, Super Admin, delegate in group |
+| Reassign to another group or assign no-lane task | Tenant Admin, Super Admin | Release first | Tenant Admin, Super Admin |
+| Take over | Not applicable | Not applicable | Tenant Admin in the task group, Super Admin |
+| Complete | Eligible reviewer | Eligible owner | Not applicable (take over first) |
 
-A direct assignment lets the recipient work that task. If the recipient
-releases it, the task returns to its original reviewer group.
+Lane task access follows current directory membership. An explicit outside-lane
+assignment preserves the active recipient's claim until it is released or
+completed. If the owner is disabled, removed from the tenant or leaves their
+task group without an explicit outside-lane assignment, M8Flow releases the
+open claim and records the reason in activity history. Unclaimed no-lane tasks
+are available for administrative assignment.

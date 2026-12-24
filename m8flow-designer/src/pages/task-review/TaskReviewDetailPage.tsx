@@ -10,7 +10,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import i18n, { literalTransValues } from '@/i18n';
 import { ApiError } from '@/lib/api';
-import { useCapabilities } from '@/components/session/hooks';
+import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
 import { SchemaForm, validateSchemaForm, type JsonSchema } from '@/components/SchemaForm';
 import { Breadcrumbs, type BreadcrumbLinkProps } from '@/components/library/breadcrumbs/Breadcrumbs';
 import { Pill, type PillProps } from '@/components/library/pill/Pill';
@@ -112,6 +112,15 @@ function statusLabel(status: string): string {
   return key ? i18n.t(key) : humanize(status);
 }
 
+/** Badge text: claimed tasks name who holds them. */
+function badgeLabel(task: TaskReviewDetail['task']): string {
+  if (task.status === 'CLAIMED' && !task.completed) {
+    if (task.assigned_to_me) return i18n.t('taskReview.detail.status.assignedToMe');
+    if (task.assigned_to) return i18n.t('taskReview.detail.status.inReviewBy', { name: task.assigned_to });
+  }
+  return statusLabel(task.status);
+}
+
 function eventLabel(eventType: string): string {
   const key = EVENT_LABELS[eventType];
   return key ? i18n.t(key) : eventType.replace(/_/g, ' ');
@@ -165,7 +174,9 @@ function ApprovalChainCard({ nodes }: { nodes: TaskReviewApprovalNode[] }) {
                 isLast={i === nodes.length - 1}
                 className={cn(node.is_current && 'rounded-lg bg-nav-active/10 px-2')}
               >
-                <p className="font-medium text-foreground">{node.name ?? t('taskReview.system')}</p>
+                <p className="font-medium text-foreground">
+                  {node.name ?? (node.completed ? t('taskReview.system') : t('taskReview.assignment.unassigned'))}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {node.lane_name ? `${node.lane_name} · ` : ''}
                   {detail}
@@ -266,6 +277,7 @@ function InstanceCard({ instance }: { instance: TaskReviewDetail['instance'] }) 
 export default function TaskReviewDetailPage() {
   const { t } = useTranslation();
   const { canReadTaskReview } = useCapabilities();
+  const { isSuperAdmin } = useActiveTenant();
   const { taskId: taskIdParam } = useParams<{ taskId: string }>();
   const navigate = useNavigate();
 
@@ -281,10 +293,12 @@ export default function TaskReviewDetailPage() {
   const [assignmentBusy, setAssignmentBusy] = useState(false);
 
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
+  const [loadedValues, setLoadedValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [automaticStepFailure, setAutomaticStepFailure] = useState<AutomaticStepFailure | null>(null);
+  const tenantScope = isSuperAdmin ? detail?.task.tenant_id : undefined;
 
   useEffect(() => {
     if (!validId) {
@@ -301,18 +315,22 @@ export default function TaskReviewDetailPage() {
     setNotFound(false);
     setError(null);
 
-    Promise.all([
-      fetchTaskReviewDetail(parsedId),
-      checkTaskAssignmentActions(parsedId).catch(() => new Set<TaskAssignmentAction>()),
-    ])
+    fetchTaskReviewDetail(parsedId)
+      .then(async (payload) => {
+        // A super-admin has no selected-tenant cookie: scope the check to the task's tenant.
+        const scope = isSuperAdmin ? payload.task.tenant_id : undefined;
+        const availableActions = await checkTaskAssignmentActions(parsedId, scope)
+          .catch(() => new Set<TaskAssignmentAction>());
+        return [payload, availableActions] as const;
+      })
       .then(([payload, availableActions]) => {
         if (cancelled) return;
         setDetail(payload);
         if (payload.task.assigned_to || payload.task.assigned_to_me) availableActions.delete('claim');
         setActions(availableActions);
-        setFormValues(
-          initialFormValues(payload.form.schema as JsonSchema, payload.form.values),
-        );
+        const values = initialFormValues(payload.form.schema as JsonSchema, payload.form.values);
+        setFormValues(values);
+        setLoadedValues(values);
         setErrors({});
       })
       .catch((err: unknown) => {
@@ -331,7 +349,7 @@ export default function TaskReviewDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [parsedId, validId, loadAttempt]);
+  }, [parsedId, validId, loadAttempt, isSuperAdmin]);
 
   function handleSubmit(outcome?: string) {
     if (!actions.has('submit-claimed') || !validId || submitting || assignmentBusy || !detail || detail.task.completed) return;
@@ -352,7 +370,7 @@ export default function TaskReviewDetailPage() {
     setSubmitting(true);
     setSubmitError(null);
     setAutomaticStepFailure(null);
-    changeTaskAssignment(parsedId, 'submit-claimed', payload)
+    changeTaskAssignment(parsedId, 'submit-claimed', payload, tenantScope)
       .then(() => {
         // Without the inbox (editor), go back to the instance the task came from.
         navigate(canReadTaskReview ? '/task-review' : (detail.instance.detail_path ?? '/'));
@@ -446,6 +464,8 @@ export default function TaskReviewDetailPage() {
   // submit-claimed drives the form; the rest belong to the assignment card.
   const assignmentActions = new Set([...actions].filter((action) => action !== 'submit-claimed'));
   const formLocked = !actions.has('submit-claimed') || submitting || assignmentBusy || instanceSuspended || task.completed;
+  const showClaimHint = !task.completed && !instanceSuspended && !actions.has('submit-claimed') && actions.has('claim');
+  const formDirty = JSON.stringify(formValues) !== JSON.stringify(loadedValues);
 
   return (
     <main className="flex-1 px-11 py-10">
@@ -465,7 +485,7 @@ export default function TaskReviewDetailPage() {
           </h1>
           <span className="text-sm text-muted-foreground">{task.process_model_display_name}</span>
           <Pill tone={STATUS_TONES[task.status] ?? 'muted'} dot={false} className="ml-auto">
-            {statusLabel(task.status)}
+            {badgeLabel(task)}
           </Pill>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -486,6 +506,11 @@ export default function TaskReviewDetailPage() {
               <h2 className="font-display text-lg">{t('taskReview.detail.taskForm')}</h2>
             </div>
             <div className="space-y-6 p-6">
+              {showClaimHint ? (
+                <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="status">
+                  {t('taskReview.detail.claimHint')}
+                </p>
+              ) : null}
               {instructions ? (
                 <p className="whitespace-pre-wrap text-sm text-foreground">{instructions}</p>
               ) : null}
@@ -564,9 +589,11 @@ export default function TaskReviewDetailPage() {
           {task.completed ? null : (
             <TaskAssignmentCard
               taskId={parsedId}
+              tenantId={tenantScope}
               task={task}
               actions={instanceSuspended ? new Set() : assignmentActions}
               disabled={submitting || assignmentBusy}
+              formDirty={formDirty}
               onBusy={setAssignmentBusy}
               onRefresh={(message) => {
                 setSubmitError(message ?? null);

@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ApiError } from '@/lib/api';
+import { formatDateTime } from '@/lib/relativeTime';
 import {
   changeTaskAssignment,
   fetchAssigneeChoices,
@@ -26,30 +27,44 @@ import {
 
 type Props = {
   taskId: number;
+  /** The task's tenant, set only for a super-admin (who has no tenant cookie). */
+  tenantId?: string;
   task: Pick<TaskReviewTaskHeader, 'assigned_to' | 'assigned_to_me' | 'claimed_at'>;
   /** Actions the backend allows (`permissions-check`); empty = read-only card. */
   actions: Set<TaskAssignmentAction>;
   disabled: boolean;
+  /** The task form has edits that releasing the task would discard. */
+  formDirty?: boolean;
   onRefresh: (message?: string) => void;
   onBusy: (busy: boolean) => void;
 };
 
+type ConfirmedAction = Extract<TaskAssignmentAction, 'unclaim' | 'take-over'>;
+
 /**
  * Sidebar card: who holds the task and, when permitted, Claim / Release /
- * Reassign… / Take over. Claim and reassign are independent: reassign opens a
- * dialog and works on unclaimed tasks too when the backend allows it.
+ * Return to queue / Reassign… / Take over. Claim and reassign are independent:
+ * reassign opens a dialog and works on unclaimed tasks too when the backend
+ * allows it. Release, Return to queue and Take over confirm first.
  */
-export default function TaskAssignmentCard({ taskId, task, actions, disabled, onRefresh, onBusy }: Props) {
+export default function TaskAssignmentCard({
+  taskId, tenantId, task, actions, disabled, formDirty = false, onRefresh, onBusy,
+}: Props) {
   const { t } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [confirming, setConfirming] = useState<ConfirmedAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const owner = task.assigned_to_me ? t('taskReview.assignment.me') : task.assigned_to;
+  // The backend allows a non-owner unclaim only as an admin return to queue.
+  const unclaimLabel = task.assigned_to_me
+    ? t('taskReview.assignment.unclaim')
+    : t('taskReview.assignment.returnToQueue');
 
   async function run(action: TaskAssignmentAction, body: Record<string, unknown> = {}): Promise<boolean> {
     setError(null);
     onBusy(true);
     try {
-      await changeTaskAssignment(taskId, action, body);
+      await changeTaskAssignment(taskId, action, body, tenantId);
       onRefresh();
       return true;
     } catch (err) {
@@ -80,7 +95,7 @@ export default function TaskAssignmentCard({ taskId, task, actions, disabled, on
               </span>
               {task.claimed_at ? (
                 <span className="block text-xs text-muted-foreground">
-                  {t('taskReview.assignment.since', { time: new Date(task.claimed_at).toLocaleString() })}
+                  {t('taskReview.assignment.since', { time: formatDateTime(task.claimed_at) })}
                 </span>
               ) : null}
             </>
@@ -91,22 +106,24 @@ export default function TaskAssignmentCard({ taskId, task, actions, disabled, on
         {actions.size > 0 ? (
           <div className="flex flex-wrap gap-2">
             {actions.has('claim') ? (
-              <Button type="button" size="sm" disabled={disabled} onClick={() => void run('claim')}>
+              <Button type="button" variant="pill" size="pill" disabled={disabled} onClick={() => void run('claim')}>
                 {t('taskReview.assignment.claim')}
               </Button>
             ) : null}
             {actions.has('unclaim') ? (
-              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => void run('unclaim')}>
-                {t('taskReview.assignment.unclaim')}
+              <Button type="button" variant="pill-outline" size="pill" disabled={disabled}
+                onClick={() => setConfirming('unclaim')}>
+                {unclaimLabel}
               </Button>
             ) : null}
             {actions.has('reassign') ? (
-              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setDialogOpen(true)}>
+              <Button type="button" variant="pill-outline" size="pill" disabled={disabled} onClick={() => setDialogOpen(true)}>
                 {owner ? t('taskReview.assignment.reassignAction') : t('taskReview.assignment.assignAction')}
               </Button>
             ) : null}
             {actions.has('take-over') ? (
-              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => void run('take-over')}>
+              <Button type="button" variant="pill-outline" size="pill" disabled={disabled}
+                onClick={() => setConfirming('take-over')}>
                 {t('taskReview.assignment.takeOver')}
               </Button>
             ) : null}
@@ -114,9 +131,45 @@ export default function TaskAssignmentCard({ taskId, task, actions, disabled, on
         ) : null}
         {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       </div>
+      {confirming ? (
+        <Dialog open onOpenChange={(open) => { if (!open && !disabled) setConfirming(null); }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>
+                {confirming === 'take-over'
+                  ? t('taskReview.assignment.confirm.takeOverTitle')
+                  : task.assigned_to_me
+                    ? t('taskReview.assignment.confirm.releaseTitle')
+                    : t('taskReview.assignment.confirm.returnTitle')}
+              </DialogTitle>
+              <DialogDescription>
+                {confirming === 'take-over'
+                  ? t('taskReview.assignment.confirm.takeOverBody', { name: owner })
+                  : task.assigned_to_me
+                    ? t('taskReview.assignment.confirm.releaseBody')
+                    : t('taskReview.assignment.confirm.returnBody', { name: owner })}
+              </DialogDescription>
+            </DialogHeader>
+            {confirming === 'unclaim' && task.assigned_to_me && formDirty ? (
+              <p className="text-sm text-destructive">{t('taskReview.assignment.confirm.unsavedChanges')}</p>
+            ) : null}
+            <DialogFooter>
+              <Button type="button" variant="ghost" disabled={disabled} onClick={() => setConfirming(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="button" disabled={disabled} onClick={() => {
+                void run(confirming).then((done) => { if (done) setConfirming(null); });
+              }}>
+                {confirming === 'take-over' ? t('taskReview.assignment.takeOver') : unclaimLabel}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {dialogOpen ? (
         <ReassignDialog
           taskId={taskId}
+          tenantId={tenantId}
           assigned={Boolean(owner)}
           disabled={disabled}
           onClose={() => setDialogOpen(false)}
@@ -129,8 +182,9 @@ export default function TaskAssignmentCard({ taskId, task, actions, disabled, on
   );
 }
 
-function ReassignDialog({ taskId, assigned, disabled, onClose, onSubmit }: {
+function ReassignDialog({ taskId, tenantId, assigned, disabled, onClose, onSubmit }: {
   taskId: number;
+  tenantId?: string;
   assigned: boolean;
   disabled: boolean;
   onClose: () => void;
@@ -150,7 +204,7 @@ function ReassignDialog({ taskId, assigned, disabled, onClose, onSubmit }: {
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError(null);
-      fetchAssigneeChoices(taskId, group, query)
+      fetchAssigneeChoices(taskId, group, query, tenantId)
         .then((result) => { if (!cancelled) setChoices(result); })
         .catch((err: unknown) => {
           if (!cancelled) setError(err instanceof Error ? err.message : t('taskReview.assignment.loadError'));
@@ -161,7 +215,7 @@ function ReassignDialog({ taskId, assigned, disabled, onClose, onSubmit }: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [group, query, t, taskId]);
+  }, [group, query, t, taskId, tenantId]);
 
   const selected = choices?.users.find((user) => user.subject === subject);
 
@@ -213,6 +267,11 @@ function ReassignDialog({ taskId, assigned, disabled, onClose, onSubmit }: {
                       <span className="ml-1 text-xs text-muted-foreground">{user.username}</span>
                     ) : null}
                   </span>
+                  {user.current ? (
+                    <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      {t('taskReview.assignment.current')}
+                    </span>
+                  ) : null}
                 </label>
               ))
             ) : (

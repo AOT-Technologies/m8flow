@@ -568,6 +568,12 @@ def test_pending_tasks_waiting_for_each_assignment_type(db_session):
     claimed = task("claimed", 1, [(2, "lane_assignment"), (3, "lane_assignment")], actual_owner_id=3)
     grouped = task("grouped", 2, [(2, "lane_assignment"), (3, "lane_assignment")], lane_name="Manager")
     grouped.lane_assignment_id = group.id
+    # A lane task waits for the current members of its group.
+    from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+
+    db_session.add_all(
+        UserGroupAssignmentModel(user_id=uid, group_id=group.id) for uid in (2, 3)
+    )
     initiator = task("initiator", 3, [(1, "process_initiator")])
     single = task("single", 4, [(2, "lane_owner")])
     several = task("several", 5, [(2, "lane_owner"), (3, "lane_owner")])

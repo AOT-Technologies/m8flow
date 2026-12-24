@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Atribuição",
     "since": "Desde {{time}}",
-    "unassignedHint": "Não atribuída — aguardando na fila do grupo.",
+    "unassignedHint": "Na fila do grupo",
     "assign": "Atribuir",
     "assignAction": "Atribuir…",
     "reassignAction": "Reatribuir…",
     "assignTitle": "Atribuir tarefa",
     "reassignTitle": "Reatribuir tarefa",
     "dialogDescription": "Escolha quem deve trabalhar nesta tarefa. Ela aparecerá em Atribuídas a mim.",
-    "noUsers": "Nenhum usuário correspondente"
+    "noUsers": "Nenhum usuário correspondente",
+    "returnToQueue": "Devolver à fila",
+    "current": "Atual",
+    "confirm": {
+      "releaseTitle": "Liberar esta tarefa?",
+      "releaseBody": "Ela volta para a fila do grupo para qualquer membro assumir.",
+      "returnTitle": "Devolver esta tarefa à fila?",
+      "returnBody": "{{name}} deixará de ter esta tarefa. Ela volta para a fila do grupo.",
+      "takeOverTitle": "Tomar posse desta tarefa?",
+      "takeOverBody": "A tarefa passa de {{name}} para você. A mudança fica registrada no histórico da tarefa.",
+      "unsavedChanges": "As alterações não salvas no formulário serão perdidas."
+    }
   },
   "inbox": {
     "subtitle": "Tarefas pendentes aguardando sua revisão.",
@@ -66,7 +77,9 @@
       "ready": "Aguardando sua revisão",
       "claimed": "Em revisão",
       "completed": "Concluída",
-      "cancelled": "Cancelada"
+      "cancelled": "Cancelada",
+      "assignedToMe": "Atribuída a você",
+      "inReviewBy": "Em revisão · {{name}}"
     },
     "events": {
       "processInstanceCreated": "iniciou o processo",
@@ -102,6 +115,7 @@
       "started": "Iniciada",
       "currentMilestone": "Marco atual",
       "viewFull": "Ver instância completa"
-    }
+    },
+    "claimHint": "Assuma esta tarefa para preencher e enviar o formulário."
   }
 }

@@ -40,6 +40,9 @@ groups:
   # The "submitter" group can start processes and submit assigned tasks/forms, but cannot access admin or configuration features.
   "submitter":
     users: []
+  # Delegated assignment management in current workflow lane groups.
+  "task-reassign":
+    users: []
   # The "everybody" group is a special group that includes all users, and is used to assign permissions that should be available to everyone.
 
 # Permissions defined here are appended to the permissions in the database on login, so changes to this file will take effect on the next login of each user.
@@ -456,9 +459,8 @@ permissions:
     groups: ["tenant-admin", "editor", "reviewer", "submitter"]
     actions: [create]
     uri: /m8flow/task-review-access/*/submit
-  # Assign an unclaimed task, or act on another user's claim (reassign, take
-  # over, complete), in the selected tenant. Super-admin holds this implicitly;
-  # cross-group reassignment stays super-admin only.
+  # Take over another user's claim in the selected tenant. Group membership
+  # remains required for tenant-admin takeover; reassign grants are independent.
   manage-task-assignments:
     groups: ["tenant-admin"]
     actions: [execute]
@@ -466,6 +468,24 @@ permissions:
     resource_type: tenant
     resource_id: "%"
     command: task.override
+  delegated-task-reassignment:
+    groups: ["task-reassign"]
+    actions: [execute]
+    uri: /m8flow/task-review-access
+    resource_type: tenant
+    resource_id: "%"
+    command: task.reassign_group
+  tenant-wide-task-reassignment:
+    groups: ["tenant-admin"]
+    actions: [execute]
+    uri: /m8flow/task-review-access
+    resource_type: tenant
+    resource_id: "%"
+    command: task.reassign_any
+  delegated-task-inbox:
+    groups: ["task-reassign"]
+    actions: [read]
+    uri: /m8flow/task-review-access
   read-home-task-count:
     groups: ["tenant-admin", "reviewer", "submitter"]
     actions: [read]

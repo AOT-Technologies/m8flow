@@ -42,7 +42,7 @@ describe('checkTaskAssignmentActions', () => {
     expect(checkPermissions).toHaveBeenCalledWith(expect.objectContaining({
       [`${base}/assignees`]: ['GET'],
       [`${base}/reassign`]: ['POST'],
-    }));
+    }), undefined);
     expect(actions.has('reassign')).toBe(canList);
     expect(actions.has('unclaim')).toBe(true);
   });

@@ -81,6 +81,12 @@ class AuthProvider(ABC):
     def get_user(self, *, username: str, issuer: IssuerRef) -> User:
         raise NotImplementedError
 
+    def get_user_by_issuer_claim(self, *, username: str, issuer_claim: str) -> User:
+        """Look up an account using the issuer stored from its verified token."""
+        if issuer_claim != self.default_issuer_claim():
+            raise CapabilityNotSupported("Directory lookup for this issuer is unavailable")
+        return self.get_user(username=username, issuer=self.default_issuer())
+
     @abstractmethod
     def search_users(
         self,

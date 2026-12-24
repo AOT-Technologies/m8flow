@@ -96,6 +96,8 @@ export type TaskReviewEventType =
 
 export type TaskReviewTaskHeader = {
   id: number;
+  /** The task's tenant; super-admins pass it as `tenantId` on follow-up calls. */
+  tenant_id?: string;
   task_title: string | null;
   task_name: string;
   task_type: string;
@@ -231,29 +233,48 @@ function taskActionPath(taskId: number, action: TaskAssignmentAction | 'assignee
   return `${taskReviewDetailPath(taskId)}/${action}`;
 }
 
-export async function checkTaskAssignmentActions(taskId: number): Promise<Set<TaskAssignmentAction>> {
+/** Super-admins have no selected-tenant cookie, so their task calls name the
+ * task's tenant explicitly; the backend ignores `tenantId` for anyone else. */
+function withTenant(path: string, tenantId?: string): string {
+  if (!tenantId) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}tenantId=${encodeURIComponent(tenantId)}`;
+}
+
+export async function checkTaskAssignmentActions(
+  taskId: number,
+  tenantId?: string,
+): Promise<Set<TaskAssignmentAction>> {
   const assignees = taskActionPath(taskId, 'assignees');
   const permissions = await checkPermissions({
     ...Object.fromEntries(taskActions.map((action) => [taskActionPath(taskId, action), ['POST']])),
     [assignees]: ['GET'],
-  });
+  }, tenantId);
   return new Set(taskActions.filter((action) =>
     permissions[taskActionPath(taskId, action)]?.POST &&
     (action !== 'reassign' || permissions[assignees]?.GET),
   ));
 }
 
-export type AssigneeChoice = { username: string; subject: string; name: string };
+export type AssigneeChoice = {
+  username: string;
+  subject: string;
+  name: string;
+  /** The task's current assignee. */
+  current?: boolean;
+};
 export type AssigneeChoices = {
   groups: Array<{ id: string; name: string }>;
   group: string | null;
   users: AssigneeChoice[];
 };
 
-export function fetchAssigneeChoices(taskId: number, group?: string, query?: string): Promise<AssigneeChoices> {
+export function fetchAssigneeChoices(
+  taskId: number, group?: string, query?: string, tenantId?: string,
+): Promise<AssigneeChoices> {
   const params = new URLSearchParams();
   if (group) params.set('group', group);
   if (query) params.set('query', query);
+  if (tenantId) params.set('tenantId', tenantId);
   const search = params.toString();
   return apiGet<AssigneeChoices>(`${taskActionPath(taskId, 'assignees')}${search ? `?${search}` : ''}`);
 }
@@ -262,6 +283,7 @@ export function changeTaskAssignment(
   taskId: number,
   action: TaskAssignmentAction,
   body: Record<string, unknown> = {},
+  tenantId?: string,
 ): Promise<unknown> {
-  return apiPost(taskActionPath(taskId, action), body);
+  return apiPost(withTenant(taskActionPath(taskId, action), tenantId), body);
 }

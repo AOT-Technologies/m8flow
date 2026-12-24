@@ -25,14 +25,25 @@
     "transition": "{{from}} → {{to}}",
     "title": "Asignación",
     "since": "Desde {{time}}",
-    "unassignedHint": "Sin asignar: en espera en la cola del grupo.",
+    "unassignedHint": "En la cola del grupo",
     "assign": "Asignar",
     "assignAction": "Asignar…",
     "reassignAction": "Reasignar…",
     "assignTitle": "Asignar tarea",
     "reassignTitle": "Reasignar tarea",
     "dialogDescription": "Elija quién debe trabajar en esta tarea. La encontrará en Asignadas a mí.",
-    "noUsers": "No hay usuarios que coincidan"
+    "noUsers": "No hay usuarios que coincidan",
+    "returnToQueue": "Devolver a la cola",
+    "current": "Actual",
+    "confirm": {
+      "releaseTitle": "¿Liberar esta tarea?",
+      "releaseBody": "Vuelve a la cola del grupo para que cualquier miembro pueda reclamarla.",
+      "returnTitle": "¿Devolver esta tarea a la cola?",
+      "returnBody": "{{name}} dejará de tener esta tarea. Vuelve a la cola del grupo.",
+      "takeOverTitle": "¿Hacerse cargo de esta tarea?",
+      "takeOverBody": "La tarea pasa de {{name}} a usted. El cambio queda registrado en el historial de la tarea.",
+      "unsavedChanges": "Se perderán los cambios no guardados del formulario."
+    }
   },
   "inbox": {
     "subtitle": "Tareas pendientes de su revisión.",
@@ -66,7 +77,9 @@
       "ready": "Pendiente de su revisión",
       "claimed": "En revisión",
       "completed": "Completada",
-      "cancelled": "Cancelada"
+      "cancelled": "Cancelada",
+      "assignedToMe": "Asignada a usted",
+      "inReviewBy": "En revisión · {{name}}"
     },
     "events": {
       "processInstanceCreated": "inició el proceso",
@@ -102,6 +115,7 @@
       "started": "Inicio",
       "currentMilestone": "Hito actual",
       "viewFull": "Ver instancia completa"
-    }
+    },
+    "claimHint": "Reclame esta tarea para completar y enviar el formulario."
   }
 }

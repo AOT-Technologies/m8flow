@@ -22,7 +22,7 @@ from m8flow_backend.auth.tenant_context import (
     set_context_tenant_id,
 )
 from m8flow_backend.auth.bind import apply_postgres_rls, bind_request_tenant, require_tenant_id, resolve_request_tenant
-from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, VerifiedClaims
+from m8flow_backend.integrations.auth.base.models import Group, Membership, TenantRef, User, VerifiedClaims
 
 
 class _FakeDialect:
@@ -92,6 +92,19 @@ def test_cookie_binds_tenant_on_protected_route(client, db_session):
     assert tasks.status_code == 200
 
 
+def _install_submitter_directory(monkeypatch):
+    directory = SimpleNamespace(
+        get_member=lambda *, username, tenant_ref: User("submitter-1", username),
+        list_member_groups=lambda *, username, tenant_ref: [Group("Submitters", tenant_ref=tenant_ref)],
+        roles_for_group=lambda group: ["submitter"],
+    )
+    monkeypatch.setattr(
+        "m8flow_backend.integrations.auth.get_auth_provider",
+        lambda: SimpleNamespace(directory_admin=directory),
+    )
+
+
+
 def test_group_sync_reconciles_pending_tasks_on_every_sync(app, db_session, monkeypatch):
     from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
     from m8flow_core.models.group import GroupModel
@@ -128,7 +141,10 @@ def test_group_sync_reconciles_pending_tasks_on_every_sync(app, db_session, monk
             )
         ],
     )
-    with app.test_request_context("/v1.0/onboarding"):
+    _install_submitter_directory(monkeypatch)
+    with app.test_request_context("/v1.0/tasks", headers={
+        "Cookie": f"{SELECTED_TENANT_COOKIE_NAME}=t1",
+    }):
         g.verified_claims = claims
         sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
         sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
@@ -346,7 +362,10 @@ def test_group_sync_assigns_existing_lane_task_without_claiming_it(app, db_sessi
         ],
     )
 
-    with app.test_request_context("/v1.0/onboarding"):
+    _install_submitter_directory(monkeypatch)
+    with app.test_request_context("/v1.0/tasks", headers={
+        "Cookie": f"{SELECTED_TENANT_COOKIE_NAME}=t1",
+    }):
         g.verified_claims = claims
         sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
 
