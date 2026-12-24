@@ -86,6 +86,8 @@
       "processInstanceCompleted": "vei prosessin päätökseen",
       "processInstanceSuspended": "jäädytti prosessin",
       "processInstanceTerminated": "lopetti prosessin",
+      "processInstanceCancelRequested": "pyysi prosessin peruuttamista",
+      "processInstanceCancelled": "peruutti prosessin",
       "taskCompleted": "suoritti tehtävän",
       "taskClaimed": "otti tehtävän käsittelyyn",
       "taskUnclaimed": "vapautti tehtävän",

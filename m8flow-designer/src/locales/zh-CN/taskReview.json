@@ -86,6 +86,8 @@
       "processInstanceCompleted": "完成了流程",
       "processInstanceSuspended": "挂起了流程",
       "processInstanceTerminated": "终止了流程",
+      "processInstanceCancelRequested": "请求取消流程",
+      "processInstanceCancelled": "取消了流程",
       "taskCompleted": "完成了一项任务",
       "taskClaimed": "认领了任务",
       "taskUnclaimed": "释放了任务",

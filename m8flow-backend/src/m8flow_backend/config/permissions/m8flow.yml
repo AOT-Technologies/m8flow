@@ -252,6 +252,11 @@ permissions:
     actions: [execute]
     uri: /process-instances/*
     command: process.terminate
+  cancel-process-instances:
+    groups: ["tenant-admin", "editor"]
+    actions: [execute]
+    uri: /process-instances/*
+    command: process.cancel
   delete-process-instances:
     groups: ["tenant-admin", "editor"]
     actions: [delete]

@@ -62,6 +62,8 @@ const EVENT_LABELS: Record<string, ParseKeys> = {
   process_instance_completed: 'taskReview.detail.events.processInstanceCompleted',
   process_instance_suspended: 'taskReview.detail.events.processInstanceSuspended',
   process_instance_terminated: 'taskReview.detail.events.processInstanceTerminated',
+  process_instance_cancel_requested: 'taskReview.detail.events.processInstanceCancelRequested',
+  process_instance_cancelled: 'taskReview.detail.events.processInstanceCancelled',
   task_completed: 'taskReview.detail.events.taskCompleted',
   task_claimed: 'taskReview.detail.events.taskClaimed',
   task_unclaimed: 'taskReview.detail.events.taskUnclaimed',

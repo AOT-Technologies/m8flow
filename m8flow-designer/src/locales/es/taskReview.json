@@ -86,6 +86,8 @@
       "processInstanceCompleted": "completó el proceso",
       "processInstanceSuspended": "suspendió el proceso",
       "processInstanceTerminated": "terminó el proceso",
+      "processInstanceCancelRequested": "solicitó cancelar el proceso",
+      "processInstanceCancelled": "canceló el proceso",
       "taskCompleted": "completó una tarea",
       "taskClaimed": "reclamó una tarea",
       "taskUnclaimed": "liberó una tarea",

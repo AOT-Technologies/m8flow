@@ -7,31 +7,43 @@ import { describe, expect, it } from 'vitest';
 import { processInstanceLifecycleVisibility } from './lifecycleActions';
 
 describe('processInstanceLifecycleVisibility', () => {
-  it('hides all three on terminal statuses', () => {
-    for (const status of ['complete', 'error', 'terminated']) {
+  it('hides every action on terminal statuses', () => {
+    for (const status of ['complete', 'error', 'terminated', 'cancelled']) {
       expect(processInstanceLifecycleVisibility(status)).toEqual({
         terminate: false,
+        cancel: false,
         suspend: false,
         resume: false,
       });
     }
   });
 
-  it('shows terminate and suspend on live statuses', () => {
+  it('shows terminate, cancel and suspend on live statuses', () => {
     for (const status of ['running', 'waiting', 'user_input_required', 'not_started']) {
       expect(processInstanceLifecycleVisibility(status)).toEqual({
         terminate: true,
+        cancel: true,
         suspend: true,
         resume: false,
       });
     }
   });
 
-  it('swaps resume in for suspend when suspended', () => {
+  it('swaps resume in for suspend and hides cancel when suspended', () => {
     expect(processInstanceLifecycleVisibility('suspended')).toEqual({
       terminate: true,
+      cancel: false,
       suspend: false,
       resume: true,
+    });
+  });
+
+  it('keeps only terminate while cancelling', () => {
+    expect(processInstanceLifecycleVisibility('cancelling')).toEqual({
+      terminate: true,
+      cancel: false,
+      suspend: false,
+      resume: false,
     });
   });
 });

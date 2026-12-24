@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "task_current_membership"
-down_revision = "task_search_variables"
+down_revision = "process_instance_cancellation"
 branch_labels = None
 depends_on = None
 

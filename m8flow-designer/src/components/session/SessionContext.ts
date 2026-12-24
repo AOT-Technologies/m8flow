@@ -100,6 +100,7 @@ export type CapabilityFlags = {
   canSuspendProcessInstances: boolean;
   canResumeProcessInstances: boolean;
   canTerminateProcessInstances: boolean;
+  canCancelProcessInstances: boolean;
   canRetryProcessInstances: boolean;
   canDeleteProcessInstances: boolean;
   canCreateTemplates: boolean;
