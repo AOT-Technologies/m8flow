@@ -47,22 +47,30 @@ def resolve_secret_sentinels_for_runtime(
 def masked_service_task_error(
     exc: BaseException, secret_values: Iterable[object]
 ) -> ServiceTaskExecutionError | None:
-    """A copy of ``exc`` with every secret value in its text replaced by
-    ``***``, or None when there is nothing to mask. Only a
-    ``ServiceTaskExecutionError``'s text reaches users (core replaces any other
-    exception's with a generic message), so nothing else is re-worded."""
+    """Copy ``exc`` with secrets masked in its message and response body.
+
+    Return None when there is nothing to mask. Only a ``ServiceTaskExecutionError``
+    reaches core as a task failure; other exception types are handled separately.
+    """
     if not isinstance(exc, ServiceTaskExecutionError):
         return None
     message = masked = str(exc)
+    response_body = getattr(exc, "response_body", None)
+    masked_response_body = response_body
     # Longest first, so a secret that is a substring of another can't leave a tail.
     for value in sorted({v for v in secret_values if isinstance(v, str) and v}, key=len, reverse=True):
         masked = masked.replace(value, "***")
-    if masked == message:
+        if isinstance(masked_response_body, str):
+            masked_response_body = masked_response_body.replace(value, "***")
+    if masked == message and masked_response_body == response_body:
         return None
     copy = ServiceTaskExecutionError(masked)
     # Core catches a coded failure on a matching error boundary.
-    # Set, not passed: core 1.0.0b3's error takes no ``error_code`` argument.
     copy.error_code = getattr(exc, "error_code", None)
+    # Core persists the response body separately from the exception text. Keep
+    # the field on the copy, but redact the same injected secrets from it too.
+    if hasattr(exc, "response_body"):
+        copy.response_body = masked_response_body
     return copy
 
 

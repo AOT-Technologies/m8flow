@@ -403,6 +403,16 @@ class _EchoingConnector(_RecordingConnector):
         )
 
 
+class _EchoingResponseBodyConnector(_RecordingConnector):
+    """Fails with credentials only in core's separately persisted response body."""
+
+    def execute(self, request: ServiceTaskRequest) -> ServiceTaskResult:
+        raise ServiceTaskExecutionError(
+            "401 Unauthorized",
+            response_body=f"invalid token {request.parameters['basic_auth_password']}",
+        )
+
+
 def _instance_request(parameters):
     return ServiceTaskRequest(
         operation_id="http/GetRequestV2",
@@ -448,6 +458,20 @@ def test_failed_task_masks_a_profile_injected_secret(db_session, monkeypatch):
     assert error_body["automatic_step_error_message"] == "401 Unauthorized for password ***"
     assert "from-profile" not in error_body["automatic_step_error_message"]
     assert "from-profile" not in error_body["message"]
+
+
+def test_failed_task_masks_secret_in_response_body_and_preserves_the_field(db_session, monkeypatch):
+    _seed_profile(db_session, monkeypatch, password="from-profile")
+    db_session.commit()
+
+    with pytest.raises(ServiceTaskExecutionError) as raised:
+        _composed(_EchoingResponseBodyConnector()).execute(
+            _instance_request({"m8flow_profile": "default", "url": "https://x"})
+        )
+
+    assert str(raised.value) == "401 Unauthorized"
+    assert raised.value.response_body == "invalid token ***"
+    assert "from-profile" not in raised.value.response_body
 
 
 class _CodedEchoingConnector(_EchoingConnector):

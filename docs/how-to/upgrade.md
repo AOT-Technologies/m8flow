@@ -151,6 +151,12 @@ boundary event or error event subprocess to handle the error. If the model is
 intended to end normally without error handling, replace the Error End Event
 with a plain End Event.
 
+Connector timeouts now raise a BPMN error with code `ConnectorTimeout`, which a
+matching Error Boundary Event can catch. Error Boundary Events always interrupt
+their scope; `cancelActivity="false"` does not make an error boundary
+non-interrupting. Failed connector calls may now show only the HTTP status (for
+example, `HTTP 401`) without the response body.
+
 ## Upgrade to m8flow-core 1.1.0b16
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the

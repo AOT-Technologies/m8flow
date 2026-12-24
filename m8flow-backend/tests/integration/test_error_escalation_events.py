@@ -76,17 +76,31 @@ REVIEW_BESIDE_ESCALATION = (
 )
 
 
-def _start(body: str) -> tuple[str, int, int]:
+def _start(body: str, *, expect_start_error: bool = False) -> tuple[str, int, int]:
     """Save ``body`` as a model, start it as an editor, and return (tenant_id, user_id, instance_id)."""
     from m8flow_backend import workflow
+    from m8flow_backend.errors import ApiError
 
     tenant_id = new_tenant_id("error_escalation")
     with tenant_session(tenant_id) as session:
         editor = provision_member(session, tenant_id=tenant_id, role="editor")
         save_model(session, tenant_id=tenant_id, user_id=editor.id, path=MODEL, fixture="", xml=_bpmn(body))
     with tenant_session(tenant_id) as session:
-        instance = workflow.start(session, tenant_id=tenant_id, user_id=editor.id, process_model_identifier=MODEL)
-        return tenant_id, editor.id, instance.id
+        try:
+            instance = workflow.start(
+                session, tenant_id=tenant_id, user_id=editor.id, process_model_identifier=MODEL
+            )
+        except ApiError as exc:
+            if not expect_start_error:
+                raise
+            assert exc.error_code == "invalid_process_model"
+            assert "not caught by a boundary event or an event subprocess" in exc.message
+            assert exc.process_instance_id is not None
+            instance_id = exc.process_instance_id
+        else:
+            assert not expect_start_error, "Expected the uncaught BPMN error to fail the start request."
+            instance_id = instance.id
+        return tenant_id, editor.id, instance_id
 
 
 def _outcome(tenant_id: str, user_id: int, instance_id: int) -> tuple[str, int, dict[str, set[str]]]:
@@ -122,7 +136,7 @@ def test_a_uncaught_escalation_is_ignored_and_the_flow_continues():
 
 
 def test_b_uncaught_error_end_event_fails_the_instance_and_stops_its_path():
-    status, _, states = _outcome(*_start(ERROR_END))
+    status, _, states = _outcome(*_start(ERROR_END, expect_start_error=True))
     assert status == "error"
     assert not _completed(states, "After")
 
