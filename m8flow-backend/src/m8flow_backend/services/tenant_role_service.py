@@ -1293,26 +1293,45 @@ _BPMN_LANE_TAG = "{http://www.omg.org/spec/BPMN/20100524/MODEL}lane"
 
 
 def unknown_lane_groups(tenant_id: str, bpmn_xml: str | bytes) -> list[str]:
-    """Group names listed in the BPMN's lanes that match no directory group of the tenant.
+    """Names listed in the BPMN's lanes that match no directory group or member of the tenant.
 
-    A lane name can list several groups, comma-separated. Tasks in a lane whose
-    groups don't exist get no owner, so publish reports them. Advisory only:
-    returns ``[]`` when the BPMN or the directory can't be read.
+    A lane name can list several groups or users, comma-separated. A group named after
+    the whole lane, such as ``Legal, Risk``, covers it. Core assigns a listed name with no
+    group to the tenant user with that username or email, so those aren't reported.
+    Tasks in a lane whose names match nothing get no owner, so publish reports them.
+    Advisory only: returns ``[]`` when the BPMN or the directory can't be read.
     """
     from defusedxml import ElementTree as SafeElementTree
 
     try:
         root = SafeElementTree.fromstring(bpmn_xml)
         _tenant, organization_id = _organization_for_tenant(tenant_id)
-        groups = _directory_admin().list_groups(TenantRef(id=organization_id))
+        tenant_ref = TenantRef(id=organization_id)
+        directory = _directory_admin()
+        groups = directory.list_groups(tenant_ref)
+        known = {str(group.identifier).strip().strip("/").split("/")[-1].strip().casefold() for group in groups}
+        listed: dict[str, str] = {}
+        for lane in root.iter(_BPMN_LANE_TAG):
+            lane_name = (lane.get("name") or "").strip()
+            if lane_name.casefold() in known:
+                continue
+            # Same split as core's lane_group_names.
+            for name in (part.strip() for part in lane_name.split(",")):
+                if name:
+                    listed.setdefault(name.casefold(), name)
+        return sorted(
+            name
+            for key, name in listed.items()
+            if key not in known and not _is_tenant_member(directory, tenant_ref, key)
+        )
     except Exception:
         logger.warning("Lane group check skipped for tenant %s", sanitize_log_value(tenant_id))
         return []
-    known = {str(group.identifier).strip().strip("/").split("/")[-1].strip().casefold() for group in groups}
-    listed: dict[str, str] = {}
-    for lane in root.iter(_BPMN_LANE_TAG):
-        # Same split as core's lane_group_names.
-        for name in (part.strip() for part in (lane.get("name") or "").split(",")):
-            if name:
-                listed.setdefault(name.casefold(), name)
-    return sorted(name for key, name in listed.items() if key not in known)
+
+
+def _is_tenant_member(directory: Any, tenant_ref: TenantRef, name: str) -> bool:
+    members = directory.list_members(tenant_ref=tenant_ref, query=name, limit=50)
+    return any(
+        name in {str(member.username or "").casefold(), str(member.email or "").casefold()}
+        for member in members
+    )
