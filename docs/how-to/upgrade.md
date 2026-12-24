@@ -136,6 +136,24 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b16
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Run the
+host migrations through `process_instance_cancellation` with the beta 16 backend
+installed before restarting the services. This adds the table that stores who
+cancelled a process instance and why. Existing tenants get the `process.cancel`
+permission at their next permission sync.
+
+Users named in a model's `lane_owners` no longer join the lane's group. They
+keep the tasks they are named for, but stop receiving later tasks in that lane.
+Existing group memberships stay as they are, so remove any you don't want, and
+add users to the group yourself if you relied on this.
+
+For rollback to beta 14, first let every `cancelling` instance finish, because
+beta 14 doesn't know the `cancelling` and `cancelled` statuses. Then downgrade
+the schema to `task_search_variables` with the beta 16 backend still installed.
+This removes the stored cancel reasons.
+
 ## Upgrade to m8flow-core 1.1.0b14
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
