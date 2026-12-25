@@ -3620,11 +3620,12 @@ def test_start_variables_keep_their_types(start_invoice, client, db_session, tmp
     from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
     from sqlalchemy import select
 
+    from m8flow_backend import workflow
+
     headers = _conditional_start_model(client, db_session, tmp_path, monkeypatch)
 
-    response = start_invoice(
-        headers, variables={"stock_level": 5, "reference": "123", "urgent": True, "note": "it's"}
-    )
+    variables = {"stock_level": 5, "reference": "123", "urgent": True, "note": "it's " * 200}
+    response = start_invoice(headers, variables=variables)
 
     assert response.status_code == 201, response.get_json()
     stored = dict(
@@ -3634,8 +3635,9 @@ def test_start_variables_keep_their_types(start_invoice, client, db_session, tmp
             )
         ).all()
     )
-    # Core reads these back with ast.literal_eval: the string stays a string.
-    assert stored == {"stock_level": "5", "reference": "'123'", "urgent": "true", "note": '"it\'s"'}
+    assert stored == {"stock_level": "5", "reference": "123", "urgent": "true", "note": variables["note"][:255]}
+    data = workflow._process_data(db_session, tenant_id="t1", process_instance_id=response.get_json()["id"])
+    assert {key: data[key] for key in variables} == variables
 
 
 @pytest.mark.parametrize("variables", [None, {"stock_level": 50}, {"other": 1}])
@@ -3659,7 +3661,6 @@ def test_unmet_start_condition_starts_nothing(start_invoice, client, db_session,
         {"1st": 1},
         {"class": 1},
         {f"v{i}": i for i in range(51)},
-        {"stock_level": 5, "note": "x" * 300},
         {"stock_level": [5]},
         {"stock_level": None},
     ],

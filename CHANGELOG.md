@@ -24,6 +24,12 @@ after you upgrade.
 
 ### Changed
 
+* **Check processes that receive numbers or booleans as text.** Values from forms, external form pages and events now keep the type and length they were sent with. Text such as `"1500"` or `"false"` used to become a number or a boolean; it now stays text. A condition like `amount > 1000` then fails, `level == 2` no longer matches, and `approved` is true for the text `"false"`. Send real numbers and booleans, or convert them in a script. Values that are not valid JSON numbers, such as `NaN`, are refused.
+
+* Start `variables` are no longer limited to 253 characters each.
+
+* The designer posts only the fields of the task's form, not every process value.
+
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
 
 * The Processes, Templates, Process Instances and Task Review pages keep their title, actions, search and filters in place while the list scrolls. Table column headings stay pinned, pagination and the record count stay at the bottom, and a **Back to top** button appears once you scroll down. Processes, Process Instances and Task Review offer 25, 50 or 100 rows per page; Processes is now paginated, and Task Review shows 25 rows by default instead of 20.
@@ -37,6 +43,8 @@ after you upgrade.
 * The backend uses `m8flow-core` 1.1.0b16. Files with one executable pool next to other pools publish and start as a single process again, and users named in `lane_owners` no longer join the lane's group. Run the host migration before restarting the services; see [the beta 16 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b16).
 
 * Since `m8flow-core` 1.1.0b14, a process that begins with a signal can contain Call Activities, and invalid timer-start `timeCycle` values are rejected on publish. Run the host migration before restarting the services; see [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
+
+* A script's change to a submitted value is no longer undone when a later form is completed. Instances that are already running apply their old values one last time.
 
 * The host scheduler now drains durable BPMN signal deliveries, so one throw reaches eligible catches and boundaries across process instances and starts matching Signal Start processes within its tenant. Signal Starts follow the published model lifecycle, including releases with multiple BPMN files.
 
