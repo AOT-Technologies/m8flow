@@ -28,6 +28,7 @@ target_metadata = alembic_target_metadata()
 VERSION_TABLE = "alembic_version_m8flow"
 LOGGER = logging.getLogger("m8flow.migrations")
 TRANSACTIONAL_DDL_DIALECTS = frozenset({"postgresql", "sqlite"})
+SIGNAL_START_BACKFILL = "host_signal_start_backfill"
 
 for name in ("alembic", "alembic.runtime.migration"):
     lg = logging.getLogger(name)
@@ -152,6 +153,24 @@ def _reconcile_pre_squash_stamp(connection: Connection) -> None:
     connection.execute(sa.delete(version_table))
 
 
+def _require_head_for_signal_start_backfill(connection: Connection, steps: list, scripts: ScriptDirectory) -> None:
+    """Refuse, before any step runs, a partial upgrade that includes the backfill.
+
+    The backfill runs the installed code, so it needs the schema of the last
+    revision. A database without tenants has nothing to backfill.
+    """
+    pending = [step.revision.revision for step in steps if step.is_upgrade]
+    if SIGNAL_START_BACKFILL not in pending or pending[-1] in scripts.get_heads():
+        return
+    if sa.inspect(connection).has_table("m8flow_tenant") and connection.scalar(
+        sa.text("SELECT COUNT(*) FROM m8flow_tenant")
+    ):
+        raise RuntimeError(
+            f"Can't stop at revision {pending[-1]}: {SIGNAL_START_BACKFILL} needs the schema of the "
+            "last revision. No migration was run. Run 'alembic upgrade head' instead."
+        )
+
+
 def run_migrations_online():
     connectable = engine_from_config(
         {"sqlalchemy.url": get_url()},
@@ -176,10 +195,20 @@ def run_migrations_online():
         scripts = ScriptDirectory.from_config(config)
 
         def compatible_steps(revisions, migration_context):
-            for step in migration_fn(revisions, migration_context):
+            signal_start_backfill = None
+            steps = list(migration_fn(revisions, migration_context))
+            _require_head_for_signal_start_backfill(connection, steps, scripts)
+            for step in steps:
                 if step.is_upgrade and step.revision.revision == "fa8b9c0d1e2f":
                     prepare_compensation_replay(connection, migration_context, scripts)
+                if step.is_upgrade and step.revision.revision == SIGNAL_START_BACKFILL:
+                    # Hold this data-only step back until the others have run (see above).
+                    signal_start_backfill, step.migration_fn = step.migration_fn, lambda **_: None
                 yield step
+            if signal_start_backfill is not None:
+                # Without transactional DDL, Alembic commits each step by itself, so commit this too.
+                with migration_context.begin_transaction(_per_migration=True):
+                    signal_start_backfill()
 
         context.configure(**options, fn=compatible_steps)
         with context.begin_transaction():

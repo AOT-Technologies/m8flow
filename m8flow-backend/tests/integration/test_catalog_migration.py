@@ -109,3 +109,115 @@ def test_catalog_migration_rolls_back_and_retries_with_postgres_rls(admin_engine
         engine.dispose()
         with admin_engine.begin() as connection:
             connection.execute(sa.schema.DropSchema(schema, cascade=True))
+
+
+@pytest.mark.parametrize("transactional_ddl", [True, False], ids=["one-transaction", "commit-per-step"])
+def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
+    admin_engine, monkeypatch, tmp_path, transactional_ddl
+):
+    """The Signal Start backfill needs the final schema, not the one at its place in the chain.
+
+    The first time core builds a tenant's signal registry it saves every unfinished
+    instance again, which reads tables and columns that later revisions add.
+    ``commit-per-step`` is how Alembic upgrades MySQL and MariaDB.
+    """
+    from alembic.runtime.environment import EnvironmentContext
+
+    from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.models.signals import SignalRegistryStateModel, SignalSubscriptionModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.app import create_app
+    from m8flow_backend.catalog import versioned
+    from m8flow_backend.db import reset_engine
+
+    from .support import provision_member, save_model, tenant_session
+
+    schema = f"signal_backfill_{uuid4().hex}"
+    quoted_schema = admin_engine.dialect.identifier_preparer.quote(schema)
+    with admin_engine.begin() as connection:
+        connection.execute(sa.text(f"CREATE SCHEMA {quoted_schema}"))
+    engine = sa.create_engine(admin_engine.url.update_query_dict({"options": f"-c search_path={schema}"}))
+    monkeypatch.setenv("M8FLOW_BACKEND_DATABASE_URI", engine.url.render_as_string(hide_password=False))
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "migrations"))
+    previous = "merge_message_runtime_schema"
+    stamp = sa.text("SELECT version_num FROM alembic_version_m8flow")
+    waiting, idle = "waiting-tenant", "idle-tenant"
+    sample = Path(__file__).resolve().parents[3] / "docs/examples/signal-starts/receive-signal-a.bpmn"
+    contents = versions.snapshot({sample.name: sample.read_bytes()}, primary=sample.name)
+
+    try:
+        command.upgrade(cfg, "head")
+        reset_engine()
+        create_app()
+        with tenant_session(waiting) as session:
+            editor_id = provision_member(session, tenant_id=waiting, role="editor").id
+            save_model(
+                session, tenant_id=waiting, user_id=editor_id, path="invoices/approval",
+                fixture="invoice_approval_poc.bpmn",
+            )
+        with tenant_session(waiting) as session:
+            instance = workflow.start(
+                session, tenant_id=waiting, user_id=editor_id, process_model_identifier="invoices/approval"
+            )
+            before = (instance.id, instance.status)
+        with tenant_session(idle) as session:
+            editor_id = provision_member(session, tenant_id=idle, role="editor").id
+            for model_id in ("signals/deployed", "signals/paused"):
+                model = versions.initialize(
+                    session, idle, model_id, contents, status="draft", display_name=model_id
+                )
+                versioned.publish(session, model, user_id=editor_id, username="editor")
+            versioned.set_status(session, model, "paused", user_id=editor_id, username="editor")
+        reset_engine()
+
+        # Downgrading, rather than dropping named objects, also removes what future revisions add.
+        command.downgrade(cfg, previous)
+        with Session(engine) as session, session.begin():
+            assert session.scalars(stamp).all() == [previous]
+            assert not sa.inspect(session.connection()).has_table("task_search_configuration")
+            for tenant_id in (waiting, idle):
+                versions.initialize(
+                    session, tenant_id, "signals/receiver", contents, status="published", display_name="Receiver"
+                )
+            # The waiting instance predates the signal registry, as in a database first used on 2.0.
+            for table in (SignalSubscriptionModel, SignalRegistryStateModel):
+                session.execute(sa.delete(table).where(table.m8f_tenant_id == waiting))
+            # The idle tenant has active starts for both models, whose definitions
+            # match their release only by its version reference.
+            session.execute(sa.update(SignalSubscriptionModel).values(active=True))
+            session.execute(sa.update(BpmnProcessDefinitionModel).where(
+                BpmnProcessDefinitionModel.m8f_tenant_id == idle,
+            ).values(process_xml_digest=sa.func.concat("older-", BpmnProcessDefinitionModel.id)))
+
+        configure = EnvironmentContext.configure
+        monkeypatch.setattr(EnvironmentContext, "configure", lambda self, *args, **options: configure(
+            self, *args, **{**options, "transactional_ddl": transactional_ddl}
+        ))
+        with pytest.raises(RuntimeError, match="alembic upgrade head"):
+            command.upgrade(cfg, "task_assignment")
+        with engine.connect() as connection:
+            assert connection.scalars(stamp).all() == [previous]
+
+        for _ in range(2):  # the second upgrade must add nothing
+            command.upgrade(cfg, "head")
+            with Session(engine) as session:
+                assert session.scalar(stamp) == ScriptDirectory.from_config(cfg).get_current_head()
+                assert sorted(session.execute(sa.select(
+                    SignalSubscriptionModel.m8f_tenant_id, SignalSubscriptionModel.process_model_identifier,
+                    SignalSubscriptionModel.signal_name,
+                ).where(SignalSubscriptionModel.active.is_(True))).tuples()) == [
+                    (idle, "signals/deployed", "New customer"),
+                    (idle, "signals/receiver", "New customer"),
+                    (waiting, "signals/receiver", "New customer"),
+                ]
+                instance = session.scalars(sa.select(ProcessInstanceModel)).one()
+                assert (instance.id, instance.status) == before
+    finally:
+        reset_engine()
+        engine.dispose()
+        with admin_engine.begin() as connection:
+            connection.execute(sa.schema.DropSchema(schema, cascade=True))
