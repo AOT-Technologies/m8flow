@@ -155,7 +155,13 @@
     "loading": "Carregando dados da tarefa…",
     "loadError": "Falha ao carregar os dados da tarefa",
     "noPermission": "Você não tem permissão para ver os dados desta tarefa.",
-    "empty": "Nenhum dado registrado para esta tarefa."
+    "empty": "Nenhum dado registrado para esta tarefa.",
+    "error": {
+      "title": "Erro",
+      "code": "Código",
+      "task": "Tarefa com falha",
+      "responseBody": "Resposta"
+    }
   },
   "diagram": {
     "renderError": "Falha ao renderizar o diagrama"

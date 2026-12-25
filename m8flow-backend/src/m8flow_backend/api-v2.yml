@@ -7902,6 +7902,39 @@ components:
           description: >-
             For a CallActivity, the BPMN process id it calls (calledElement);
             pass it as `bpmn_process_identifier` to see that child. Null otherwise.
+        error:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ProcessInstanceTaskError"
+
+    ProcessInstanceTaskError:
+      type: object
+      description: >-
+        Why the task failed or, on a boundary event or event subprocess, the
+        error it caught. Secrets are redacted.
+      properties:
+        code:
+          type: string
+          nullable: true
+          description: BPMN error code. Null for a failure that no error event can catch.
+        message:
+          type: string
+          nullable: true
+        time:
+          type: string
+          format: date-time
+        task_id:
+          type: string
+          description: BPMN element id of the task that failed.
+        task_name:
+          type: string
+          nullable: true
+        response_body:
+          type: string
+          nullable: true
+          description: >-
+            What the remote service answered, shortened. Only in the task-data
+            response, which needs the `read-task-data` permission.
 
     ProcessInstanceDetailResponse:
       type: object

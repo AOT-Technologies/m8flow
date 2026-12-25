@@ -111,6 +111,17 @@ def test_envelope_parses_json_and_sets_http_error() -> None:
     assert envelope["error"]["error_code"] == "HttpError404"
 
 
+@pytest.mark.parametrize(("status_code", "body_text"), [(404, '{"detail":"private"}'), (200, "private, not JSON")])
+def test_envelope_keeps_the_body_out_of_the_error_message(status_code: int, body_text: str) -> None:
+    """Every reader of the process instance sees the message."""
+    envelope = envelope_from_http_result(
+        status_code=status_code, response_headers={"Content-Type": "application/json"}, body_text=body_text
+    )
+    assert "private" in str(envelope["command_response"]["body"])
+    assert envelope["error"]["message"]
+    assert "private" not in envelope["error"]["message"]
+
+
 def _mock_connector_response(*, status: int, body: str, content_type: str = "application/json") -> MagicMock:
     response = MagicMock()
     response.success = True

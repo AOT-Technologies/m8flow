@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_nearest_handler_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="PaymentDeclined" name="Payment declined" errorCode="PAYMENT_DECLINED">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:process id="error_sample_nearest_handler" name="The nearest handler wins" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:subProcess id="TakePayment" name="Take payment">
+      <bpmn:startEvent id="SubStarted" />
+      <bpmn:scriptTask id="ChargeCard" name="Charge card" scriptFormat="python">
+        <bpmn:script>charged = False</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:endEvent id="Declined" name="Payment declined">
+        <bpmn:errorEventDefinition id="Declined_error" errorRef="PaymentDeclined" />
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="SubStarted_to_ChargeCard" sourceRef="SubStarted" targetRef="ChargeCard" />
+      <bpmn:sequenceFlow id="ChargeCard_to_Declined" sourceRef="ChargeCard" targetRef="Declined" />
+      <bpmn:subProcess id="OnError" name="On payment declined" triggeredByEvent="true">
+        <bpmn:startEvent id="CatchError" name="Error caught">
+          <bpmn:errorEventDefinition id="CatchError_error" errorRef="PaymentDeclined" />
+        </bpmn:startEvent>
+        <bpmn:scriptTask id="RecordFailure" name="Record what failed" scriptFormat="python">
+          <bpmn:script>reason = f'{failure["code"]}: {failure["message"]}'</bpmn:script>
+        </bpmn:scriptTask>
+        <bpmn:endEvent id="HandledInside" name="Handled inside" />
+        <bpmn:sequenceFlow id="CatchError_to_RecordFailure" sourceRef="CatchError" targetRef="RecordFailure" />
+        <bpmn:sequenceFlow id="RecordFailure_to_HandledInside" sourceRef="RecordFailure" targetRef="HandledInside" />
+      </bpmn:subProcess>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="OrderConfirmed" name="Order continues" />
+    <bpmn:sequenceFlow id="OrderReceived_to_TakePayment" sourceRef="OrderReceived" targetRef="TakePayment" />
+    <bpmn:sequenceFlow id="TakePayment_to_OrderConfirmed" sourceRef="TakePayment" targetRef="OrderConfirmed" />
+    <bpmn:boundaryEvent id="OuterCatch" name="Payment declined" attachedToRef="TakePayment">
+      <bpmn:errorEventDefinition id="OuterCatch_error" errorRef="PaymentDeclined" />
+    </bpmn:boundaryEvent>
+    <bpmn:scriptTask id="WrongHandler" name="Wrong handler" scriptFormat="python">
+      <bpmn:script>wrong_handler = True</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="NotReached" name="Not reached" />
+    <bpmn:sequenceFlow id="OuterCatch_to_WrongHandler" sourceRef="OuterCatch" targetRef="WrongHandler" />
+    <bpmn:sequenceFlow id="WrongHandler_to_NotReached" sourceRef="WrongHandler" targetRef="NotReached" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_nearest_handler_diagram">
+    <bpmndi:BPMNPlane id="error_sample_nearest_handler_plane" bpmnElement="error_sample_nearest_handler">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TakePayment_di" bpmnElement="TakePayment" isExpanded="true"><dc:Bounds x="245" y="80" width="430" height="340" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubStarted_di" bpmnElement="SubStarted"><dc:Bounds x="282" y="132" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ChargeCard_di" bpmnElement="ChargeCard"><dc:Bounds x="360" y="110" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Declined_di" bpmnElement="Declined"><dc:Bounds x="522" y="132" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnError_di" bpmnElement="OnError" isExpanded="true"><dc:Bounds x="275" y="240" width="370" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CatchError_di" bpmnElement="CatchError"><dc:Bounds x="317" y="302" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFailure_di" bpmnElement="RecordFailure"><dc:Bounds x="410" y="280" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="HandledInside_di" bpmnElement="HandledInside"><dc:Bounds x="567" y="302" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderConfirmed_di" bpmnElement="OrderConfirmed"><dc:Bounds x="742" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OuterCatch_di" bpmnElement="OuterCatch"><dc:Bounds x="442" y="402" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="468" y="442" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WrongHandler_di" bpmnElement="WrongHandler"><dc:Bounds x="570" y="470" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NotReached_di" bpmnElement="NotReached"><dc:Bounds x="732" y="492" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SubStarted_to_ChargeCard_di" bpmnElement="SubStarted_to_ChargeCard"><di:waypoint x="318" y="150" /><di:waypoint x="360" y="150" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ChargeCard_to_Declined_di" bpmnElement="ChargeCard_to_Declined"><di:waypoint x="460" y="150" /><di:waypoint x="522" y="150" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CatchError_to_RecordFailure_di" bpmnElement="CatchError_to_RecordFailure"><di:waypoint x="353" y="320" /><di:waypoint x="410" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFailure_to_HandledInside_di" bpmnElement="RecordFailure_to_HandledInside"><di:waypoint x="510" y="320" /><di:waypoint x="567" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OrderReceived_to_TakePayment_di" bpmnElement="OrderReceived_to_TakePayment"><di:waypoint x="196" y="160" /><di:waypoint x="245" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="TakePayment_to_OrderConfirmed_di" bpmnElement="TakePayment_to_OrderConfirmed"><di:waypoint x="675" y="160" /><di:waypoint x="742" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OuterCatch_to_WrongHandler_di" bpmnElement="OuterCatch_to_WrongHandler"><di:waypoint x="460" y="438" /><di:waypoint x="460" y="510" /><di:waypoint x="570" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="WrongHandler_to_NotReached_di" bpmnElement="WrongHandler_to_NotReached"><di:waypoint x="670" y="510" /><di:waypoint x="732" y="510" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

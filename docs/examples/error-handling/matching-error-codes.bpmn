@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_matching_error_codes_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="OutOfStock" name="Out of stock" errorCode="OUT_OF_STOCK">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:error id="PaymentDeclined" name="Payment declined" errorCode="PAYMENT_DECLINED">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:error id="AnyError" name="Any error">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:process id="error_sample_matching_error_codes" name="Matching error codes" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:scriptTask id="CheckStock" name="Check stock" scriptFormat="python">
+      <bpmn:script>raise BpmnError("OUT_OF_STOCK", "No stock left for this item")</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:scriptTask id="NoteStockProblem" name="Note the stock problem" scriptFormat="python">
+      <bpmn:script>stock_problem = failure["code"]</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:scriptTask id="TakePayment" name="Take payment" scriptFormat="python">
+      <bpmn:script>raise BpmnError("PAYMENT_DECLINED", "The card was declined")</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="OrderConfirmed" name="Order confirmed" />
+    <bpmn:scriptTask id="RecordFailure" name="Record what failed" scriptFormat="python">
+      <bpmn:script>reason = f'{failure["code"]}: {failure["message"]}'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="FailureHandled" name="Failure handled" />
+    <bpmn:boundaryEvent id="StockWrongCode" name="Payment declined" attachedToRef="CheckStock">
+      <bpmn:errorEventDefinition id="StockWrongCode_error" errorRef="PaymentDeclined" />
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="StockAnyError" name="Any error" attachedToRef="CheckStock">
+      <bpmn:errorEventDefinition id="StockAnyError_error" errorRef="AnyError" />
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="PaymentWrongCode" name="Out of stock" attachedToRef="TakePayment">
+      <bpmn:errorEventDefinition id="PaymentWrongCode_error" errorRef="OutOfStock" />
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="PaymentAnyError" name="Any error" attachedToRef="TakePayment">
+      <bpmn:errorEventDefinition id="PaymentAnyError_error" errorRef="AnyError" />
+    </bpmn:boundaryEvent>
+    <bpmn:scriptTask id="WrongHandler" name="Wrong handler" scriptFormat="python">
+      <bpmn:script>wrong_handler = True</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="NotReached" name="Not reached" />
+    <bpmn:sequenceFlow id="OrderReceived_to_CheckStock" sourceRef="OrderReceived" targetRef="CheckStock" />
+    <bpmn:sequenceFlow id="CheckStock_to_TakePayment" sourceRef="CheckStock" targetRef="TakePayment" />
+    <bpmn:sequenceFlow id="TakePayment_to_OrderConfirmed" sourceRef="TakePayment" targetRef="OrderConfirmed" />
+    <bpmn:sequenceFlow id="StockAnyError_to_NoteStockProblem" sourceRef="StockAnyError" targetRef="NoteStockProblem" />
+    <bpmn:sequenceFlow id="NoteStockProblem_to_TakePayment" sourceRef="NoteStockProblem" targetRef="TakePayment" />
+    <bpmn:sequenceFlow id="PaymentAnyError_to_RecordFailure" sourceRef="PaymentAnyError" targetRef="RecordFailure" />
+    <bpmn:sequenceFlow id="RecordFailure_to_FailureHandled" sourceRef="RecordFailure" targetRef="FailureHandled" />
+    <bpmn:sequenceFlow id="StockWrongCode_to_WrongHandler" sourceRef="StockWrongCode" targetRef="WrongHandler" />
+    <bpmn:sequenceFlow id="PaymentWrongCode_to_WrongHandler" sourceRef="PaymentWrongCode" targetRef="WrongHandler" />
+    <bpmn:sequenceFlow id="WrongHandler_to_NotReached" sourceRef="WrongHandler" targetRef="NotReached" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_matching_error_codes_diagram">
+    <bpmndi:BPMNPlane id="error_sample_matching_error_codes_plane" bpmnElement="error_sample_matching_error_codes">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckStock_di" bpmnElement="CheckStock"><dc:Bounds x="260" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NoteStockProblem_di" bpmnElement="NoteStockProblem"><dc:Bounds x="390" y="280" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TakePayment_di" bpmnElement="TakePayment"><dc:Bounds x="570" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderConfirmed_di" bpmnElement="OrderConfirmed"><dc:Bounds x="882" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFailure_di" bpmnElement="RecordFailure"><dc:Bounds x="720" y="280" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FailureHandled_di" bpmnElement="FailureHandled"><dc:Bounds x="882" y="302" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StockWrongCode_di" bpmnElement="StockWrongCode"><dc:Bounds x="260" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="185" y="222" width="85" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StockAnyError_di" bpmnElement="StockAnyError"><dc:Bounds x="324" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="350" y="222" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PaymentWrongCode_di" bpmnElement="PaymentWrongCode"><dc:Bounds x="570" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="516" y="222" width="64" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PaymentAnyError_di" bpmnElement="PaymentAnyError"><dc:Bounds x="634" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="660" y="222" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WrongHandler_di" bpmnElement="WrongHandler"><dc:Bounds x="570" y="420" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NotReached_di" bpmnElement="NotReached"><dc:Bounds x="882" y="442" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_CheckStock_di" bpmnElement="OrderReceived_to_CheckStock"><di:waypoint x="196" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckStock_to_TakePayment_di" bpmnElement="CheckStock_to_TakePayment"><di:waypoint x="360" y="160" /><di:waypoint x="570" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="TakePayment_to_OrderConfirmed_di" bpmnElement="TakePayment_to_OrderConfirmed"><di:waypoint x="670" y="160" /><di:waypoint x="882" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="StockAnyError_to_NoteStockProblem_di" bpmnElement="StockAnyError_to_NoteStockProblem"><di:waypoint x="342" y="218" /><di:waypoint x="342" y="320" /><di:waypoint x="390" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="NoteStockProblem_to_TakePayment_di" bpmnElement="NoteStockProblem_to_TakePayment"><di:waypoint x="490" y="320" /><di:waypoint x="512" y="320" /><di:waypoint x="512" y="180" /><di:waypoint x="570" y="180" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PaymentAnyError_to_RecordFailure_di" bpmnElement="PaymentAnyError_to_RecordFailure"><di:waypoint x="652" y="218" /><di:waypoint x="652" y="320" /><di:waypoint x="720" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFailure_to_FailureHandled_di" bpmnElement="RecordFailure_to_FailureHandled"><di:waypoint x="820" y="320" /><di:waypoint x="882" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="StockWrongCode_to_WrongHandler_di" bpmnElement="StockWrongCode_to_WrongHandler"><di:waypoint x="278" y="218" /><di:waypoint x="278" y="460" /><di:waypoint x="570" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PaymentWrongCode_to_WrongHandler_di" bpmnElement="PaymentWrongCode_to_WrongHandler"><di:waypoint x="588" y="218" /><di:waypoint x="588" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="WrongHandler_to_NotReached_di" bpmnElement="WrongHandler_to_NotReached"><di:waypoint x="670" y="460" /><di:waypoint x="882" y="460" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

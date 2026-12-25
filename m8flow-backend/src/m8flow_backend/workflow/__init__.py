@@ -2000,6 +2000,36 @@ def _last_state_change(properties_json: Any) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
+def _task_error(task_state: Any, *, with_response_body: bool = False) -> dict[str, Any] | None:
+    """Why a task failed, or the error it caught, as core keeps it on the task.
+
+    ``task_state`` is a task row's ``properties_json`` or its workflow-snapshot
+    entry. The response body may hold private data: ask for it only behind the
+    ``read-task-data`` grant.
+    """
+    from m8flow_core.services.error_escalation_runtime import ERROR_DETAILS_KEY
+
+    internal_data = task_state.get("internal_data") if isinstance(task_state, dict) else None
+    details = internal_data.get(ERROR_DETAILS_KEY) if isinstance(internal_data, dict) else None
+    if not isinstance(details, dict):
+        return None
+    error = {key: details.get(key) for key in ("code", "message", "time", "task_id", "task_name")}
+    if with_response_body:
+        error["response_body"] = details.get("response_body")
+    for key in ("message", "response_body"):
+        if error.get(key):
+            error[key] = _sanitize_automatic_step_failure_detail(str(error[key]))
+    return error
+
+
+def _saved_task_states(instance: ProcessInstanceModel | None) -> dict[str, dict[str, Any]]:
+    """Each task's workflow-snapshot entry, for an instance in Error. A failed
+    background run saves the snapshot but not the task rows."""
+    if instance is None or instance.status != ProcessInstanceStatus.error.value:
+        return {}
+    return {row[0]: row[5] for row in _task_rows_from_workflow_state(instance.workflow_state_json)}
+
+
 def _task_data(session: Session, *, tenant_id: str, task_guid: str | None) -> dict[str, Any]:
     """Current task data (``TaskModel.json_data_hash -> JsonDataModel.data``), tenant-scoped."""
     if not task_guid:
@@ -2236,6 +2266,17 @@ def _failure_messages(
             end is None or seconds <= math.floor(end.timestamp())
         )
 
+    saved_states: dict[str, dict[str, Any]] | None = None
+
+    def saved_message(task_guid: str) -> str | None:
+        """Core keeps the message of the latest failure on its task. A script
+        that fails in a background run has no other record."""
+        nonlocal saved_states
+        if saved_states is None:
+            saved_states = _saved_task_states(session.get(ProcessInstanceModel, process_instance_id))
+        error = _task_error(saved_states.get(task_guid))
+        return (error["message"] or error["code"]) if error else None
+
     messages: dict[int, str | None] = {}
     latest_error: str | None = None
     seen_error_event = False
@@ -2244,10 +2285,13 @@ def _failure_messages(
         in_attempt = [row for row in rows if in_attempt_window(row, begins[index], begins[index + 1])]
 
         def newest(task_guid: str | None) -> str | None:
-            return next((row.message for row in reversed(in_attempt) if row.task_guid == task_guid), None)
+            message = next((row.message for row in reversed(in_attempt) if row.task_guid == task_guid), None)
+            if message is None and task_guid and attempt is attempts[-1]:
+                message = saved_message(task_guid)
+            return message
 
         failed = [event.task_guid for event in attempt if event.event_type == "task_failed" and event.task_guid]
-        attempt_message = (newest(failed[-1]) if failed else None) or newest(None)
+        attempt_message = newest(None) if not failed else newest(failed[-1]) or newest(None)
         for event in attempt:
             if event.event_type == "task_failed":
                 messages[event.id] = newest(event.task_guid) if event.task_guid else None
@@ -3594,7 +3638,8 @@ def get_instance_detail_for_designer(
     (Spiff `last_state_change`); ApiError 404 if unknown, 400 unless it is
     COMPLETED/ERROR. `error_message` is the recorded message of the failure
     that put the instance in Error (see `_unhandled_error_message`), set only
-    while the instance status is "error".
+    while the instance status is "error". A task's `error` says why it failed or
+    which error it caught (see `_task_error`).
 
     Call activities: each CallActivity task carries `called_process_identifier`
     (its calledElement). Core stores the called child's tasks in this instance
@@ -3712,6 +3757,7 @@ def get_instance_detail_for_designer(
             )
         ).all()
     )
+    saved_states = _saved_task_states(instance)
     tasks = []
     for guid, bpmn_identifier, bpmn_name, typename, state, properties_json, definition_json in task_rows:
         diagram_identifier = bpmn_identifier.removeprefix(collaboration_prefix)
@@ -3730,6 +3776,7 @@ def get_instance_detail_for_designer(
                 "state": "ERROR" if guid in failed_task_guids else state,
                 "last_state_change": _last_state_change(properties_json),
                 "called_process_identifier": called_process_identifier,
+                "error": _task_error(saved_states.get(guid, properties_json)),
             }
         )
     called_process_identifiers = {task["called_process_identifier"] for task in tasks} - {None}
@@ -3960,6 +4007,7 @@ def _snapshot_task_for_designer(
                 "state": state,
                 "last_state_change": _last_state_change(task),
                 "data": _task_data_from_workflow_state(instance, guid),
+                "error": _task_error(task, with_response_body=True),
             }
     return None
 
@@ -3991,8 +4039,9 @@ def get_instance_task_for_designer(
             session, tenant_id=tenant_id, process_instance_id=process_instance_id, task_guid=task_guid
         )
     task, bpmn_identifier, bpmn_name, typename = row
+    instance = session.get(ProcessInstanceModel, process_instance_id)
     data = _task_data(session, tenant_id=tenant_id, task_guid=task.guid) or _task_data_from_workflow_state(
-        session.get(ProcessInstanceModel, process_instance_id), task.guid
+        instance, task.guid
     )
     return {
         "guid": task.guid,
@@ -4002,6 +4051,9 @@ def get_instance_task_for_designer(
         "state": task.state,
         "last_state_change": _last_state_change(task.properties_json),
         "data": data,
+        "error": _task_error(
+            _saved_task_states(instance).get(task.guid, task.properties_json), with_response_body=True
+        ),
     }
 
 

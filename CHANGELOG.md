@@ -16,11 +16,19 @@ after you upgrade.
 
 * Publishing or resuming a process that has both a conditional start event and a Call Activity now fails with `unsupported_bpmn`. Versions that are already published can still be started by hand, but remove the Call Activity or the conditional start and publish that change before you pause the model. See [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
 
+* An error end event that nothing catches now puts the process instance into the error state. It used to end its path like a plain end event, and the instance could still complete. Before you upgrade, check your models for error end events: where the instance should carry on, add an error boundary event or an error event sub-process that catches the error, or use a plain end event.
+
+* Connector error messages no longer contain the remote service's response body. If a model reads the body out of an error message, change it to use the error's `code`. People who may see task data find the start of the body in the failed task's details.
+
 ### Added
 
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
 
 * Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
+
+* Processes can handle errors from service and script tasks. A connector proxy that doesn't answer in time raises `ConnectorTimeout`, which an error event can catch. Error event sub-processes can be added in Designer, and they also catch errors from scripts and connectors. The properties panel has the error's name, code and variable. See [Handle errors in a process](docs/how-to/handle-errors.md) and its [sample models](docs/examples/error-handling/README.md).
+
+* Clicking a failed task on the process instance diagram, or the event that caught its error, shows the error code, message, failed task and time. The response body is included only for users who may see task data, with the secret values m8flow knows removed.
 
 ### Changed
 
@@ -57,6 +65,10 @@ after you upgrade.
 * Collaboration participants can start after workflow locking expires the authenticated user. PostgreSQL RLS transaction hooks now use resolved request authorization without loading ORM state while a transaction or savepoint is opening.
 
 * External form pages hosted on another site, such as formsflow, can load and submit their task again. The public external form endpoints (`/v{version}/m8flow/external-forms/{reference_id}` and its `/submit`) now answer browser CORS checks from any origin, including Chrome's private network check when the backend is on a local or intranet address, so the form's origin no longer has to be listed in `M8FLOW_BACKEND_CORS_ALLOW_ORIGINS`.
+
+* A script that fails in a background run, such as after a timer, now leaves a readable message on the process instance and its failed task.
+
+* An error goes to the nearest event that catches it. An error boundary event further out used to win over a closer error event sub-process.
 
 ### Security
 

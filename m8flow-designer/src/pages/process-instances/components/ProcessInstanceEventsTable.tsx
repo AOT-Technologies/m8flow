@@ -41,7 +41,7 @@ function cell(value: string | null | undefined): string {
 }
 
 /** UTC `YYYY-MM-DD HH:MM:SS` matching the mockup clock. */
-function formatEventTimestamp(timestamp: string | null | undefined): string {
+export function formatEventTimestamp(timestamp: string | null | undefined): string {
   if (timestamp == null) {
     return '—';
   }

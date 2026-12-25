@@ -156,7 +156,13 @@
     "loading": "Načítání dat úlohy…",
     "loadError": "Data úlohy se nepodařilo načíst",
     "noPermission": "Nemáte oprávnění zobrazit data této úlohy.",
-    "empty": "Pro tuto úlohu nebyla zaznamenána žádná data."
+    "empty": "Pro tuto úlohu nebyla zaznamenána žádná data.",
+    "error": {
+      "title": "Chyba",
+      "code": "Kód",
+      "task": "Neúspěšná úloha",
+      "responseBody": "Odpověď"
+    }
   },
   "diagram": {
     "renderError": "Diagram se nepodařilo vykreslit"

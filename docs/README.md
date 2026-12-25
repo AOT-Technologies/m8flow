@@ -44,6 +44,7 @@ Steps for one task, for readers who already know the basics.
 - [Develop and test m8flow](how-to/develop-and-test.md)
 - [Manage tenants and members](how-to/manage-tenants-and-members.md)
 - [Call an external service from a process](how-to/call-external-services.md)
+- [Handle errors in a process](how-to/handle-errors.md)
 - [Create a connector with node-wire](how-to/create-a-connector.md)
 - [Trigger processes from external systems](how-to/trigger-processes-with-api-keys.md)
 - [Set up the MCP server and the MCP Tools page](how-to/set-up-mcp-tools.md)

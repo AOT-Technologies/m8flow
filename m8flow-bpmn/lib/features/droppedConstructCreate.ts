@@ -6,10 +6,10 @@
  * Pad/palette agreement for dropped BPMN constructs.
  *
  * Catalog `_reject_unsupported_constructs` rejects message events,
- * compensation start events, event subprocesses outside the supported
- * error, escalation, and non-interrupting timer cases, and complex gateways.
- * Call activity and multi-instance are supported, so
- * their morphs and the multi-instance toggles stay in the pad.
+ * compensation start events and complex gateways. Call activity,
+ * multi-instance and event subprocesses are supported, so their morphs and
+ * the multi-instance toggles stay in the pad. An event subprocess is only
+ * accepted with some start events; `droppedConstructPanel` explains which.
  * This replaces stock `replaceMenuProvider` so the pad cannot morph or
  * toggle a dropped construct into existence.
  *
@@ -23,7 +23,6 @@ import ReplaceMenuProvider from 'bpmn-js/lib/features/popup-menu/ReplaceMenuProv
 import type { PopupMenuTarget } from 'diagram-js/lib/features/popup-menu/PopupMenu';
 
 export const DROPPED_REPLACE_ACTIONS = [
-  'replace-with-event-subprocess',
   'replace-with-message-start',
   'replace-with-message-intermediate-catch',
   'replace-with-message-intermediate-throw',

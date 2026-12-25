@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_background_script_failure_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:process id="error_sample_background_script_failure" name="Script failure in a background run" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:intermediateCatchEvent id="WaitForSchedule" name="Wait 10 seconds">
+      <bpmn:timerEventDefinition id="WaitForSchedule_timer"><bpmn:timeDuration>"PT10S"</bpmn:timeDuration></bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:scriptTask id="ImportOrders" name="Import orders" scriptFormat="python">
+      <bpmn:script>raise ValueError("The order file is empty")</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="OrdersImported" name="Orders imported" />
+    <bpmn:sequenceFlow id="OrderReceived_to_WaitForSchedule" sourceRef="OrderReceived" targetRef="WaitForSchedule" />
+    <bpmn:sequenceFlow id="WaitForSchedule_to_ImportOrders" sourceRef="WaitForSchedule" targetRef="ImportOrders" />
+    <bpmn:sequenceFlow id="ImportOrders_to_OrdersImported" sourceRef="ImportOrders" targetRef="OrdersImported" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_background_script_failure_diagram">
+    <bpmndi:BPMNPlane id="error_sample_background_script_failure_plane" bpmnElement="error_sample_background_script_failure">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WaitForSchedule_di" bpmnElement="WaitForSchedule"><dc:Bounds x="262" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ImportOrders_di" bpmnElement="ImportOrders"><dc:Bounds x="350" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrdersImported_di" bpmnElement="OrdersImported"><dc:Bounds x="512" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_WaitForSchedule_di" bpmnElement="OrderReceived_to_WaitForSchedule"><di:waypoint x="196" y="160" /><di:waypoint x="262" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="WaitForSchedule_to_ImportOrders_di" bpmnElement="WaitForSchedule_to_ImportOrders"><di:waypoint x="298" y="160" /><di:waypoint x="350" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ImportOrders_to_OrdersImported_di" bpmnElement="ImportOrders_to_OrdersImported"><di:waypoint x="450" y="160" /><di:waypoint x="512" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

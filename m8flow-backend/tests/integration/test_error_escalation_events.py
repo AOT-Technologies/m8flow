@@ -4,7 +4,7 @@
 
 """Error and escalation events through the host modules on real core and Postgres.
 
-Error and escalation cases A-D, plus the event-subprocess checks that only a final status can't prove: a handler
+Error and escalation cases (an uncaught error is in test_error_patterns.py), plus the event-subprocess checks that only a final status can't prove: a handler
 must not run when nothing is thrown, and an interrupting one cancels a waiting user task.
 """
 
@@ -117,12 +117,6 @@ def _completed(states: dict[str, set[str]], bpmn_identifier: str) -> bool:
 
 def test_a_uncaught_escalation_is_ignored_and_the_flow_continues():
     status, _, states = _outcome(*_start(ESCALATION_THEN_CONTINUE))
-    assert status == "complete"
-    assert _completed(states, "After")
-
-
-def test_b_uncaught_error_end_event_ends_its_path():
-    status, _, states = _outcome(*_start(ERROR_END))
     assert status == "complete"
     assert _completed(states, "After")
 

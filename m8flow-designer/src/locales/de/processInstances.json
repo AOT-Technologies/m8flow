@@ -154,7 +154,13 @@
     "loading": "Aufgabendaten werden geladen…",
     "loadError": "Aufgabendaten konnten nicht geladen werden",
     "noPermission": "Sie haben keine Berechtigung, die Daten dieser Aufgabe anzuzeigen.",
-    "empty": "Für diese Aufgabe wurden keine Daten aufgezeichnet."
+    "empty": "Für diese Aufgabe wurden keine Daten aufgezeichnet.",
+    "error": {
+      "title": "Fehler",
+      "code": "Code",
+      "task": "Fehlgeschlagene Aufgabe",
+      "responseBody": "Antwort"
+    }
   },
   "diagram": {
     "renderError": "Diagramm konnte nicht dargestellt werden"
