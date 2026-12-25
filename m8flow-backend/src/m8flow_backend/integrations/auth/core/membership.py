@@ -100,15 +100,15 @@ def active_membership_needs_enrichment(
     ``require_lane_groups=True``.
 
     A membership whose issuer asserted ``roles_complete`` *and* that carries
-    groups whenever lanes are required is authoritative as-is; no provider
-    sets ``roles_complete`` today, so this is the existing rule unchanged.
+    groups whenever lanes are required is authoritative as-is. Groups alone are
+    not: an old token still lists the groups its user has left.
     """
     if not memberships:
         return False
     if membership is None:
         return True
     if require_lane_groups:
-        return not membership.groups
+        return not (membership.roles_complete and membership.groups)
     if membership.roles_complete:
         return False
     return not membership.roles and not membership.groups

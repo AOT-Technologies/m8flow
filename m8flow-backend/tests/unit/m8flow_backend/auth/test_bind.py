@@ -92,11 +92,21 @@ def test_cookie_binds_tenant_on_protected_route(client, db_session):
     assert tasks.status_code == 200
 
 
+def _sync_and_reconcile(session, user):
+    """Group sync, tenant binding, task reconcile: the order a request runs them in."""
+    from m8flow_backend.auth import sync_groups_from_token
+    from m8flow_backend.auth.bind import _reconcile_lane_tasks
+
+    sync_groups_from_token(session, user=user, decoded={}, tenant_id="t1")
+    g.db_session, g.user = session, user
+    bind_request_tenant("t1")
+    _reconcile_lane_tasks()
+
+
 def test_group_sync_reconciles_pending_tasks_on_every_sync(app, db_session, monkeypatch):
     from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
     from m8flow_core.models.group import GroupModel
     from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
-    from m8flow_backend.auth import sync_groups_from_token
 
     tenant = ensure_tenant(db_session, tenant_id="t1", slug="t1")
     user = ensure_user(
@@ -125,13 +135,14 @@ def test_group_sync_reconciles_pending_tasks_on_every_sync(app, db_session, monk
                 tenant_ref=TenantRef(id="t1"),
                 roles=["submitter"],
                 groups=["Submitters"],
+                roles_complete=True,
             )
         ],
     )
     with app.test_request_context("/v1.0/onboarding"):
         g.verified_claims = claims
-        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
-        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+        _sync_and_reconcile(db_session, user)
+        _sync_and_reconcile(db_session, user)
 
     # Reconcile runs even when membership is unchanged, so a lane task that
     # core could not assign at creation still heals on the next request.
@@ -197,7 +208,6 @@ def test_group_sync_rejects_lifecycle_user_when_execute_grants_are_missing(
 def test_group_sync_keeps_authentication_alive_when_reconciliation_fails(
     app, db_session, monkeypatch, caplog
 ):
-    from m8flow_backend.auth import sync_groups_from_token
 
     tenant = ensure_tenant(db_session, tenant_id="t1", slug="t1")
     user = ensure_user(
@@ -229,13 +239,14 @@ def test_group_sync_keeps_authentication_alive_when_reconciliation_fails(
                 tenant_ref=TenantRef(id="t1"),
                 roles=["submitter"],
                 groups=["Submitters"],
+                roles_complete=True,
             )
         ],
     )
 
     with app.test_request_context("/v1.0/onboarding"):
         g.verified_claims = claims
-        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+        _sync_and_reconcile(db_session, user)
 
     assert user.id is not None
     assert "Pending-task reconciliation failed" in caplog.text
@@ -251,7 +262,6 @@ def test_group_sync_assigns_existing_lane_task_without_claiming_it(app, db_sessi
     from m8flow_core.models.work_item_user import WorkItemUserModel
     from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
     from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
-    from m8flow_backend.auth import sync_groups_from_token
 
     tenant = ensure_tenant(db_session, tenant_id="t1", slug="t1")
     user = ensure_user(
@@ -342,13 +352,14 @@ def test_group_sync_assigns_existing_lane_task_without_claiming_it(app, db_sessi
                 tenant_ref=TenantRef(id="t1"),
                 roles=["submitter"],
                 groups=["Submitters"],
+                roles_complete=True,
             )
         ],
     )
 
     with app.test_request_context("/v1.0/onboarding"):
         g.verified_claims = claims
-        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+        _sync_and_reconcile(db_session, user)
 
     assignments = db_session.query(WorkItemUserModel).filter_by(work_item_id=task.id).all()
     lane_group = db_session.get(GroupModel, lane_group_id)

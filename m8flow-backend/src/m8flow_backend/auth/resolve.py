@@ -20,7 +20,7 @@ the group-sync write.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from m8flow_backend.integrations.auth.base.models import Membership
 from m8flow_backend.integrations.auth.base.roles import SUPER_ADMIN_ROLE, VALID_TENANT_ROLE_NAMES
@@ -141,7 +141,10 @@ def select(
         membership = enrich_active_membership(
             username=username,
             tenant_id=tenant_id,
-            membership=membership,
+            # This is also the fallback when the directory can't answer. A token
+            # must not then pass for the complete list, or an outage would look
+            # like the user left every group.
+            membership=membership and replace(membership, roles_complete=False),
             directory=directory,
             tenant_repo=tenant_repo,
         )

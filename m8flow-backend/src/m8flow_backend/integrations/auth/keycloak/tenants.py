@@ -20,6 +20,8 @@ from m8flow_backend.integrations.auth.keycloak.directory import fetch_user_repre
 
 logger = logging.getLogger(__name__)
 
+_MEMBER_GROUPS_LIMIT = 100
+
 
 def tenant_from_representation(payload: dict[str, Any]) -> Tenant:
     tenant_id = payload.get("id")
@@ -58,11 +60,11 @@ def fetch_member_group_representations(
         "members",
         normalized_member,
         "groups",
-        params={"briefRepresentation": "true", "max": 100},
+        params={"briefRepresentation": "true", "max": _MEMBER_GROUPS_LIMIT},
         context=f"list groups for member {normalized_member!r}",
     ).json()
     if not isinstance(payload, list):
-        return []
+        raise ProviderUnavailable("Directory returned an unexpected member-groups payload")
     return [item for item in payload if isinstance(item, dict)]
 
 
@@ -101,7 +103,13 @@ def _membership_with_directory_groups(
             if role not in seen:
                 seen.add(role)
                 roles.append(role)
-    return Membership(tenant_ref=tenant.ref, roles=list(roles), groups=group_names)
+    return Membership(
+        tenant_ref=tenant.ref,
+        roles=list(roles),
+        groups=group_names,
+        # A full page may have been cut short, so it can't prove a group is gone.
+        roles_complete=len(representations) < _MEMBER_GROUPS_LIMIT,
+    )
 
 
 def _shared_realm_segments(*segments: str) -> tuple[str, ...]:

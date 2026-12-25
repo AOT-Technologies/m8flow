@@ -641,6 +641,50 @@ def install_postgres_rls_hook() -> None:
     _AFTER_BEGIN_REGISTERED.set()
 
 
+def _reconcile_lane_tasks() -> None:
+    """Match the user's open lane tasks to their lane groups.
+
+    Runs after tenant binding: row-level security hides every work item until
+    the tenant is set, so earlier these statements would silently do nothing.
+    """
+    from m8flow_backend import workflow
+    from m8flow_backend.auth import sync_groups_from_token
+    from m8flow_backend.auth.canonicalize import current_tenant_id_or_none
+    from m8flow_backend.integrations.auth.base.models import VerifiedClaims
+
+    user, tenant_id = getattr(g, "user", None), current_tenant_id_or_none()
+    if user is None or tenant_id is None or is_super_admin_request():
+        return
+    if not isinstance(getattr(g, "verified_claims", None), VerifiedClaims):
+        return
+    session: Session = g.db_session
+    # Authentication syncs the cookie's tenant. The token or the header can
+    # select another one, whose groups must be current as well.
+    if request.environ.get("m8flow.synced_tenant_id") != tenant_id:
+        sync_groups_from_token(session, user=user, decoded={}, tenant_id=tenant_id)
+
+    # Reconcile on every request, not only when membership changed: core resolves
+    # lane owners once, when the task materializes, and skips members it can't
+    # place in the tenant then (e.g. a multi-org user whose active org was
+    # another tenant). Their membership doesn't change when they return, so a
+    # change-gated reconcile would orphan the task for good. The core
+    # call is idempotent and only adds potential-owner rows, never claims.
+    # ponytail: ~3 SELECTs + savepoints per authenticated request; if it shows in
+    # profiles, cache a per-(user, tenant) "nothing to reconcile" result for N
+    # seconds. Don't gate on "task has no owners": partially assigned lanes must heal too.
+    #
+    # Separate savepoints: neither step may abort the request, and a failed
+    # reconcile must not undo the release.
+    for step in (workflow.release_lane_tasks_for_user, workflow.reconcile_pending_tasks_for_user):
+        try:
+            with session.begin_nested():
+                step(session, tenant_id=tenant_id, user_id=user.id)
+        except Exception:
+            LOGGER.warning(
+                "Pending-task reconciliation failed for user %s in tenant %s", user.id, tenant_id, exc_info=True
+            )
+
+
 def install_tenant_runtime(app: Flask) -> None:
     """Resolve tenant after auth and keep PostgreSQL RLS session GUCs in sync."""
     install_postgres_rls_hook()
@@ -655,6 +699,7 @@ def install_tenant_runtime(app: Flask) -> None:
         resolve_request_tenant()
         request.environ["m8flow.rls_tenant_exempt"] = is_tenant_context_exempt_request()
         apply_postgres_rls_to_request_session()
+        _reconcile_lane_tasks()
 
     @app.teardown_request
     def _end_request_tenant(_exc: BaseException | None) -> None:
