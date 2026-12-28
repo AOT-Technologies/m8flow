@@ -458,9 +458,7 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
     expect(saved.approval_note).toBe(value);
     expect(dialogs).toBe(0);
 
-    // Long text: the note is limited to 255 characters (confirmed as sufficient);
-    // anything longer is saved as its first 255 characters.
-    const NOTE_LIMIT = 255;
+    // Long text is saved in full.
     const longValue = `Long note ${flow.stamp} ${'x'.repeat(1000)}`;
     const longId = await start(browser, 'approval');
     await withPage(browser, reviewerCredentials(), (rev) => completeTask(rev, longId, { approval_note: longValue }));
@@ -468,13 +466,12 @@ test.describe('Process flow: task input validation and submission', { tag: ['@va
       await waitForStatus(ed, longId, 'complete');
       return String((await taskData(ed, longId, 'Activity_approve_request')).approval_note ?? '');
     });
-    expect(longSaved.length, `a ${longValue.length}-character note is saved as its first ${NOTE_LIMIT} characters`).toBe(NOTE_LIMIT);
-    expect(longSaved, 'what is saved is the start of the entered text').toBe(longValue.slice(0, NOTE_LIMIT));
+    expect(longSaved, `a ${longValue.length}-character note is saved in full`).toBe(longValue);
 
     logResult('FLW-28', {
       scenario: 'HTML, quotes, other alphabets and emoji; then a 1,000+ character note',
       actions: ['Enter the special text in Approval note and submit', 'Submit a long note'],
-      expected: `Values are saved exactly; no script or pop-up runs; a long note is kept up to ${NOTE_LIMIT} characters`,
+      expected: 'Values are saved exactly, including the long note; no script or pop-up runs',
       actual: `special text saved unchanged, ${dialogs} pop-ups; long note ${longValue.length} -> ${longSaved.length} characters saved`,
     });
   });
