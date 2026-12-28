@@ -62,8 +62,11 @@ On every authenticated request, the auth middleware does the following:
    Keycloak.
 4. Syncs the user's groups for that tenant. Groups are tenant-qualified, for
    example `acme:editor`, plus the BPMN lane groups the user belongs to. Lane
-   groups the user has left are removed, for this tenant only and only when
-   Keycloak returned the complete list, so an outage never removes access.
+   groups the user has left are removed, for this tenant only; leaving the
+   organization removes all of them. An outage never removes access. With
+   `M8FLOW_AUTH_MEMBERSHIP_CACHE_TTL_SECONDS` set, a change made directly in
+   Keycloak takes effect after up to that many seconds (at most 60) instead of on
+   the next request.
 5. Binds the tenant. The backend uses the cookie when it matches the token
    claims, then the token's tenant, then the `x-m8flow-tenant-id` header. If
    none applies, the request fails closed.

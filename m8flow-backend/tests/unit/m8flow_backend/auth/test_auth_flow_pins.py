@@ -29,7 +29,7 @@ from flask import g
 from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
 from m8flow_backend.identity import ensure_membership, ensure_tenant, ensure_user
 from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable
-from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, VerifiedClaims
+from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, TrustDomain, VerifiedClaims
 
 _ISSUER = "https://example.test/realms/m8flow"
 
@@ -96,10 +96,12 @@ def test_thin_active_membership_consults_directory_on_every_sync(app, db_session
         username="editor",
         memberships=[Membership(tenant_ref=TenantRef(id="t1"), roles=["editor"])],
     )
-    with app.test_request_context("/v1.0/onboarding"):
-        g.verified_claims = claims
-        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
-        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+    for _request in range(2):
+        with app.test_request_context("/v1.0/onboarding"):
+            g.verified_claims = claims
+            # A request can sync twice; the second one reuses the first answer.
+            sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+            sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
 
     assert provider.list_memberships_calls == ["editor", "editor"]
     assert "t1:editor" in _identifiers(db_session, user)
@@ -112,7 +114,7 @@ def test_token_groups_skip_the_directory_only_when_declared_complete(
     from m8flow_backend.auth import sync_groups_from_token
 
     user = _user(db_session, username="reviewer")
-    provider = _CountingDirectoryProvider()
+    provider = _CountingDirectoryProvider([Membership(tenant_ref=TenantRef(id="t1"), roles=["reviewer"])])
     _install(monkeypatch, provider)
     claims = VerifiedClaims(
         subject="reviewer-sub",
@@ -179,6 +181,53 @@ def test_token_for_other_tenant_is_enriched_from_directory(app, db_session, monk
     identifiers = _identifiers(db_session, user)
     assert "t2:editor" in identifiers
     assert "t2:reviewer" not in identifiers
+
+
+def test_an_organization_without_a_tenant_row_grants_nothing_in_the_selected_tenant(
+    app, db_session, monkeypatch, _no_yaml_import
+):
+    """The cookie is the caller's to choose, so it must not adopt roles from an
+    organization m8flow has no tenant row for."""
+    from m8flow_backend.auth import sync_groups_from_token
+
+    user = _user(db_session, username="outsider")
+    membership = Membership(
+        tenant_ref=TenantRef(id="new-org", alias="new-org"), roles=["editor"], groups=["Submitters"], roles_complete=True
+    )
+    _install(monkeypatch, _CountingDirectoryProvider([membership]))
+    before = _identifiers(db_session, user)
+    with app.test_request_context("/v1.0/onboarding"):
+        g.db_session = db_session  # tenant rows are looked up through it
+        g.verified_claims = VerifiedClaims(
+            subject="outsider-sub", issuer=_ISSUER, username="outsider", memberships=[membership]
+        )
+        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+        assert _identifiers(db_session, user) == before
+
+
+@pytest.mark.parametrize("memberships", [[Membership(tenant_ref=TenantRef(id="t1"), roles=["editor"])], []])
+def test_the_shared_directory_removes_nothing_from_an_account_of_another_realm(
+    app, db_session, monkeypatch, _no_yaml_import, memberships
+):
+    """It is searched by username, so its answer can be about somebody else."""
+    from m8flow_backend import identity
+    from m8flow_backend.auth import sync_groups_from_token
+
+    user = _user(db_session, username="editor")
+    identity.sync_groups(db_session, user=user, group_identifiers=["t1:editor"], tenant_id="t1")
+    identity.sync_lane_groups(db_session, user=user, tenant_id="t1", lane_group_identifiers=["Submitters"])
+    _install(monkeypatch, _CountingDirectoryProvider([]))
+    with app.test_request_context("/v1.0/onboarding"):
+        g.verified_claims = VerifiedClaims(
+            subject="editor-sub",
+            issuer="https://example.test/realms/t1",
+            username="editor",
+            memberships=memberships,
+            trust_domain=TrustDomain.TENANT,
+        )
+        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+
+    assert _identifiers(db_session, user) == {"t1:editor", "t1:Submitters"}
 
 
 def test_directory_failure_falls_back_to_token_membership(app, db_session, monkeypatch, _no_yaml_import):

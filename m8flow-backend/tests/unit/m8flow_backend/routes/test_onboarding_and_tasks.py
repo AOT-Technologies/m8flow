@@ -345,18 +345,21 @@ class _LaneDirectoryProvider(_ThinTokenProvider):
     def __init__(self):
         self.groups = {"t1": ["Submitters"], "t2": ["Submitters"]}
         self.token = {"groups": [], "roles_complete": False}
+        self.token_tenants = ["t1", "t2"]
         self.active_tenant = None
         self.down = False
+        self.lookups = 0
 
     def verify_token(self, token: str) -> VerifiedClaims:
         return replace(
             super().verify_token(token),
-            memberships=[Membership(tenant_ref=TenantRef(id=t, alias=t), **self.token) for t in self.groups],
+            memberships=[Membership(tenant_ref=TenantRef(id=t, alias=t), **self.token) for t in self.token_tenants],
             active_tenant_ref=TenantRef(id=self.active_tenant) if self.active_tenant else None,
         )
 
     def list_memberships(self, *, username: str) -> list[Membership]:
         del username
+        self.lookups += 1
         if self.down:
             raise ProviderUnavailable("directory is down")
         return [
@@ -444,6 +447,43 @@ def test_an_unreachable_directory_never_removes_lane_access(lane_member, roles_c
     lane_member.provider.token["roles_complete"] = roles_complete
 
     assert lane_member.tasks("t1") == 1
+
+
+@pytest.mark.parametrize(
+    ("token_tenants", "still_in"),
+    [
+        pytest.param(["t1", "t2"], ["t2"], id="old token still names it"),
+        pytest.param(["t2"], ["t2"], id="new token names another"),
+        pytest.param([], [], id="it was the only one"),
+        pytest.param(["new-org"], ["new-org"], id="other organization has no tenant row yet"),
+    ],
+)
+def test_leaving_the_organization_removes_lane_access(lane_member, token_tenants, still_in):
+    provider = lane_member.provider
+    provider.token_tenants = token_tenants
+    provider.groups = {tenant: ["Submitters"] for tenant in still_in}
+
+    provider.down = True
+    assert lane_member.tasks("t1") == 1  # an outage proves nothing
+
+    provider.down = False
+    assert lane_member.tasks("t1") == 0
+
+
+def test_an_old_token_does_not_give_a_lane_back_while_the_directory_is_down(lane_member):
+    lane_member.provider.token["groups"] = ["Submitters"]
+    lane_member.provider.groups["t1"] = []
+    assert lane_member.tasks("t1") == 0
+
+    lane_member.provider.down = True
+    assert lane_member.tasks("t1") == 0
+
+
+def test_a_request_without_the_tenant_cookie_asks_the_directory_once(lane_member):
+    """Authentication syncs the default tenant, then binding syncs the real one."""
+    lane_member.provider.lookups = 0
+    assert lane_member.tasks(None, "t1") == 1
+    assert lane_member.provider.lookups == 2  # tasks() sends two requests
 
 
 def test_groups_in_an_old_token_do_not_keep_lane_access(lane_member):

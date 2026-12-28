@@ -12,6 +12,9 @@ run through, instead of only a 1700-line route test.
 
 from __future__ import annotations
 
+import pytest
+
+from m8flow_backend.integrations.auth.base.errors import CapabilityNotSupported
 from m8flow_backend.integrations.auth.base.models import Membership, TenantRef
 from m8flow_backend.auth.resolve import (
     ActiveTenant,
@@ -156,7 +159,63 @@ def test_enrich_active_membership_falls_back_on_directory_failure():
     result = enrich_active_membership(
         username="editor", tenant_id="org-a", membership=thin, directory=_RaisingDirectory(), tenant_repo=_FakeTenantRepo()
     )
-    assert result is thin
+    assert result == thin
+
+
+def test_enrich_active_membership_reports_a_tenant_the_user_has_left():
+    old = _membership(id="org-a", roles=["editor"], groups=["Submitters"])
+    result = enrich_active_membership(
+        username="editor", tenant_id="org-a", membership=old, directory=_FakeDirectory(), tenant_repo=_FakeTenantRepo()
+    )
+    assert result == Membership(tenant_ref=old.tenant_ref, roles_complete=True)
+
+
+@pytest.mark.parametrize("directory", [_FakeDirectory(), _RaisingDirectory()])
+def test_enrich_active_membership_keeps_the_token_of_an_account_from_another_realm(directory):
+    """The directory is searched by username, so it may answer for somebody else."""
+    token = _membership(id="org-a", roles=["editor"], groups=["Submitters"])
+    result = enrich_active_membership(
+        username="editor",
+        tenant_id="org-a",
+        membership=token,
+        directory=directory,
+        tenant_repo=_FakeTenantRepo(),
+        directory_knows_user=False,
+    )
+    assert result is token
+
+
+def test_enrich_active_membership_keeps_token_lanes_when_there_is_no_directory():
+    class NoDirectory:
+        def list_memberships(self, *, username):
+            raise CapabilityNotSupported("no directory")
+
+    token = _membership(id="org-a", groups=["Submitters"])
+    result = enrich_active_membership(
+        username="editor", tenant_id="org-a", membership=token, directory=NoDirectory(), tenant_repo=_FakeTenantRepo()
+    )
+    assert result is token
+
+
+def test_a_directory_failure_keeps_token_roles_but_not_lanes():
+    """An old token still lists the groups its user has left."""
+    token = _membership(id="org-a", roles=["editor"], groups=["reviewer", "Submitters"])
+    result = select(
+        memberships=[token],
+        roles=frozenset(),
+        tenant_id="org-a",
+        username="editor",
+        directory=_RaisingDirectory(),
+        tenant_repo=_FakeTenantRepo(),
+        require_lane_groups=True,
+    )
+    assert result.group_identifiers == ["org-a:editor", "org-a:reviewer"]
+    assert result.lane_group_identifiers == []
+
+
+def test_an_organization_without_a_tenant_row_does_not_match_the_requested_tenant():
+    repo = _FakeTenantRepo({"org-a": "org-a"})
+    assert membership_for_active_tenant([_membership(id="new-org")], "org-a", tenant_repo=repo) is None
 
 
 def test_enrich_active_membership_skips_directory_without_username():

@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from m8flow_core.models.user import UserModel
 from m8flow_backend.errors import ApiError
-from m8flow_backend.integrations.auth.base.models import IssuerRef, Membership, VerifiedClaims
+from m8flow_backend.integrations.auth.base.models import IssuerRef, Membership, TenantRef, TrustDomain, VerifiedClaims
 from m8flow_backend.auth.tenant_context import (
     SELECTED_TENANT_COOKIE_NAME,
     get_context_tenant_id,
@@ -494,14 +494,31 @@ def sync_groups_from_token(
     if not isinstance(claims, VerifiedClaims):
         return
 
+    tenant_repo = DbTenantRepo()
+    directory_knows_user = claims.trust_domain in (None, TrustDomain.SHARED)
+    memberships = claims.memberships
+    if (
+        not memberships
+        and directory_knows_user
+        and identity.has_lane_groups(
+            session, user=user, tenant_id=tenant_repo.canonical_tenant_id(tenant_id) or tenant_id
+        )
+    ):
+        # Leaving their only organization empties the user's token as well. Such
+        # tokens skip the directory, so name the tenant to have it checked, but
+        # only while there is a lane to lose: service accounts never have one.
+        memberships = [Membership(tenant_ref=TenantRef(id=tenant_id))]
+
     active = _resolve.select(
-        memberships=claims.memberships,
+        memberships=memberships,
         roles=frozenset(claims.roles),
         tenant_id=tenant_id,
         username=claims.username or getattr(user, "username", None),
-        directory=ProviderDirectory(issuer=claims.issuer),
-        tenant_repo=DbTenantRepo(),
+        # Tenant binding can sync a second tenant in the same request.
+        directory=request.environ.setdefault("m8flow.directory", ProviderDirectory(issuer=claims.issuer)),
+        tenant_repo=tenant_repo,
         require_lane_groups=True,
+        directory_knows_user=directory_knows_user,
     )
 
     request.environ["m8flow.synced_tenant_id"] = str(active.tenant_id)

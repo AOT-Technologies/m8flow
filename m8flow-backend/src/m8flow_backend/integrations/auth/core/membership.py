@@ -17,9 +17,11 @@ Pure: no Flask, no DB, no HTTP. ``Directory`` and ``TenantRepo`` are injected.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Protocol
 
-from m8flow_backend.integrations.auth.base.models import Membership
+from m8flow_backend.integrations.auth.base.errors import CapabilityNotSupported
+from m8flow_backend.integrations.auth.base.models import Membership, TenantRef
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +77,9 @@ def membership_for_active_tenant(
         if tokens & wanted:
             exact.append(membership)
             continue
-        member_canonical = tenant_repo.canonical_tenant_id(*tokens, tenant_id)
+        # Only the membership's own identifiers: adding tenant_id would match an
+        # organization without a tenant row to whichever tenant was asked for.
+        member_canonical = tenant_repo.canonical_tenant_id(*tokens)
         if member_canonical and member_canonical in wanted:
             canonical_hits.append(membership)
     if exact:
@@ -121,15 +125,34 @@ def enrich_active_membership(
     membership: Membership | None,
     directory: Directory,
     tenant_repo: TenantRepo,
+    directory_knows_user: bool = True,
 ) -> Membership | None:
     """Consult the directory for the active org's real groups when the token
-    was thin. Falls back to the un-enriched membership on any directory
-    failure (best-effort, matches the original request-time behavior)."""
+    was thin.
+
+    A directory that answers without listing the tenant means the user has left
+    it: the result is then an empty, complete membership. A failure proves
+    nothing, so the token's roles are kept, but not its lane groups: an old token
+    still lists the ones its user has left.
+
+    Pass ``directory_knows_user=False`` for an account from another realm. The
+    directory is searched by username, so it may answer for somebody else, and
+    the token is kept whenever the tenant isn't found.
+    """
     if not isinstance(username, str) or not username.strip():
         return membership
     try:
         directory_memberships = directory.list_memberships(username=username.strip())
+    except CapabilityNotSupported:
+        return membership  # No directory to ask: the token is all there is.
     except Exception:
         logger.warning("Directory membership enrichment failed for user %s", username, exc_info=True)
-        return membership
-    return membership_for_active_tenant(directory_memberships, tenant_id, tenant_repo=tenant_repo) or membership
+        if membership is None or not directory_knows_user:
+            return membership
+        # A group can also name a role, so keep the names, only not as lanes.
+        return replace(membership, roles=[*membership.roles, *membership.groups], groups=[])
+    found = membership_for_active_tenant(directory_memberships, tenant_id, tenant_repo=tenant_repo)
+    if found is not None or not directory_knows_user:
+        return found or membership
+    tenant_ref = TenantRef(id=tenant_id) if membership is None else membership.tenant_ref
+    return Membership(tenant_ref=tenant_ref, roles_complete=True)

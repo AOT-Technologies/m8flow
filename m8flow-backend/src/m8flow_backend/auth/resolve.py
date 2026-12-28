@@ -127,6 +127,7 @@ def select(
     directory: Directory,
     tenant_repo: TenantRepo,
     require_lane_groups: bool = False,
+    directory_knows_user: bool = True,
 ) -> ActiveTenant:
     """The one active-tenant decision: match -> enrich if thin -> canonicalize
     -> compute group identifiers. Used by both login-finalize and the
@@ -147,6 +148,7 @@ def select(
             membership=membership and replace(membership, roles_complete=False),
             directory=directory,
             tenant_repo=tenant_repo,
+            directory_knows_user=directory_knows_user,
         )
 
     canonical_tenant_id = (

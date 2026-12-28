@@ -455,6 +455,30 @@ def sync_lane_groups(
     return changed
 
 
+def _lane_memberships(session: Session, *, user: UserModel, tenant_id: str) -> list[tuple[int, int]]:
+    """The user's lane memberships in this tenant, as (assignment id, group id).
+
+    A lane-group id is a hash of tenant and lane, so role groups and other
+    tenants' lanes never match.
+    """
+    from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
+
+    rows = session.execute(
+        select(UserGroupAssignmentModel.id, GroupModel.id, GroupModel.identifier)
+        .join(GroupModel, GroupModel.id == UserGroupAssignmentModel.group_id)
+        .where(UserGroupAssignmentModel.user_id == user.id)
+    ).all()
+    return [
+        (assignment_id, group_id)
+        for assignment_id, group_id, identifier in rows
+        if group_id == resolve_lane_assignment_id((identifier or "").partition(":")[2], tenant_id=tenant_id)
+    ]
+
+
+def has_lane_groups(session: Session, *, user: UserModel, tenant_id: str) -> bool:
+    return bool(_lane_memberships(session, user=user, tenant_id=tenant_id))
+
+
 def prune_lane_groups(
     session: Session,
     *,
@@ -465,22 +489,15 @@ def prune_lane_groups(
     """Remove the user's lane memberships in this tenant that are not listed.
 
     Pass only a complete directory answer: every lane missing from
-    ``lane_group_identifiers`` is removed. A lane-group id is a hash of tenant
-    and lane, so role groups and other tenants' lanes never match.
+    ``lane_group_identifiers`` is removed.
     """
     from m8flow_core.services.lane_assignment import resolve_lane_assignment_id
 
     keep = {resolve_lane_assignment_id(name, tenant_id=tenant_id) for name in lane_group_identifiers}
-    rows = session.execute(
-        select(UserGroupAssignmentModel.id, GroupModel.id, GroupModel.identifier)
-        .join(GroupModel, GroupModel.id == UserGroupAssignmentModel.group_id)
-        .where(UserGroupAssignmentModel.user_id == user.id)
-    ).all()
     stale = [
         assignment_id
-        for assignment_id, group_id, identifier in rows
+        for assignment_id, group_id in _lane_memberships(session, user=user, tenant_id=tenant_id)
         if group_id not in keep
-        and group_id == resolve_lane_assignment_id((identifier or "").partition(":")[2], tenant_id=tenant_id)
     ]
     if stale:
         session.execute(delete(UserGroupAssignmentModel).where(UserGroupAssignmentModel.id.in_(stale)))
