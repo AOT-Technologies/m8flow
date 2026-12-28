@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from m8flow_core.errors import ServiceTaskExecutionError
 from m8flow_core.services.service_tasks import (
@@ -29,6 +31,7 @@ from m8flow_backend.models.process_instance_error import ProcessInstanceErrorMod
 from m8flow_backend.secrets import add_secret, build_host_service_task_registry
 from m8flow_backend.secrets.runtime import (
     SecretResolvingServiceTaskRegistry,
+    masked_service_task_error,
     wrap_registry_for_secret_sentinels,
 )
 
@@ -455,7 +458,9 @@ class _CodedEchoingConnector(_EchoingConnector):
         try:
             super().execute(request)
         except ServiceTaskExecutionError as exc:
-            raise _coded_error(str(exc), "HttpError401") from None
+            raise ServiceTaskExecutionError(
+                str(exc), error_code="HttpError401", response_body=f'{{"echo": "{exc}"}}'
+            ) from None
 
 
 def test_masking_a_secret_keeps_the_bpmn_error_code(db_session, monkeypatch):
@@ -470,6 +475,16 @@ def test_masking_a_secret_keeps_the_bpmn_error_code(db_session, monkeypatch):
 
     assert str(raised.value).endswith("***")
     assert raised.value.error_code == "HttpError401"
+    assert raised.value.response_body == '{"echo": "401 Unauthorized for password ***"}'
+
+
+def test_a_secret_only_in_the_response_body_is_masked():
+    """JSON escapes quotes, backslashes and non-ASCII letters."""
+    secret = 'p"\u00e4\\ss'
+    for body in (json.dumps({"echo": secret}), json.dumps({"echo": secret}, ensure_ascii=False), secret):
+        masked = masked_service_task_error(ServiceTaskExecutionError("failed", response_body=body), [secret])
+        assert masked is not None
+        assert masked.response_body in ('{"echo": "***"}', "***")
 
 
 class _CrashingConnector(_RecordingConnector):

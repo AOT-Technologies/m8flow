@@ -100,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b16`, which includes the
+M8Flow uses `m8flow-core==1.1.0b18`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
@@ -376,7 +376,7 @@ never catches an escalation, and an escalation catcher never catches an error.
 | Situation | What happens |
 |---|---|
 | An escalation nothing catches | It's ignored and the flow continues. |
-| An error end event nothing catches | That path ends, like a plain end event. |
+| An error end event nothing catches | The process instance goes into the error state. |
 | Caught by an interrupting catcher (an error catcher, or an escalation catcher without `isInterrupting="false"` / `cancelActivity="false"`) | The rest of the caught scope is cancelled, including waiting user tasks, and the handler runs in its place. |
 | Caught by a non-interrupting escalation catcher | The handler runs beside the main path, which keeps going. |
 

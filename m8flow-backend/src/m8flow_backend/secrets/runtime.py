@@ -11,6 +11,7 @@ to a connector.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any
@@ -47,23 +48,28 @@ def resolve_secret_sentinels_for_runtime(
 def masked_service_task_error(
     exc: BaseException, secret_values: Iterable[object]
 ) -> ServiceTaskExecutionError | None:
-    """A copy of ``exc`` with every secret value in its text replaced by
-    ``***``, or None when there is nothing to mask. Only a
+    """A copy of ``exc`` with every secret value in its text and response body
+    replaced by ``***``, or None when there is nothing to mask. Only a
     ``ServiceTaskExecutionError``'s text reaches users (core replaces any other
     exception's with a generic message), so nothing else is re-worded."""
     if not isinstance(exc, ServiceTaskExecutionError):
         return None
-    message = masked = str(exc)
+    values = {v for v in secret_values if isinstance(v, str) and v}
+    # A response body is JSON, where a secret's quotes or non-ASCII letters are escaped.
+    escaped = {json.dumps(v, ensure_ascii=ascii_only)[1:-1] for v in values for ascii_only in (True, False)}
     # Longest first, so a secret that is a substring of another can't leave a tail.
-    for value in sorted({v for v in secret_values if isinstance(v, str) and v}, key=len, reverse=True):
-        masked = masked.replace(value, "***")
-    if masked == message:
+    secrets = sorted(values | escaped, key=len, reverse=True)
+
+    def mask(text: str | None) -> str | None:
+        for value in secrets:
+            text = text.replace(value, "***") if text else text
+        return text
+
+    message, body = str(exc), exc.response_body
+    if (mask(message), mask(body)) == (message, body):
         return None
-    copy = ServiceTaskExecutionError(masked)
     # Core catches a coded failure on a matching error boundary.
-    # Set, not passed: core 1.0.0b3's error takes no ``error_code`` argument.
-    copy.error_code = getattr(exc, "error_code", None)
-    return copy
+    return ServiceTaskExecutionError(mask(message), error_code=exc.error_code, response_body=mask(body))
 
 
 def _resolve_tree(value: object, *, session: Any, tenant_id: str, found: list[str]) -> object:
