@@ -111,6 +111,26 @@ def test_catalog_migration_rolls_back_and_retries_with_postgres_rls(admin_engine
             connection.execute(sa.schema.DropSchema(schema, cascade=True))
 
 
+# Published but never deployed: it uses a signal, starts on a timer, and calls a process in another model.
+TIMER_CALLER = b"""<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="timer_caller" isExecutable="true">
+    <bpmn:startEvent id="Timer"><bpmn:timerEventDefinition>
+      <bpmn:timeCycle xsi:type="bpmn:tFormalExpression">"R/2099-01-01T00:00:00Z/P1D"</bpmn:timeCycle>
+    </bpmn:timerEventDefinition></bpmn:startEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="Timer" targetRef="Call" />
+    <bpmn:callActivity id="Call" calledElement="process_in_another_model" />
+    <bpmn:sequenceFlow id="f2" sourceRef="Call" targetRef="Throw" />
+    <bpmn:intermediateThrowEvent id="Throw">
+      <bpmn:signalEventDefinition signalRef="Signal" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:sequenceFlow id="f3" sourceRef="Throw" targetRef="Finish" />
+    <bpmn:endEvent id="Finish" />
+  </bpmn:process>
+  <bpmn:signal id="Signal" name="Caller finished" />
+</bpmn:definitions>"""
+
+
 @pytest.mark.parametrize("transactional_ddl", [True, False], ids=["one-transaction", "commit-per-step"])
 def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
     admin_engine, monkeypatch, tmp_path, transactional_ddl
@@ -125,6 +145,7 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
 
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
     from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.models.scheduler_job import SchedulerJobModel
     from m8flow_core.models.signals import SignalRegistryStateModel, SignalSubscriptionModel
 
     from m8flow_backend import workflow
@@ -183,6 +204,10 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
                 versions.initialize(
                     session, tenant_id, "signals/receiver", contents, status="published", display_name="Receiver"
                 )
+            versions.initialize(
+                session, idle, "timers/caller", versions.snapshot({"caller.bpmn": TIMER_CALLER}, primary="caller.bpmn"),
+                status="published", display_name="Timer caller",
+            )
             # The waiting instance predates the signal registry, as in a database first used on 2.0.
             for table in (SignalSubscriptionModel, SignalRegistryStateModel):
                 session.execute(sa.delete(table).where(table.m8f_tenant_id == waiting))
@@ -214,6 +239,11 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
                     (idle, "signals/receiver", "New customer"),
                     (waiting, "signals/receiver", "New customer"),
                 ]
+                assert session.execute(
+                    sa.select(BpmnProcessDefinitionModel.m8f_tenant_id, SchedulerJobModel.job_type)
+                    .join(SchedulerJobModel, SchedulerJobModel.bpmn_process_definition_id == BpmnProcessDefinitionModel.id)
+                    .where(BpmnProcessDefinitionModel.bpmn_identifier == "timer_caller")
+                ).tuples().all() == [(idle, "timer_start")]
                 instance = session.scalars(sa.select(ProcessInstanceModel)).one()
                 assert (instance.id, instance.status) == before
     finally:

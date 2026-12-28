@@ -16,6 +16,10 @@ after you upgrade.
 
 * Publishing or resuming a process that has both a conditional start event and a Call Activity now fails with `unsupported_bpmn`. Versions that are already published can still be started by hand, but remove the Call Activity or the conditional start and publish that change before you pause the model. See [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
 
+* An error end event that nothing catches now puts the process instance into the error state. It used to end its path like a plain end event, and the instance could still complete. Check your models before you upgrade; see [the beta 18 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b18).
+
+* Connector error messages no longer contain the remote service's response body. If a model reads the body out of an error message, change it to use the error's code.
+
 ### Added
 
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
@@ -34,7 +38,11 @@ after you upgrade.
 
 * Upgrading a 2.1.1 or earlier database no longer crashes the backend on startup with `relation "task_search_configuration" does not exist`. It happened when a tenant had an unfinished process instance from before the signal registry and a published model that uses signals. The migration that registers signal starts now does its work after all the other migrations. Upgrade such a database straight to `head`: stopping at a revision in between is refused with a clear message.
 
-* The backend uses `m8flow-core` 1.1.0b16. Files with one executable pool next to other pools publish and start as a single process again, and users named in `lane_owners` no longer join the lane's group. Run the host migration before restarting the services; see [the beta 16 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b16).
+* The backend uses `m8flow-core` 1.1.0b18. A process that starts on a timer can now call a process in another model. A published model that did this and also used a signal stopped the backend from starting after an upgrade, with `no call_activity_resolver was supplied`. See [the beta 18 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b18).
+
+* Completing a task no longer writes every earlier form value back into the process, which undid changes made by scripts and call activity mappings in between.
+
+* Since `m8flow-core` 1.1.0b16, files with one executable pool next to other pools publish and start as a single process again, and users named in `lane_owners` no longer join the lane's group. Run the host migration before restarting the services; see [the beta 16 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b16).
 
 * Since `m8flow-core` 1.1.0b14, a process that begins with a signal can contain Call Activities, and invalid timer-start `timeCycle` values are rejected on publish. Run the host migration before restarting the services; see [the beta 14 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b14).
 

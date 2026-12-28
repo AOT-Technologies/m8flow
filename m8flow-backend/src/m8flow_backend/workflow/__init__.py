@@ -1776,7 +1776,7 @@ def complete(
             session,
             tenant_id=tenant_id,
             work_item_id=work_item_id,
-            task_payload={k: v for k, v in task_payload.items() if k not in _ENGINE_DATA_KEYS},
+            task_payload=_without_engine_keys(task_payload),
         )
         payload = {str(key): _stringify_metadata_value(value) for key, value in payload.items()}
     try:
@@ -2019,13 +2019,22 @@ def _task_data(session: Session, *, tenant_id: str, task_guid: str | None) -> di
     json_data = JsonDataModel.get_for_tenant(session, tenant_id, task.json_data_hash)
     if json_data is None or not isinstance(json_data.data, dict):
         return {}
-    return json_data.data
+    return _without_engine_keys(json_data.data)
 
 
 # Spiff keeps BPMN data objects in workflow.data["data_objects"]. That is engine
 # state, not a process variable: never show it in a form and never accept it from
 # one, or it replaces the engine's store.
 _ENGINE_DATA_KEYS = frozenset({"data_objects"})
+
+
+def _without_engine_keys(data: dict[str, Any]) -> dict[str, Any]:
+    """``data`` minus core's internal ``__m8f*`` keys and Spiff's ``data_objects`` store."""
+    return {
+        key: value
+        for key, value in data.items()
+        if not key.startswith("__m8f") and key not in _ENGINE_DATA_KEYS
+    }
 
 
 def _process_data(session: Session, *, tenant_id: str, process_instance_id: int) -> dict[str, Any]:
@@ -2044,11 +2053,7 @@ def _process_data(session: Session, *, tenant_id: str, process_instance_id: int)
     json_data = JsonDataModel.get_for_tenant(session, tenant_id, data_hash)
     if json_data is None or not isinstance(json_data.data, dict):
         return {}
-    return {
-        key: value
-        for key, value in json_data.data.items()
-        if not key.startswith("__m8f") and key not in _ENGINE_DATA_KEYS
-    }
+    return _without_engine_keys(json_data.data)
 
 
 _ERROR_MESSAGE_MAX_LENGTH = 4000
@@ -3913,7 +3918,7 @@ def _task_data_from_workflow_state(instance: ProcessInstanceModel | None, task_g
     values. Core's task rows keep ``{}`` because the serializer stores each task's
     data as a delta on its parent's, so replay the deltas the way its
     ``TaskConverter.from_dict`` does, from the nearest task holding full data (a
-    workflow or subprocess root)."""
+    workflow or subprocess root). Core's internal ``__m8f*`` keys are left out."""
     raw = instance.workflow_state_json if instance is not None else None
     if not raw:
         return {}
@@ -3936,7 +3941,7 @@ def _task_data_from_workflow_state(instance: ProcessInstanceModel | None, task_g
             data = {**data, **(delta.get("updates") or {})}
             for key in delta.get("deletions") or ():
                 data.pop(key, None)
-        return data
+        return {key: value for key, value in data.items() if not key.startswith("__m8f")}
     return {}
 
 

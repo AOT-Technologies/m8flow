@@ -121,10 +121,11 @@ def test_a_uncaught_escalation_is_ignored_and_the_flow_continues():
     assert _completed(states, "After")
 
 
-def test_b_uncaught_error_end_event_ends_its_path():
-    status, _, states = _outcome(*_start(ERROR_END))
-    assert status == "complete"
-    assert _completed(states, "After")
+def test_b_uncaught_error_end_event_puts_the_instance_in_error():
+    from m8flow_backend.errors import ApiError
+
+    with pytest.raises(ApiError, match=r"'FAILED' was not caught .* Process instance \d+ is now in Error"):
+        _start(ERROR_END)
 
 
 def test_c_error_event_subprocess_handles_the_error_and_interrupts_the_main_path():

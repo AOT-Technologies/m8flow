@@ -3772,6 +3772,43 @@ def test_submitted_data_objects_key_cannot_replace_the_engine_store(db_session, 
     assert "data_objects" not in keys
 
 
+def test_core_bookkeeping_keys_are_never_shown_as_task_data(db_session, tmp_path, monkeypatch):
+    """Core marks the submitted values a task has received under ``__m8f`` keys in its data."""
+    from sqlalchemy import select
+
+    from m8flow_core.models.task import TaskModel
+
+    tenant, user, instance, task = _start_first_task(db_session, tmp_path, monkeypatch, _DATA_OBJECT_BPMN)
+    workflow.claim(db_session, tenant_id=tenant.id, work_item_id=task.id, user_id=user.id)
+    workflow.complete(
+        db_session, tenant_id=tenant.id, work_item_id=task.id, user_id=user.id, task_payload={"title": "sample"}
+    )
+    db_session.expire_all()
+
+    shown = [
+        workflow.get_instance_task_for_designer(
+            db_session, tenant_id=tenant.id, process_instance_id=instance.id, task_guid=guid
+        )["data"]
+        for guid in db_session.scalars(select(TaskModel.guid).where(TaskModel.process_instance_id == instance.id))
+    ]
+    assert any(data.get("title") == "sample" for data in shown)
+    assert not [key for data in shown for key in data if key.startswith("__m8f")]
+
+
+def test_a_form_cannot_set_core_bookkeeping_keys(db_session, tmp_path, monkeypatch):
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+
+    tenant, user, instance, task = _start_first_task(db_session, tmp_path, monkeypatch, _DATA_OBJECT_BPMN)
+    workflow.claim(db_session, tenant_id=tenant.id, work_item_id=task.id, user_id=user.id)
+    workflow.complete(
+        db_session, tenant_id=tenant.id, work_item_id=task.id, user_id=user.id,
+        task_payload={"title": "sample", "__m8f_applied:title": "x"},
+    )
+
+    stored = db_session.query(ProcessInstanceMetadataModel).filter_by(process_instance_id=instance.id)
+    assert {row.key for row in stored} == {"title"}
+
+
 _NESTED_VALUE_BPMN = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="http://x">
   <bpmn:process id="nested_value" isExecutable="true">
