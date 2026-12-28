@@ -136,6 +136,25 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b17
+
+Stop the backend and workers and back up PostgreSQL before upgrading. Beta 17
+adds no database migration of its own.
+
+Before you upgrade, check your models for error end events that nothing
+catches. They now put the process instance into the error state, where they used
+to end their path. If the instance should carry on, catch the error or use a
+plain end event.
+
+Published models that start on a timer and call a process in another model are
+registered during startup, and their timers begin to run. Before you upgrade,
+publish the processes they call, and pause the models you don't want to run. A
+timer that can't start its process holds up the other timers in its tenant.
+
+For rollback to beta 16, first pause the models that start on a timer and call
+a process in another model, because beta 16 can't start them. There is no
+schema to downgrade.
+
 ## Upgrade to m8flow-core 1.1.0b16
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
