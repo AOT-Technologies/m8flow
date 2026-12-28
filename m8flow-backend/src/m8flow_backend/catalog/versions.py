@@ -26,6 +26,11 @@ def request_session() -> Session | None:
     return getattr(g, "db_session", None) if has_app_context() else None
 
 
+def tenant_lock_key(tenant_id: str) -> int:
+    """The PostgreSQL advisory lock key that ``lock_tenant`` takes."""
+    return int.from_bytes(sha256(f"m8flow:process-models:{tenant_id}".encode()).digest()[:8], "big", signed=True)
+
+
 def lock_tenant(session: Session, tenant_id: str) -> None:
     """Serialize catalog changes and scheduler polling for this tenant."""
     dialect = session.get_bind().dialect.name
@@ -35,10 +40,7 @@ def lock_tenant(session: Session, tenant_id: str) -> None:
         from m8flow_backend.auth import apply_postgres_rls
 
         apply_postgres_rls(session.connection())
-        key = sha256(f"m8flow:process-models:{tenant_id}".encode()).digest()
-        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {
-            "key": int.from_bytes(key[:8], "big", signed=True),
-        })
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": tenant_lock_key(tenant_id)})
     elif dialect == "sqlite":
         # Take SQLite's write reservation before reading the revision. The
         # predicate matches zero rows.

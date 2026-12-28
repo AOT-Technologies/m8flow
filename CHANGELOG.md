@@ -38,7 +38,13 @@ after you upgrade.
 
 * Upgrading a 2.1.1 or earlier database no longer crashes the backend on startup with `relation "task_search_configuration" does not exist`. It happened when a tenant had an unfinished process instance from before the signal registry and a published model that uses signals. The migration that registers signal starts now does its work after all the other migrations. Upgrade such a database straight to `head`: stopping at a revision in between is refused with a clear message.
 
+* Upgrading a 2.1.1 or earlier database on PostgreSQL no longer hangs or fails with `deadlock detected` when the scheduler polls or a process starts during the migrations. The migrations now wait for that work to finish before they lock any table.
+
 * The backend uses `m8flow-core` 1.1.0b18. A process that starts on a timer can now call a process in another model. A published model that did this and also used a signal stopped the backend from starting after an upgrade, with `no call_activity_resolver was supplied`. See [the beta 18 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b18).
+
+* One published model that the engine can't import no longer stops the backend from starting after an upgrade. The upgrade logs `Can't import process model` with the model, the tenant and the reason, and carries on. Signals don't start that model until you fix it and publish it again.
+
+* A process that starts on a timer now runs when it calls a process in another model. Before, every scheduler poll failed on it and held up the other timers in its tenant.
 
 * Completing a task no longer writes every earlier form value back into the process, which undid changes made by scripts and call activity mappings in between.
 

@@ -1468,6 +1468,68 @@ def test_backfill_deploys_existing_published_signal_receiver(db_session):
     assert {row.signal_name for row in starts} == {"New customer", "Customer profile ready"}
 
 
+def _signal_receiver_contents(**extra_files):
+    from m8flow_backend.catalog import versions
+
+    sample = Path(__file__).resolve().parents[5] / "docs/examples/signal-starts/receive-signal-a.bpmn"
+    return versions.snapshot({"a-receiver.bpmn": sample.read_bytes(), **extra_files}, primary="a-receiver.bpmn")
+
+
+def test_backfill_skips_a_model_core_rejects(db_session, caplog):
+    """One invalid model stopped the upgrade, and with it the whole backend."""
+    from sqlalchemy import select
+
+    from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
+    from m8flow_core.models.signals import SignalSubscriptionModel
+
+    from m8flow_backend import workflow
+    from m8flow_backend.catalog import versions
+
+    ensure_tenant(db_session, tenant_id="t1", slug="t1", name="t1")
+    # Its first file is valid, so the import fails only after that one is stored.
+    service_task_without_operator = _signal_receiver_contents(**{"b-broken.bpmn": b"""
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test">
+  <process id="broken" isExecutable="true">
+    <startEvent id="begin"><signalEventDefinition signalRef="sig" /></startEvent>
+    <sequenceFlow id="f1" sourceRef="begin" targetRef="work" />
+    <serviceTask id="work" name="Service Task" />
+    <sequenceFlow id="f2" sourceRef="work" targetRef="finish" />
+    <endEvent id="finish" />
+  </process>
+  <signal id="sig" name="Broken signal" />
+</definitions>"""})
+    for model_id, contents in (
+        ("finance/broken", service_task_without_operator), ("finance/enabled", _signal_receiver_contents()),
+    ):
+        versions.initialize(db_session, "t1", model_id, contents, status="published", display_name=model_id)
+
+    workflow.backfill_signal_starts(db_session, tenant_id="t1")
+
+    for table in (BpmnProcessDefinitionModel, SignalSubscriptionModel):
+        assert {row.process_model_identifier for row in db_session.scalars(select(table))} == {"finance/enabled"}
+    message, = [record.getMessage() for record in caplog.records if "finance/broken" in record.getMessage()]
+    assert "t1" in message and "A Service Task must have an operator" in message
+
+
+def test_backfill_stops_on_a_database_error(db_session, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from m8flow_backend import workflow
+    from m8flow_backend.catalog import versions
+
+    ensure_tenant(db_session, tenant_id="t1", slug="t1", name="t1")
+    versions.initialize(
+        db_session, "t1", "finance/enabled", _signal_receiver_contents(), status="published", display_name="Enabled",
+    )
+
+    def lose_connection(*_args, **_kwargs):
+        raise OperationalError("INSERT", {}, Exception("connection lost"))
+
+    monkeypatch.setattr(workflow, "deploy_release", lose_connection)
+    with pytest.raises(OperationalError, match="connection lost"):
+        workflow.backfill_signal_starts(db_session, tenant_id="t1")
+
+
 def test_template_import_rejects_complex_gateway_and_stores_nothing(client, db_session, app, tmp_path, monkeypatch):
     from m8flow_backend.models.template import TemplateModel
 

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
@@ -130,6 +132,19 @@ TIMER_CALLER = b"""<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20
   <bpmn:signal id="Signal" name="Caller finished" />
 </bpmn:definitions>"""
 
+# Published but never deployed, and core rejects it: the service task has no operator.
+REJECTED = b"""<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  id="Definitions" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="rejected" isExecutable="true">
+    <bpmn:startEvent id="Begin"><bpmn:signalEventDefinition signalRef="Signal" /></bpmn:startEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="Begin" targetRef="Task_Service" />
+    <bpmn:serviceTask id="Task_Service" name="Service Task" />
+    <bpmn:sequenceFlow id="f2" sourceRef="Task_Service" targetRef="Finish" />
+    <bpmn:endEvent id="Finish" />
+  </bpmn:process>
+  <bpmn:signal id="Signal" name="New customer" />
+</bpmn:definitions>"""
+
 
 @pytest.mark.parametrize("transactional_ddl", [True, False], ids=["one-transaction", "commit-per-step"])
 def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
@@ -208,6 +223,11 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
                 session, idle, "timers/caller", versions.snapshot({"caller.bpmn": TIMER_CALLER}, primary="caller.bpmn"),
                 status="published", display_name="Timer caller",
             )
+            # The upgrade must leave this one out and still register the others.
+            versions.initialize(
+                session, idle, "samples/rejected", versions.snapshot({"rejected.bpmn": REJECTED}, primary="rejected.bpmn"),
+                status="published", display_name="Rejected",
+            )
             # The waiting instance predates the signal registry, as in a database first used on 2.0.
             for table in (SignalSubscriptionModel, SignalRegistryStateModel):
                 session.execute(sa.delete(table).where(table.m8f_tenant_id == waiting))
@@ -248,6 +268,55 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
                 assert (instance.id, instance.status) == before
     finally:
         reset_engine()
+        engine.dispose()
+        with admin_engine.begin() as connection:
+            connection.execute(sa.schema.DropSchema(schema, cascade=True))
+
+
+def test_upgrade_waits_for_the_running_release_before_it_locks_tables(admin_engine, monkeypatch, tmp_path):
+    """A running release locks a tenant and then uses its tables, on every start and scheduler poll.
+
+    The upgrade needs both too. Taking them in the other order makes the two wait for each other.
+    """
+    schema = f"upgrade_locks_{uuid4().hex}"
+    quoted_schema = admin_engine.dialect.identifier_preparer.quote(schema)
+    with admin_engine.begin() as connection:
+        connection.execute(sa.text(f"CREATE SCHEMA {quoted_schema}"))
+    engine = sa.create_engine(admin_engine.url.update_query_dict({"options": f"-c search_path={schema}"}))
+    monkeypatch.setenv("M8FLOW_BACKEND_DATABASE_URI", engine.url.render_as_string(hide_password=False))
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "migrations"))
+    tenant_id = f"busy-{uuid4().hex}"
+    waiting = sa.text(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+        "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    )
+
+    try:
+        command.upgrade(cfg, "head")
+        with Session(engine) as session, session.begin():
+            ensure_tenant(session, tenant_id=tenant_id)
+        command.downgrade(cfg, "merge_message_runtime_schema")
+
+        with ThreadPoolExecutor(max_workers=1) as pool, Session(engine) as running_release:
+            versions.lock_tenant(running_release, tenant_id)
+            upgrade = pool.submit(command.upgrade, cfg, "head")
+            deadline = time.monotonic() + 60
+            with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+                while not connection.scalar(waiting):
+                    assert not upgrade.done() and time.monotonic() < deadline, "the upgrade did not wait"
+                    time.sleep(0.05)
+            running_release.execute(sa.text("SET LOCAL lock_timeout = '2s'"))
+            assert running_release.scalar(sa.text("SELECT count(*) FROM work_item")) == 0
+            running_release.commit()
+            upgrade.result(timeout=60)
+
+        with engine.connect() as connection:
+            assert connection.scalar(sa.text("SELECT version_num FROM alembic_version_m8flow")) == (
+                ScriptDirectory.from_config(cfg).get_current_head()
+            )
+    finally:
         engine.dispose()
         with admin_engine.begin() as connection:
             connection.execute(sa.schema.DropSchema(schema, cascade=True))
