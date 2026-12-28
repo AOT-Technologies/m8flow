@@ -42,6 +42,10 @@ after you upgrade.
 
 * The backend uses `m8flow-core` 1.1.0b18. A process that starts on a timer can now call a process in another model. A published model that did this and also used a signal stopped the backend from starting after an upgrade, with `no call_activity_resolver was supplied`. See [the beta 18 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b18).
 
+* One published model that the engine can't import no longer stops the backend from starting after an upgrade. The upgrade logs `Can't import process model` with the model, the tenant and the reason, and carries on. Signals don't start that model until you fix it and publish it again.
+
+* A process that starts on a timer now runs when it calls a process in another model. Before, every scheduler poll failed on it and held up the other timers in its tenant.
+
 * Completing a task no longer writes every earlier form value back into the process, which undid changes made by scripts and call activity mappings in between.
 
 * Since `m8flow-core` 1.1.0b16, files with one executable pool next to other pools publish and start as a single process again, and users named in `lane_owners` no longer join the lane's group. Run the host migration before restarting the services; see [the beta 16 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b16).

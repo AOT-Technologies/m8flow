@@ -151,6 +151,10 @@ registered during startup, and their timers begin to run. Before you upgrade,
 publish the processes they call, and pause the models you don't want to run. A
 timer that can't start its process holds up the other timers in its tenant.
 
+After the upgrade, search the backend log for `Can't import process model`. Each
+line names a published model that the engine rejected, with the reason. Signals
+don't start that model until you fix it and publish it again.
+
 Submitted form values no longer overwrite newer process data each time a task is
 completed. A process instance that is already running applies its stored values
 one last time on each branch.

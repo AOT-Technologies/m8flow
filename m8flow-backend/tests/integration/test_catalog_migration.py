@@ -132,6 +132,19 @@ TIMER_CALLER = b"""<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20
   <bpmn:signal id="Signal" name="Caller finished" />
 </bpmn:definitions>"""
 
+# Published but never deployed, and core rejects it: the service task has no operator.
+REJECTED = b"""<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  id="Definitions" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="rejected" isExecutable="true">
+    <bpmn:startEvent id="Begin"><bpmn:signalEventDefinition signalRef="Signal" /></bpmn:startEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="Begin" targetRef="Task_Service" />
+    <bpmn:serviceTask id="Task_Service" name="Service Task" />
+    <bpmn:sequenceFlow id="f2" sourceRef="Task_Service" targetRef="Finish" />
+    <bpmn:endEvent id="Finish" />
+  </bpmn:process>
+  <bpmn:signal id="Signal" name="New customer" />
+</bpmn:definitions>"""
+
 
 @pytest.mark.parametrize("transactional_ddl", [True, False], ids=["one-transaction", "commit-per-step"])
 def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
@@ -209,6 +222,11 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
             versions.initialize(
                 session, idle, "timers/caller", versions.snapshot({"caller.bpmn": TIMER_CALLER}, primary="caller.bpmn"),
                 status="published", display_name="Timer caller",
+            )
+            # The upgrade must leave this one out and still register the others.
+            versions.initialize(
+                session, idle, "samples/rejected", versions.snapshot({"rejected.bpmn": REJECTED}, primary="rejected.bpmn"),
+                status="published", display_name="Rejected",
             )
             # The waiting instance predates the signal registry, as in a database first used on 2.0.
             for table in (SignalSubscriptionModel, SignalRegistryStateModel):

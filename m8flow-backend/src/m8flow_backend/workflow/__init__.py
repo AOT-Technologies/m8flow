@@ -15,6 +15,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from graphlib import CycleError, TopologicalSorter
 from inspect import Parameter, signature
 from threading import Lock
@@ -40,7 +41,7 @@ from m8flow_core.models.work_item import WorkItemModel
 from m8flow_core.models.work_item_user import WorkItemUserModel
 from m8flow_core.services.signal_registry import MANAGED_SIGNAL_STARTS
 from m8flow_backend.errors import ApiError, map_bpmn_error
-from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases, ProcessModelRelease
+from m8flow_backend.models.process_model_version import ProcessInstanceCalledReleases, ProcessModelRelease, ProcessModelState
 from m8flow_backend.auth import is_super_admin_request
 from m8flow_backend.auth.tenant_context import reset_context_tenant_id, set_context_tenant_id
 from m8flow_backend.observability.log_sanitize import sanitize_log_value
@@ -890,55 +891,76 @@ def forget_model_facts(session: Session, *, tenant_id: str, model_id: str) -> No
 
 
 def backfill_signal_starts(session: Session, *, tenant_id: str) -> None:
-    """Register published releases imported before hosted Signal Starts."""
-    from m8flow_backend.catalog import versioned, versions
-    from m8flow_backend.identity import ensure_user
+    """Register published releases imported before hosted Signal Starts.
+
+    A model that can't be imported is logged and left as it was, so that one
+    invalid model can't stop an upgrade. A database error still does.
+    """
+    from m8flow_backend.catalog import versions
 
     if not hasattr(api, "reconcile_signal_start_definitions"):
         return
     versions.lock_tenant(session, tenant_id)
     for model in versions.states(session, tenant_id):
-        if model.deleted or model.status != "published":
-            _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=set())
-            continue
-        entry = versions.release(session, model, model.latest_version)
-        if entry is None:
-            continue
-        definitions = {
-            row.process_xml_digest: row.id
-            for row in _model_definitions(session, tenant_id=tenant_id, model_id=model.model_id)
-        }
-        names = [
-            name for name in versions.bpmn_names(entry.contents)
-            if "signalEventDefinition" in versioned.bpmn_xml(entry.contents, name)
-        ]
-        digests = {versions.definition_digest(entry, name) for name in names}
-        if digests <= definitions.keys():
-            active_ids = {definitions[digest] for digest in digests}
-            # The core reconciliation API retires captured deliveries for omitted
-            # definitions. Keep those definitions registered during backfill,
-            # then apply catalog eligibility without retiring their deliveries.
-            captured_ids = set(session.scalars(select(SignalSubscriptionModel.definition_id).where(
-                SignalSubscriptionModel.m8f_tenant_id == tenant_id,
-                SignalSubscriptionModel.process_model_identifier == model.model_id,
-                SignalSubscriptionModel.kind == "start",
-            )))
-            api.reconcile_signal_start_definitions(
-                session, tenant_id=tenant_id, process_model_identifier=model.model_id,
-                definition_ids=active_ids | captured_ids,
+        model_id = model.model_id
+        try:
+            with session.begin_nested():
+                _backfill_model_signal_starts(session, tenant_id=tenant_id, model=model)
+        except SQLAlchemyError:
+            raise
+        except Exception as exc:
+            LOGGER.error(
+                "Can't import process model %s in tenant %s, so signals won't start it. "
+                "Fix it and publish it again. Reason: %s",
+                sanitize_log_value(model_id), sanitize_log_value(tenant_id), sanitize_log_value(str(exc)),
             )
-            _sync_model_signal_starts(
-                session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=active_ids,
-            )
-            continue
-        actor = ensure_user(
-            session,
-            username=f"__m8f_catalog_deploy__:{tenant_id}",
-            service=f"m8flow/realms/{tenant_id}",
-            service_id="__m8f_catalog_deploy__",
+
+
+def _backfill_model_signal_starts(session: Session, *, tenant_id: str, model: ProcessModelState) -> None:
+    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.identity import ensure_user
+
+    if model.deleted or model.status != "published":
+        _sync_model_signal_starts(session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=set())
+        return
+    entry = versions.release(session, model, model.latest_version)
+    if entry is None:
+        return
+    definitions = {
+        row.process_xml_digest: row.id
+        for row in _model_definitions(session, tenant_id=tenant_id, model_id=model.model_id)
+    }
+    names = [
+        name for name in versions.bpmn_names(entry.contents)
+        if "signalEventDefinition" in versioned.bpmn_xml(entry.contents, name)
+    ]
+    digests = {versions.definition_digest(entry, name) for name in names}
+    if digests <= definitions.keys():
+        active_ids = {definitions[digest] for digest in digests}
+        # The core reconciliation API retires captured deliveries for omitted
+        # definitions. Keep those definitions registered during backfill,
+        # then apply catalog eligibility without retiring their deliveries.
+        captured_ids = set(session.scalars(select(SignalSubscriptionModel.definition_id).where(
+            SignalSubscriptionModel.m8f_tenant_id == tenant_id,
+            SignalSubscriptionModel.process_model_identifier == model.model_id,
+            SignalSubscriptionModel.kind == "start",
+        )))
+        api.reconcile_signal_start_definitions(
+            session, tenant_id=tenant_id, process_model_identifier=model.model_id,
+            definition_ids=active_ids | captured_ids,
         )
-        with api.authorization_policy_scope(_StartImportPolicy()):
-            deploy_release(session, entry=entry, user_id=actor.id, bootstrap=entry.published_at is None)
+        _sync_model_signal_starts(
+            session, tenant_id=tenant_id, model_id=model.model_id, active_definition_ids=active_ids,
+        )
+        return
+    actor = ensure_user(
+        session,
+        username=f"__m8f_catalog_deploy__:{tenant_id}",
+        service=f"m8flow/realms/{tenant_id}",
+        service_id="__m8f_catalog_deploy__",
+    )
+    with api.authorization_policy_scope(_StartImportPolicy()):
+        deploy_release(session, entry=entry, user_id=actor.id, bootstrap=entry.published_at is None)
 
 
 def run_signal_jobs(session: Session, *, tenant_id: str, now: datetime, limit: int) -> int:
@@ -1151,9 +1173,9 @@ def _call_activity_resolver(
     instead of core's ``CallActivityDefinition`` (the instance diagram needs
     the child's process model identifier).
 
-    Signal deliveries create their parent instances inside a core savepoint.
-    Record their called releases in that transaction so failed deliveries roll
-    back both the instance and the release snapshot.
+    Signal and timer starts create their parent instances inside a core savepoint.
+    Record their called releases in that transaction so failed starts roll back
+    both the instance and the release snapshot.
     """
     from m8flow_core.errors import CallActivityResolutionError
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
@@ -4750,20 +4772,20 @@ def _run_due_bounded(
         if session.get_bind().dialect.name == "postgresql":
             versions.lock_tenant(session, tenant_id)
         _retire_stale_timer_starts(session, tenant_id)
+    run_jobs = partial(
+        api.run_due_scheduler_jobs, session, now=now, worker_id=worker_id, tenant_id=tenant_id,
+        call_activity_resolver=_call_activity_resolver(session, record_resolved_releases=True),
+    )
     try:
         if limit <= 0:
             # Preserve core's validation and the host's existing error mapping.
-            return api.run_due_scheduler_jobs(
-                session, now=now, limit=limit, worker_id=worker_id, tenant_id=tenant_id,
-            )
+            return run_jobs(limit=limit)
         scheduler_limit = limit if tenant_id is None else limit - 1
         if queue_limit is not None:
             scheduler_limit = min(scheduler_limit, queue_limit)
         scheduler_processed = 0
         if scheduler_limit > 0:
-            scheduler_processed = api.run_due_scheduler_jobs(
-                session, now=now, limit=scheduler_limit, worker_id=worker_id, tenant_id=tenant_id,
-            )
+            scheduler_processed = run_jobs(limit=scheduler_limit)
         processed = scheduler_processed
         # Core's timer/message scheduler does not drain the signal registry.
         # The caller commits workflow advancement and consumption together.
@@ -4784,9 +4806,7 @@ def _run_due_bounded(
         if queue_limit is not None:
             scheduler_remaining = min(scheduler_remaining, queue_limit - scheduler_processed)
         if scheduler_remaining > 0 and scheduler_processed == scheduler_limit:
-            processed += api.run_due_scheduler_jobs(
-                session, now=now, limit=scheduler_remaining, worker_id=worker_id, tenant_id=tenant_id,
-            )
+            processed += run_jobs(limit=scheduler_remaining)
         return processed
     except BpmnCoreError as exc:
         raise _map_execution_error(session, exc) from exc
