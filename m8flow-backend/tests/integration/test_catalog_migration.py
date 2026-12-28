@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
@@ -248,6 +250,55 @@ def test_upgrade_registers_signal_starts_beside_an_unfinished_instance(
                 assert (instance.id, instance.status) == before
     finally:
         reset_engine()
+        engine.dispose()
+        with admin_engine.begin() as connection:
+            connection.execute(sa.schema.DropSchema(schema, cascade=True))
+
+
+def test_upgrade_waits_for_the_running_release_before_it_locks_tables(admin_engine, monkeypatch, tmp_path):
+    """A running release locks a tenant and then uses its tables, on every start and scheduler poll.
+
+    The upgrade needs both too. Taking them in the other order makes the two wait for each other.
+    """
+    schema = f"upgrade_locks_{uuid4().hex}"
+    quoted_schema = admin_engine.dialect.identifier_preparer.quote(schema)
+    with admin_engine.begin() as connection:
+        connection.execute(sa.text(f"CREATE SCHEMA {quoted_schema}"))
+    engine = sa.create_engine(admin_engine.url.update_query_dict({"options": f"-c search_path={schema}"}))
+    monkeypatch.setenv("M8FLOW_BACKEND_DATABASE_URI", engine.url.render_as_string(hide_password=False))
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "migrations"))
+    tenant_id = f"busy-{uuid4().hex}"
+    waiting = sa.text(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+        "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    )
+
+    try:
+        command.upgrade(cfg, "head")
+        with Session(engine) as session, session.begin():
+            ensure_tenant(session, tenant_id=tenant_id)
+        command.downgrade(cfg, "merge_message_runtime_schema")
+
+        with ThreadPoolExecutor(max_workers=1) as pool, Session(engine) as running_release:
+            versions.lock_tenant(running_release, tenant_id)
+            upgrade = pool.submit(command.upgrade, cfg, "head")
+            deadline = time.monotonic() + 60
+            with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+                while not connection.scalar(waiting):
+                    assert not upgrade.done() and time.monotonic() < deadline, "the upgrade did not wait"
+                    time.sleep(0.05)
+            running_release.execute(sa.text("SET LOCAL lock_timeout = '2s'"))
+            assert running_release.scalar(sa.text("SELECT count(*) FROM work_item")) == 0
+            running_release.commit()
+            upgrade.result(timeout=60)
+
+        with engine.connect() as connection:
+            assert connection.scalar(sa.text("SELECT version_num FROM alembic_version_m8flow")) == (
+                ScriptDirectory.from_config(cfg).get_current_head()
+            )
+    finally:
         engine.dispose()
         with admin_engine.begin() as connection:
             connection.execute(sa.schema.DropSchema(schema, cascade=True))

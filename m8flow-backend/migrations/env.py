@@ -171,6 +171,25 @@ def _require_head_for_signal_start_backfill(connection: Connection, steps: list,
         )
 
 
+def _lock_tenants_for_signal_start_backfill(connection: Connection, steps: list) -> None:
+    """Take the tenant locks the backfill needs before any step locks a table.
+
+    A release that is still running locks a tenant and then uses its tables, on every
+    process start and scheduler poll. In the other order the two wait for each other.
+    """
+    if (
+        connection.dialect.name != "postgresql"
+        or not any(step.is_upgrade and step.revision.revision == SIGNAL_START_BACKFILL for step in steps)
+        or not sa.inspect(connection).has_table("m8flow_tenant")
+    ):
+        return
+    from m8flow_backend.catalog.versions import tenant_lock_key
+
+    # The locks are kept until the migration transaction ends.
+    for tenant_id in connection.scalars(sa.text("SELECT id FROM m8flow_tenant ORDER BY id")).all():
+        connection.execute(sa.text("SELECT pg_advisory_xact_lock(:key)"), {"key": tenant_lock_key(tenant_id)})
+
+
 def run_migrations_online():
     connectable = engine_from_config(
         {"sqlalchemy.url": get_url()},
@@ -198,6 +217,7 @@ def run_migrations_online():
             signal_start_backfill = None
             steps = list(migration_fn(revisions, migration_context))
             _require_head_for_signal_start_backfill(connection, steps, scripts)
+            _lock_tenants_for_signal_start_backfill(connection, steps)
             for step in steps:
                 if step.is_upgrade and step.revision.revision == "fa8b9c0d1e2f":
                     prepare_compensation_replay(connection, migration_context, scripts)
