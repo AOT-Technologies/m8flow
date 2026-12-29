@@ -8,6 +8,7 @@ from flask import g, jsonify, request
 
 from m8flow_backend.auth import require_current_user
 from m8flow_backend.authorization import check_uri_permission, database_permission
+from m8flow_backend.catalog.decisions import supported as decision_sources_supported
 from m8flow_backend.errors import ApiError
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
 
@@ -68,6 +69,10 @@ def get_capabilities():
     PUT /process-models check `update_process_model` authorizes with, so
     Publish / Pause / Unpublish stay hidden from roles that would get a 403
     instead of being shown and then rejected.
+
+    `decision_registry_enabled` is not a permission: it says whether the
+    installed m8flow-core lets Business Rule Tasks use every decision of every
+    DMN file in a model.
     """
     user = require_current_user()
     session = g.db_session
@@ -101,6 +106,7 @@ def get_capabilities():
                 "POST", "/m8flow/connector-profiles"
             ),
             "can_manage_tenant": can_manage_tenant,
+            "decision_registry_enabled": decision_sources_supported(),
         },
         200,
     )

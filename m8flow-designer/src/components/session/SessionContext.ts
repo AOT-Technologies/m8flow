@@ -79,6 +79,9 @@ export type CapabilityFlags = {
   canReadTemplates: boolean;
   canManageConnectorProfiles: boolean;
   canManageTenant: boolean;
+  /** Deployment switch from /m8flow/capabilities, not a permission: every
+   * decision of every DMN file may be chosen in a Business Rule Task. */
+  decisionRegistryEnabled?: boolean;
   canAccessTenantManagement: boolean;
   /** `permissions-check` GET on `/m8flow/nats-tokens` (tenant-admin, super-admin). */
   canReadNatsApiKeys: boolean;

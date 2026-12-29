@@ -115,6 +115,7 @@ export default function ProcessModelModelerPage() {
     canCreateProcessModelFiles,
     canUpdateProcessModelFiles,
     canDeleteProcessModelFiles,
+    decisionRegistryEnabled,
   } = useCapabilities();
   // super-admin may edit catalog files when a concrete tenant is selected.
   /** Tenant the backend resolved this model to, for All-Tenants navigation
@@ -877,6 +878,7 @@ export default function ProcessModelModelerPage() {
               xml={xml}
               onDirtyChange={handleDirtyChange}
               files={modelFiles}
+              listAllDecisions={Boolean(decisionRegistryEnabled)}
               onReadFile={handleReadModelFile}
               onWriteFile={handleWriteModelFile}
               onCreateFile={handleCreateModelFile}

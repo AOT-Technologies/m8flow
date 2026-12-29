@@ -1357,9 +1357,14 @@ def list_model_files(*, tenant_id: str, process_model_identifier: str) -> list[d
             # What a business rule task's calledDecisionId must name; the designer's
             # decision dropdown offers it instead of the file name.
             try:
-                row["decision_id"] = _dmn_decision_id(path.read_text(encoding="utf-8", errors="replace"))
+                text = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
-                row["decision_id"] = None
+                text = None
+            row["decision_id"] = _dmn_decision_id(text) if text is not None else None
+            # Every decision in the file; ``decision_id`` stays the first one.
+            from m8flow_backend.catalog.decisions import decision_summaries
+
+            row["decisions"] = decision_summaries(text) if text is not None else []
         files.append(row)
     return files
 

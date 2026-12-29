@@ -154,6 +154,12 @@ def create_celery_app():
     install_connector_proxy_client_auth()
     install_registry_at_boot()
     install_service_task_literal_fallback()
+
+    # Timer and due-job starts build workflows here, so they need the same
+    # decision-source resolver as the web app.
+    from m8flow_backend.catalog.decisions import install_resolver_at_boot
+
+    install_resolver_at_boot()
     return app
 
 

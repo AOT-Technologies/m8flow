@@ -56,6 +56,7 @@ export type DiagramCanvasProps = {
   onDirtyChange?: (dirty: boolean) => void;
   /** BPMN-only (DmnCanvas doesn't use these yet) — see BpmnCanvasProps. */
   files?: BpmnCanvasFile[];
+  listAllDecisions?: BpmnCanvasProps['listAllDecisions'];
   onReadFile?: (fileName: string) => Promise<string>;
   onWriteFile?: (fileName: string, content: string) => Promise<void>;
   onCreateFile?: (fileName: string, content: string) => Promise<void>;
@@ -84,6 +85,7 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
       xml,
       onDirtyChange,
       files,
+      listAllDecisions,
       onReadFile,
       onWriteFile,
       onCreateFile,
@@ -113,6 +115,7 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
               readOnly
               onDirtyChange={onDirtyChange}
               files={files}
+              listAllDecisions={listAllDecisions}
               onReadFile={onReadFile}
               onWriteFile={onWriteFile}
               onCreateFile={onCreateFile}
@@ -156,6 +159,7 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
             xml={xml}
             onDirtyChange={onDirtyChange}
             files={files}
+            listAllDecisions={listAllDecisions}
             onReadFile={onReadFile}
             onWriteFile={onWriteFile}
             onCreateFile={onCreateFile}

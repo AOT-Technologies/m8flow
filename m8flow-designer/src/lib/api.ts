@@ -328,6 +328,9 @@ export type Capabilities = {
   can_manage_connector_profiles?: boolean;
   /** Advisory Tenant Management hint. Not the members/groups API gate. */
   can_manage_tenant?: boolean;
+  /** Not a permission: the backend's m8flow-core lets Business Rule Tasks use
+   * every decision of every DMN file in a model. */
+  decision_registry_enabled?: boolean;
 };
 
 /** UI capability hints from the backend (authoritative — computed from the
@@ -708,6 +711,8 @@ export type ProcessModelDetailFile = {
   primary: boolean;
   /** .dmn files only: the decision id a business rule task's calledDecisionId names. */
   decision_id?: string | null;
+  /** .dmn files only: every decision in the file (`decision_id` is the first). */
+  decisions?: { id: string; name: string }[] | null;
 };
 
 export type ProcessModelTimerStartSchedule = {

@@ -136,6 +136,24 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
+## Upgrade to m8flow-core 1.1.0b19
+
+Beta 19 adds no database migration. Stop the backend and workers, upgrade, and
+start them again.
+
+Business Rule Tasks can now call any decision in any DMN file of their process
+model. Models that call only the first decision of one DMN file, or have no DMN
+file, run exactly as before.
+
+Publishing now checks every decision a model calls. It fails when a decision is
+defined in no DMN file of the model, in two files, or twice in one file. A
+model that a call activity reaches must define the decisions it calls itself;
+it doesn't borrow them from the calling model or the called one.
+
+For rollback to beta 18, first find the models that use several DMN files or
+call a decision other than the first one in a file. Beta 18 can't start them:
+they fail with `No DMN Diagram available`. There is no schema to downgrade.
+
 ## Upgrade to m8flow-core 1.1.0b18
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Beta 17

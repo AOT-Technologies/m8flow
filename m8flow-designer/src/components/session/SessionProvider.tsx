@@ -123,6 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [canReadTemplates, setCanReadTemplates] = useState(false);
   const [canManageConnectorProfiles, setCanManageConnectorProfiles] = useState(false);
   const [canManageTenant, setCanManageTenant] = useState(false);
+  const [decisionRegistryEnabled, setDecisionRegistryEnabled] = useState(false);
   const [canAccessTenantManagement, setCanAccessTenantManagement] = useState(false);
   const [canReadNatsApiKeys, setCanReadNatsApiKeys] = useState(false);
   const [canManageNatsApiKeys, setCanManageNatsApiKeys] = useState(false);
@@ -173,6 +174,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCanReadConnectors(Boolean(permissions['/m8flow/connectors-grouped']?.GET));
           setCanManageConnectorProfiles(Boolean(caps.can_manage_connector_profiles));
           setCanManageTenant(Boolean(caps.can_manage_tenant));
+          setDecisionRegistryEnabled(Boolean(caps.decision_registry_enabled));
           setCanAccessTenantManagement(hasPermission(permissions, 'readTenantManagement'));
           setCanReadNatsApiKeys(hasPermission(permissions, 'readNatsApiKeys'));
           setCanManageNatsApiKeys(hasPermission(permissions, 'createNatsApiKeys'));
@@ -265,6 +267,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCanReadTaskReview(false);
           setCanManageConnectorProfiles(false);
           setCanManageTenant(false);
+          setDecisionRegistryEnabled(false);
           setCanAccessTenantManagement(false);
           setCanReadNatsApiKeys(false);
           setCanManageNatsApiKeys(false);
@@ -389,6 +392,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         canReadTemplates,
         canManageConnectorProfiles,
         canManageTenant,
+        decisionRegistryEnabled,
         canAccessTenantManagement,
         canReadNatsApiKeys,
         canManageNatsApiKeys,
@@ -431,6 +435,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       canReadTemplates,
       canManageConnectorProfiles,
       canManageTenant,
+      decisionRegistryEnabled,
       canAccessTenantManagement,
       canReadNatsApiKeys,
       canManageNatsApiKeys,

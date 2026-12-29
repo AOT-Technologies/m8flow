@@ -443,7 +443,11 @@ def import_definition(
     process_xml_digest: str | None = None,
     version_reference: str | None = None,
     membership_already_scoped: bool = False,
+    decision_sources: dict[str, Any] | None = None,
 ) -> Any:
+    # Only passed when present, so an m8flow-core without decision sources
+    # still receives exactly the command it always did.
+    extra = {"decision_sources": decision_sources} if decision_sources is not None else {}
     try:
         with (
             nullcontext() if membership_already_scoped
@@ -462,6 +466,7 @@ def import_definition(
                     process_xml_digest=process_xml_digest,
                     bpmn_version_control_type="m8flow_release" if version_reference else None,
                     bpmn_version_control_identifier=version_reference,
+                    **extra,
                 ),
             )
     except BpmnCoreError as exc:
@@ -752,7 +757,7 @@ def _timer_start_jobs(session: Session, *, tenant_id: str, definition_ids: set[i
 def deploy_release(
     session: Session, *, entry, user_id: int, resume: bool = False, bootstrap: bool = False,
 ) -> None:
-    from m8flow_backend.catalog import versions, versioned
+    from m8flow_backend.catalog import decisions, versions, versioned
 
     tenant_id, model_id = entry.m8f_tenant_id, entry.model_id
     reference = versions.definition_reference(entry)
@@ -785,6 +790,7 @@ def deploy_release(
                     source_bpmn_xml=xml, source_dmn_xml=dmn, bpmn_name=name,
                     process_xml_digest=digest, version_reference=reference,
                     membership_already_scoped=True,
+                    decision_sources=decisions.publish_decision_sources(entry, xml),
                 )
         except Exception as exc:
             if type(exc).__module__.split(".", 1)[0] == "SpiffWorkflow":
@@ -1181,7 +1187,7 @@ def _call_activity_resolver(
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
     from m8flow_core.services.call_activities import CallActivityDefinition
     from m8flow_backend import catalog
-    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.catalog import decisions, versioned, versions
 
     published_by_tenant: dict[str, tuple[set[str], dict[str, list[Any]]]] = {}
 
@@ -1220,6 +1226,7 @@ def _call_activity_resolver(
                 process_model_identifier=entry.model_id, source_bpmn_xml=xml,
                 source_dmn_xml=versioned.dmn_xml(entry.contents, xml),
                 release_reference=versions.definition_reference(entry), file_name=name,
+                decision_sources=decisions.release_decision_sources(entry, xml),
             )
 
         def model_status(model_identifier: str) -> str:
@@ -1332,10 +1339,12 @@ def _call_activity_resolver(
                     ))
                 else:
                     record.releases = {**record.releases, context.called_element: release}
+        child_sources = getattr(definition, "decision_sources", None)
         return CallActivityDefinition(
             process_id=context.called_element,
             bpmn_xml=definition.source_bpmn_xml,
             dmn_xml=definition.source_dmn_xml,
+            **({"decision_sources": child_sources} if child_sources is not None else {}),
         )
 
     return resolve_definition if definitions else resolve

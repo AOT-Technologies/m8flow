@@ -57,7 +57,7 @@ vi.mock('m8flow-bpmn/lib/features/connectorProfileCatalog', () => ({
 import i18n from '@/i18n';
 import { diagramTranslateModule } from '@/lib/diagramI18n';
 
-import { BpmnCanvas } from './BpmnCanvas';
+import { BpmnCanvas, decisionTableOptions, dmnFileForDecision } from './BpmnCanvas';
 
 function fireCommandStackChanged() {
   act(() => {
@@ -275,6 +275,56 @@ describe('BpmnCanvas decision table', () => {
     emit('spiff.dmn.edit', { value: 'Decision_check_approval_route' });
 
     expect(onLaunchDmnEditor).toHaveBeenCalledWith('check-approval-route.dmn');
+  });
+
+  const multi = [
+    { name: 'decide.bpmn' },
+    {
+      name: 'order-rules.dmn',
+      decision_id: 'dmn2_discount',
+      decisions: [
+        { id: 'dmn2_discount', name: 'Discount' },
+        { id: 'dmn2_risk', name: 'Risk' },
+      ],
+    },
+    { name: 'legacy.dmn', decision_id: 'Decision_legacy' },
+  ];
+
+  it('lists every decision of every file when the backend supports decision sources', async () => {
+    render(<BpmnCanvas xml="<definitions />" files={multi} listAllDecisions />);
+    await waitFor(() => expect(listeners.get('spiff.dmn_files.requested')).toBeDefined());
+    const eventBus = { fire: vi.fn() };
+
+    emit('spiff.dmn_files.requested', { eventBus });
+
+    expect(eventBus.fire).toHaveBeenCalledWith('spiff.dmn_files.returned', {
+      options: [
+        { label: 'order-rules.dmn · Discount', value: 'dmn2_discount' },
+        { label: 'order-rules.dmn · Risk', value: 'dmn2_risk' },
+        { label: 'legacy.dmn · Decision_legacy', value: 'Decision_legacy' },
+      ],
+    });
+  });
+
+  it('keeps one option per file, the first decision, when the switch is off', () => {
+    expect(decisionTableOptions(multi)).toEqual([
+      { label: 'order-rules.dmn', value: 'dmn2_discount' },
+      { label: 'legacy.dmn', value: 'Decision_legacy' },
+    ]);
+  });
+
+  it('launches the editor on the file holding a decision that is not its first', async () => {
+    const onLaunchDmnEditor = vi.fn();
+    render(<BpmnCanvas xml="<definitions />" files={multi} onLaunchDmnEditor={onLaunchDmnEditor} />);
+    await waitFor(() => expect(listeners.get('spiff.dmn.edit')).toBeDefined());
+
+    emit('spiff.dmn.edit', { value: 'dmn2_risk' });
+
+    expect(onLaunchDmnEditor).toHaveBeenCalledWith('order-rules.dmn');
+  });
+
+  it('opens a file name saved by older designers as is', () => {
+    expect(dmnFileForDecision(multi, 'old-file.dmn')).toBe('old-file.dmn');
   });
 });
 

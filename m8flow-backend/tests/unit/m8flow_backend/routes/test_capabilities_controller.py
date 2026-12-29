@@ -179,3 +179,14 @@ def test_reviewer_and_submitter_cannot_manage_process_models(client, db_session)
             "/v1.0/m8flow/capabilities", headers={"Authorization": f"Bearer {token}"}
         ).get_json()
         assert body["can_manage_process_models"] is False, role
+
+
+def test_decision_registry_reports_core_support(client, db_session):
+    """Whether the installed core has decision sources. Not a permission: a
+    viewer sees it too, and no setting turns it off."""
+    from m8flow_backend.catalog import decisions
+
+    _user, token = _login_user(client, db_session, username="cap-dmn", groups=["t1:viewer"])
+    resp = client.get("/v1.0/m8flow/capabilities", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    assert resp.get_json()["decision_registry_enabled"] is decisions.supported()

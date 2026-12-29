@@ -100,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b18`, which includes the
+M8Flow uses `m8flow-core==1.1.0b19`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
@@ -414,7 +414,8 @@ Several task types take m8flow-specific settings in the properties panel:
   Parameters can contain `M8FLOW_SECRET:<key>` sentinels, and the optional
   `m8flow_profile` parameter selects a connector profile.
 - **Business rule task.** Evaluates a DMN decision table stored in the same
-  process model.
+  process model. A model can have several DMN files, and a DMN file several
+  decisions; each decision id must be defined in only one file.
 
 ## Files in a process model
 
