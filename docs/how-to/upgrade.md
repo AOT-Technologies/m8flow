@@ -146,7 +146,9 @@ model. Models that call only the first decision of one DMN file, or have no DMN
 file, run exactly as before.
 
 Publishing now checks every decision a model calls. It fails when a decision is
-defined in no DMN file of the model, in two files, or twice in one file. A
+defined in no DMN file of the model, in two files, or twice in one file. Releases
+published before the upgrade keep starting; fix such a model before you
+publish it again. A
 model that a call activity reaches must define the decisions it calls itself;
 it doesn't borrow them from the calling model or the called one.
 

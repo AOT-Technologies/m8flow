@@ -156,6 +156,34 @@ def model_decision_sources(
     return sources
 
 
+def reject_duplicate_called_decisions(dmn_files: dict[str, str], bpmn_xml: str) -> None:
+    """Publish check: each called decision is defined once across the model's DMN files.
+
+    :func:`model_decision_sources` returns early for models today's path covers,
+    and that path silently uses the first match. Checked at publish only, so a
+    release published before this check still starts.
+    """
+    from m8flow_backend import catalog
+
+    for decision_id in sorted(catalog._called_decision_ids(bpmn_xml)):
+        names = [
+            name
+            for name in sorted(dmn_files)
+            for found in decision_ids(dmn_files[name])
+            if found == decision_id
+        ]
+        files = list(dict.fromkeys(names))
+        if len(files) > 1:
+            raise DecisionSourceError(
+                f"Decision {decision_id!r} is defined in more than one DMN file: "
+                f"{', '.join(files)}"
+            )
+        if len(names) > 1:
+            raise DecisionSourceError(
+                f"Decision {decision_id!r} is defined more than once in {files[0]}"
+            )
+
+
 def _cache_key(
     tenant_id: str,
     model_id: str,
@@ -207,9 +235,18 @@ def release_decision_sources(entry: Any, bpmn_xml: str) -> dict[str, Any] | None
     return _cached(key, lambda: model_decision_sources(dmn_files, bpmn_xml))
 
 
-def publish_decision_sources(entry: Any, bpmn_xml: str) -> dict[str, Any] | None:
-    """Like :func:`release_decision_sources`, with errors shaped for publish."""
+def publish_decision_sources(
+    entry: Any, bpmn_xml: str, *, new_publish: bool = False
+) -> dict[str, Any] | None:
+    """Like :func:`release_decision_sources`, with errors shaped for publish.
+
+    ``new_publish`` also rejects a called decision that is defined more than
+    once. Bootstrap and resume deploy releases that were already published, so
+    they leave it off.
+    """
     try:
+        if new_publish and supported():
+            reject_duplicate_called_decisions(release_dmn_files(entry.contents), bpmn_xml)
         return release_decision_sources(entry, bpmn_xml)
     except DecisionSourceError as exc:
         raise ApiError(
@@ -263,6 +300,7 @@ __all__ = [
     "model_decision_sources",
     "publish_decision_sources",
     "release_decision_sources",
+    "reject_duplicate_called_decisions",
     "release_dmn_files",
     "resolve_decision_sources",
     "supported",

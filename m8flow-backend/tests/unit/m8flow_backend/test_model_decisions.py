@@ -288,6 +288,68 @@ def test_publish_blocks_a_decision_defined_in_two_files(
     assert "more than one DMN file" in blocked.value.message
 
 
+def test_duplicate_check_finds_a_decision_in_two_files() -> None:
+    files = {"a.dmn": ROUTE_DMN, "b.dmn": dmn(("route_decision", "other"))}
+    with pytest.raises(decisions.DecisionSourceError, match="more than one DMN file: a.dmn, b.dmn"):
+        decisions.reject_duplicate_called_decisions(files, bpmn("route_decision"))
+
+
+def test_duplicate_check_finds_a_decision_twice_in_one_file() -> None:
+    files = {"rules.dmn": dmn(("route_decision", "route"), ("route_decision", "again"))}
+    with pytest.raises(decisions.DecisionSourceError, match="more than once in rules.dmn"):
+        decisions.reject_duplicate_called_decisions(files, bpmn("route_decision"))
+
+
+def test_duplicate_check_ignores_decisions_nobody_calls() -> None:
+    files = {"a.dmn": ROUTE_DMN, "b.dmn": dmn(("other", "x"), ("other", "y"))}
+    decisions.reject_duplicate_called_decisions(files, bpmn("route_decision"))
+
+
+SINGLE_PATH_DUPLICATES = [
+    {"decide.bpmn": bpmn("route_decision"), "a.dmn": ROUTE_DMN,
+     "b.dmn": dmn(("route_decision", "other"))},
+    {"decide.bpmn": bpmn("route_decision"),
+     "rules.dmn": dmn(("route_decision", "route"), ("route_decision", "again"))},
+]
+
+
+@needs_core_support
+@pytest.mark.parametrize("files", SINGLE_PATH_DUPLICATES, ids=["two-files", "one-file"])
+def test_publish_blocks_a_duplicate_on_todays_path(
+    db_session, tmp_path, monkeypatch, registry, files
+):
+    """Only route_decision is called, the first decision of its file: today's
+    path. Publish must still refuse to pick one of the definitions silently."""
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    with pytest.raises(ApiError) as blocked:
+        _publish(db_session, tenant, user, "orders/duplicate", files)
+    assert (blocked.value.status_code, blocked.value.error_code) == (
+        422,
+        "invalid_process_model",
+    )
+    assert "route_decision" in blocked.value.message
+
+
+@needs_core_support
+def test_a_release_published_before_the_duplicate_check_still_starts(
+    db_session, tmp_path, monkeypatch, registry
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    with monkeypatch.context() as before_the_check:
+        before_the_check.setattr(
+            decisions, "reject_duplicate_called_decisions", lambda *_args: None
+        )
+        _publish(db_session, tenant, user, "orders/old", SINGLE_PATH_DUPLICATES[0])
+    db_session.expire_all()
+
+    instance = _start(db_session, tenant, user, "orders/old")
+
+    assert instance.status == "complete"
+    assert _instance_data(instance)["route"] == "route_decision"
+
+
 @needs_core_support
 def test_publish_blocks_a_called_decision_with_no_file(
     db_session, tmp_path, monkeypatch, registry

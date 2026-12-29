@@ -790,7 +790,9 @@ def deploy_release(
                     source_bpmn_xml=xml, source_dmn_xml=dmn, bpmn_name=name,
                     process_xml_digest=digest, version_reference=reference,
                     membership_already_scoped=True,
-                    decision_sources=decisions.publish_decision_sources(entry, xml),
+                    decision_sources=decisions.publish_decision_sources(
+                        entry, xml, new_publish=not bootstrap and not resume
+                    ),
                 )
         except Exception as exc:
             if type(exc).__module__.split(".", 1)[0] == "SpiffWorkflow":
