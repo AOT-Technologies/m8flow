@@ -200,6 +200,14 @@ def try_finalize_shared_realm_session(redirect_url: str):
             return None
         g.verified_claims = claims
 
+    from m8flow_backend.integrations.auth.core import AuthService
+
+    # The identifier above comes from the request, so ask the token itself. The
+    # directory is searched by username: for an account from another realm it
+    # would answer for a shared-realm user with the same name.
+    if AuthService(get_auth_provider()).trust_domain(claims) is not TrustDomain.SHARED:
+        return None
+
     from m8flow_backend.services.tenant_service import TenantService
 
     tenant_info = TenantService.check_tenant_exists(tenant_alias)

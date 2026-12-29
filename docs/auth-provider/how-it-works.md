@@ -221,8 +221,8 @@ GET /v1.0/login?tenant=<alias>&tenant_finalization=1&redirect_url=...
 
 `auth.try_finalize_shared_realm_session` then:
 
-1. Re-verifies the current session token. If that fails, it falls back to a
-   normal login.
+1. Re-verifies the current session token. If that fails, or the token isn't from
+   the shared realm, it falls back to a normal login.
 2. Looks up the tenant row (404 `tenant_not_found` if missing).
 3. Gets the user's memberships fresh from the directory
    (`AuthService.directory_memberships_best_effort`, never cached), falling back
