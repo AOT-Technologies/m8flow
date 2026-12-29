@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from m8flow_core.models.user import UserModel
 from m8flow_backend.errors import ApiError
-from m8flow_backend.integrations.auth.base.models import IssuerRef, Membership, VerifiedClaims
+from m8flow_backend.integrations.auth.base.models import IssuerRef, Membership, TenantRef, TrustDomain, VerifiedClaims
 from m8flow_backend.auth.tenant_context import (
     SELECTED_TENANT_COOKIE_NAME,
     get_context_tenant_id,
@@ -199,6 +199,14 @@ def try_finalize_shared_realm_session(redirect_url: str):
             )
             return None
         g.verified_claims = claims
+
+    from m8flow_backend.integrations.auth.core import AuthService
+
+    # The identifier above comes from the request, so ask the token itself. The
+    # directory is searched by username: for an account from another realm it
+    # would answer for a shared-realm user with the same name.
+    if AuthService(get_auth_provider()).trust_domain(claims) is not TrustDomain.SHARED:
+        return None
 
     from m8flow_backend.services.tenant_service import TenantService
 
@@ -489,22 +497,44 @@ def sync_groups_from_token(
     from m8flow_backend.auth import resolve as _resolve
     from m8flow_backend.auth.adapters import ProviderDirectory
     from m8flow_backend.auth.canonicalize import DbTenantRepo
+    from m8flow_backend.integrations.auth import get_auth_provider
+    from m8flow_backend.integrations.auth.core import AuthService
 
     claims = getattr(g, "verified_claims", None)
     if not isinstance(claims, VerifiedClaims):
         return
 
+    tenant_repo = DbTenantRepo()
+    directory_knows_user = AuthService(get_auth_provider()).trust_domain(claims) is TrustDomain.SHARED
+    memberships = claims.memberships
+    if (
+        not memberships
+        and directory_knows_user
+        and identity.has_lane_groups(
+            session, user=user, tenant_id=tenant_repo.canonical_tenant_id(tenant_id) or tenant_id
+        )
+    ):
+        # Leaving their only organization empties the user's token as well. Such
+        # tokens skip the directory, so name the tenant to have it checked, but
+        # only while there is a lane to lose: service accounts never have one.
+        memberships = [Membership(tenant_ref=TenantRef(id=tenant_id))]
+
     active = _resolve.select(
-        memberships=claims.memberships,
+        memberships=memberships,
         roles=frozenset(claims.roles),
         tenant_id=tenant_id,
         username=claims.username or getattr(user, "username", None),
-        directory=ProviderDirectory(issuer=claims.issuer),
-        tenant_repo=DbTenantRepo(),
+        # Tenant binding can sync a second tenant in the same request.
+        directory=request.environ.setdefault("m8flow.directory", ProviderDirectory(issuer=claims.issuer)),
+        tenant_repo=tenant_repo,
         require_lane_groups=True,
+        directory_knows_user=directory_knows_user,
     )
 
-    if not active.group_identifiers and not active.lane_group_identifiers:
+    request.environ["m8flow.synced_tenant_id"] = str(active.tenant_id)
+    # A complete answer with no groups still has to remove the old lanes.
+    groups_complete = active.membership is not None and active.membership.roles_complete
+    if not active.group_identifiers and not active.lane_group_identifiers and not groups_complete:
         return
     identity.sync_groups(
         session,
@@ -518,6 +548,13 @@ def sync_groups_from_token(
         tenant_id=str(active.tenant_id),
         lane_group_identifiers=active.lane_group_identifiers,
     )
+    if groups_complete:
+        identity.prune_lane_groups(
+            session,
+            user=user,
+            tenant_id=str(active.tenant_id),
+            lane_group_identifiers=active.lane_group_identifiers,
+        )
     # sync_groups only creates the UserGroupAssignmentModel row; it never seeds
     # the tenant-qualified group's actual m8flow.yml permissions into the DB.
     # Without this, allow_uri's real DB-grant check (_uri_permitted) has
@@ -555,34 +592,6 @@ def sync_groups_from_token(
                     f"Tenant authorization is not ready; missing lifecycle execute grants: {missing}",
                     503,
                 )
-    # Reconcile on every sync, not only when membership changed: core resolves
-    # lane owners once, when the task materializes, and skips members it can't
-    # place in the tenant then (e.g. a multi-org user whose active org was
-    # another tenant). Their membership doesn't change when they return, so a
-    # change-gated reconcile would orphan the task for good. The core
-    # call is idempotent and only adds potential-owner rows, never claims.
-    # ponytail: ~2 SELECTs + savepoint per authenticated request; if it shows in
-    # profiles, cache a per-(user, tenant) "nothing to reconcile" result for N
-    # seconds. Don't gate on "task has no owners": partially assigned lanes must heal too.
-    from m8flow_backend import workflow
-
-    try:
-        # Reconciliation is best-effort. Keep it in a savepoint so a
-        # transient task-assignment failure cannot abort authentication or
-        # roll back the group synchronization performed above.
-        with session.begin_nested():
-            workflow.reconcile_pending_tasks_for_user(
-                session,
-                tenant_id=str(active.tenant_id),
-                user_id=user.id,
-            )
-    except Exception:
-        logger.warning(
-            "Pending-task reconciliation failed for user %s in tenant %s",
-            user.id,
-            active.tenant_id,
-            exc_info=True,
-        )
     session.flush()
     try:
         session.expire(user, ["groups"])

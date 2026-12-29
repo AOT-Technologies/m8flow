@@ -75,10 +75,11 @@ class Membership:
     tenant_ref: TenantRef
     roles: list[str] = field(default_factory=list)
     groups: list[str] = field(default_factory=list)
-    # True only when the issuer asserts ``roles``/``groups`` are the user's
-    # *complete* set for this tenant. Defaults to False: a membership read
-    # from a token is never treated as authoritative for RBAC unless the
-    # provider explicitly says so (AGENTS.md multi-org rule).
+    # True only when the issuer or directory asserts ``roles``/``groups`` are the
+    # user's *complete* set for this tenant; lane groups missing from it are
+    # removed. Defaults to False: a membership read from a token is never treated
+    # as authoritative for RBAC unless the provider explicitly says so
+    # (AGENTS.md multi-org rule).
     roles_complete: bool = False
 
 

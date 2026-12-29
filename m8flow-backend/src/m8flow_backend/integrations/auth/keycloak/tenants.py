@@ -10,6 +10,7 @@ Group/role mutations live in ``groups.py``; HTTP plumbing lives in
 from __future__ import annotations
 
 import logging
+from itertools import count
 from typing import Any
 
 from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, TenantNotFound, UserNotFound
@@ -19,6 +20,8 @@ from m8flow_backend.integrations.auth.keycloak.settings import shared_realm_name
 from m8flow_backend.integrations.auth.keycloak.directory import fetch_user_representation, user_from_representation
 
 logger = logging.getLogger(__name__)
+
+_MEMBER_GROUPS_PAGE_SIZE = 100
 
 
 def tenant_from_representation(payload: dict[str, Any]) -> Tenant:
@@ -51,19 +54,25 @@ def fetch_member_group_representations(
         raise ValueError("member_id is required")
     normalized_org = str(organization_id).strip()
     normalized_member = str(member_id).strip()
-    payload = KeycloakAdminClient(admin_token=admin_token).get(
-        shared_realm_name(),
-        "organizations",
-        normalized_org,
-        "members",
-        normalized_member,
-        "groups",
-        params={"briefRepresentation": "true", "max": 100},
-        context=f"list groups for member {normalized_member!r}",
-    ).json()
-    if not isinstance(payload, list):
-        return []
-    return [item for item in payload if isinstance(item, dict)]
+    client = KeycloakAdminClient(admin_token=admin_token)
+    groups: list[dict[str, Any]] = []
+    for first in count(0, _MEMBER_GROUPS_PAGE_SIZE):
+        page = client.get(
+            shared_realm_name(),
+            "organizations",
+            normalized_org,
+            "members",
+            normalized_member,
+            "groups",
+            params={"briefRepresentation": "true", "first": first, "max": _MEMBER_GROUPS_PAGE_SIZE},
+            context=f"list groups for member {normalized_member!r}",
+        ).json()
+        if not isinstance(page, list):
+            raise ProviderUnavailable("Directory returned an unexpected member-groups payload")
+        groups.extend(item for item in page if isinstance(item, dict))
+        if len(page) < _MEMBER_GROUPS_PAGE_SIZE:
+            break
+    return groups
 
 
 def _membership_with_directory_groups(
@@ -101,7 +110,12 @@ def _membership_with_directory_groups(
             if role not in seen:
                 seen.add(role)
                 roles.append(role)
-    return Membership(tenant_ref=tenant.ref, roles=list(roles), groups=group_names)
+    return Membership(
+        tenant_ref=tenant.ref,
+        roles=list(roles),
+        groups=group_names,
+        roles_complete=True,
+    )
 
 
 def _shared_realm_segments(*segments: str) -> tuple[str, ...]:
@@ -412,21 +426,19 @@ def list_user_organization_representations(
     normalized_user_id = str(user_id).strip()
     normalized_realm = str(realm).strip() if realm and str(realm).strip() else shared_realm_name()
     # Keycloak 26+ lists a user's orgs at organizations/members/{id}/organizations,
-    # not users/{id}/organizations (that path 404s and was treated as zero-org).
-    response = KeycloakAdminClient(admin_token=admin_token).get(
+    # not users/{id}/organizations. A user without any gets an empty list; a 404
+    # means organizations are off or the user is unknown, which must not look like
+    # the user left every tenant.
+    payload = KeycloakAdminClient(admin_token=admin_token).get(
         normalized_realm,
         "organizations",
         "members",
         normalized_user_id,
         "organizations",
-        tolerate=(404,),
         context=f"list tenants for user {normalized_user_id!r}",
-    )
-    if response.status_code == 404:
-        return []
-    payload = response.json()
+    ).json()
     if not isinstance(payload, list):
-        return []
+        raise ProviderUnavailable("Directory returned an unexpected organizations payload")
     return [item for item in payload if isinstance(item, dict)]
 
 

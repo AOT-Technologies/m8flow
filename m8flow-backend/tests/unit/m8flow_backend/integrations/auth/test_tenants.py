@@ -198,16 +198,57 @@ def test_list_memberships_for_username(monkeypatch):
     assert memberships[0].groups == ["Designers"]
 
 
-def test_list_memberships_for_username_empty_when_directory_has_no_orgs(monkeypatch):
-    member_orgs_url = f"{ORGS_URL}/members/u1/organizations"
-
+def _directory_with_organizations(monkeypatch, response):
     def fake_get(url, params=None, headers=None, timeout=None):
         if url == USERS_URL:
             return _FakeResponse([_ada()])
-        if url == member_orgs_url:
-            return _FakeResponse([], status_code=404)
+        if url == f"{ORGS_URL}/members/u1/organizations":
+            return response
         raise AssertionError(url)
 
     monkeypatch.setattr("m8flow_backend.integrations.auth.keycloak.admin_client.requests.get", fake_get)
-    memberships = KeycloakAuthProvider().list_memberships(username="ada")
-    assert memberships == []
+
+
+def test_list_memberships_for_username_empty_when_directory_has_no_orgs(monkeypatch):
+    _directory_with_organizations(monkeypatch, _FakeResponse([]))
+    assert KeycloakAuthProvider().list_memberships(username="ada") == []
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        _FakeResponse({"errorMessage": "Organizations not enabled for this realm."}, status_code=404),
+        _FakeResponse({"error": "unexpected"}),
+    ],
+)
+def test_an_unusable_organization_answer_is_not_an_empty_list(monkeypatch, response):
+    """An empty list means the user left every organization and removes their lanes."""
+    _directory_with_organizations(monkeypatch, response)
+    with pytest.raises(ProviderUnavailable):
+        KeycloakAuthProvider().list_memberships(username="ada")
+
+
+@pytest.mark.parametrize(
+    ("payload", "complete"),
+    [
+        ([{"name": "Designers"}], True),
+        ([], True),
+        ([{"name": f"Team {i}"} for i in range(200)], True),
+        ([{"name": f"Team {i}"} for i in range(230)], True),
+        ({"error": "unexpected"}, False),
+    ],
+)
+def test_member_groups_are_complete_only_when_the_whole_list_was_read(monkeypatch, payload, complete):
+    def fake_get(url, params=None, headers=None, timeout=None):
+        if url == USERS_URL:
+            return _FakeResponse([_ada()])
+        if url == f"{ORGS_URL}/members/u1/organizations":
+            return _FakeResponse([_acme()])
+        if isinstance(payload, list):
+            return _FakeResponse(payload[params["first"] :][: params["max"]])
+        return _FakeResponse(payload)
+
+    monkeypatch.setattr("m8flow_backend.integrations.auth.keycloak.admin_client.requests.get", fake_get)
+    [membership] = KeycloakAuthProvider().list_memberships(username="ada")
+    assert membership.roles_complete is complete
+    assert membership.groups == ([group["name"] for group in payload] if complete else [])

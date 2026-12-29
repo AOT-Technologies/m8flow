@@ -103,6 +103,7 @@ sequenceDiagram
     B->>BIND: (same request) bind tenant
     BIND->>BIND: cookie if it matches claims, else token tenant, else header, else cookie fallback, else fail closed
     BIND->>DB: SET RLS tenant
+    BIND->>DB: sync groups if another tenant was bound, then add and remove lane tasks
 ```
 
 ### Verification
@@ -132,18 +133,33 @@ for the chosen tenant. The rule lives in `integrations/auth/core/membership.py`:
 1. Match a token membership to the tenant by id, alias, name or canonical
    tenant row.
 2. Decide whether it needs enrichment:
-   - no token memberships at all: no enrichment;
+   - no token memberships at all: no enrichment, unless the user still holds a
+     lane group in this tenant (leaving their only organization empties the
+     token too);
    - no membership for this tenant: enrich;
-   - lanes are needed and the membership has no `groups`: enrich (request-time
-     sync always needs lanes);
+   - lanes are needed, unless the membership is `roles_complete` and has
+     `groups`: enrich (request-time sync always needs lanes);
    - the membership has neither roles nor groups, and is not `roles_complete`:
      enrich.
 3. To enrich, call the provider's `list_memberships(username)` through
-   `ProviderDirectory` and take that tenant's entry. If the directory fails,
-   keep the token's membership (best effort).
+   `ProviderDirectory` and take that tenant's entry. If the directory answers
+   without that tenant, the user has left it: use an empty, `roles_complete`
+   membership. If the directory fails, keep the token's roles but not its lane
+   groups, because an old token still lists the lanes its user has left. The
+   token is kept as it is when the provider has no directory
+   (`CapabilityNotSupported`). A user from a realm other than the shared one may
+   only share a username with the person found. For them, the directory is asked
+   only about a tenant their token names, the answer never counts as complete,
+   and the token is kept when the tenant isn't found or the directory fails.
 4. Map neutral roles to tenant-qualified groups (`<tenant-id>:<role>`), add
    `super-admin` if it is in the top-level `roles`, and map `groups` to BPMN
    lane groups.
+5. If the membership is `roles_complete`, remove the user from this tenant's
+   lane groups that are not in `groups`. A token kept because the directory
+   failed never counts as complete, so an outage removes nothing. With the
+   membership cache described next, a change made directly in the identity
+   provider takes effect after up to the cache time (at most 60 seconds), not on
+   the next request.
 
 Keycloak's mapper emits the active organization **without groups**, so step 2
 usually triggers a directory call on each request. Set
@@ -205,8 +221,8 @@ GET /v1.0/login?tenant=<alias>&tenant_finalization=1&redirect_url=...
 
 `auth.try_finalize_shared_realm_session` then:
 
-1. Re-verifies the current session token. If that fails, it falls back to a
-   normal login.
+1. Re-verifies the current session token. If that fails, or the token isn't from
+   the shared realm, it falls back to a normal login.
 2. Looks up the tenant row (404 `tenant_not_found` if missing).
 3. Gets the user's memberships fresh from the directory
    (`AuthService.directory_memberships_best_effort`, never cached), falling back

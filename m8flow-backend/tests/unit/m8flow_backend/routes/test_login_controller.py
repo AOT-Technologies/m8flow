@@ -850,6 +850,51 @@ def test_tenant_finalization_falls_back_when_session_lacks_organizations(client,
     assert parsed.path.endswith("/protocol/openid-connect/auth")
 
 
+def test_tenant_finalization_refuses_a_session_from_another_realm(client, db_session, monkeypatch):
+    """The directory is searched by username, so it would answer for a namesake."""
+    from sqlalchemy import select
+
+    from m8flow_backend import identity
+    from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
+    from m8flow_backend.integrations.auth.base.models import Membership, TenantRef, TrustDomain
+    from m8flow_backend.integrations.auth.keycloak.settings import shared_realm_name
+    from m8flow_core.models.user import UserModel
+
+    identity.ensure_tenant(db_session, tenant_id="t1", slug="t1", name="Tenant 1")
+    token = _finalization_token(username="editor", organizations={"acme": {"id": "acme"}})
+    user = identity.ensure_user(
+        db_session, username="editor", service="https://example.test/realms/m8flow", service_id="editor"
+    )
+    identity.sync_lane_groups(db_session, user=user, tenant_id="t1", lane_group_identifiers=["Submitters"])
+    db_session.commit()
+    namesake = Membership(
+        tenant_ref=TenantRef(id="t1", alias="t1"), roles=["editor"], groups=["Designers"], roles_complete=True
+    )
+    provider = _DirectoryProvider([namesake])
+    provider.trust_domain = lambda _claims: TrustDomain.TENANT
+    monkeypatch.setattr("m8flow_backend.integrations.auth.get_auth_provider", lambda: provider)
+    client.set_cookie("access_token", token)
+
+    response = client.get(
+        "/v1.0/login",
+        query_string={
+            "redirect_url": "http://localhost:6853/",
+            "tenant": "t1",
+            "tenant_finalization": "1",
+            "authentication_identifier": shared_realm_name(),
+        },
+    )
+
+    assert response.status_code == 302
+    assert "/protocol/openid-connect/auth" in response.headers["Location"]
+    assert not any(
+        header.startswith(f"{SELECTED_TENANT_COOKIE_NAME}=t1") for header in response.headers.getlist("Set-Cookie")
+    )
+    db_session.expire_all()
+    user = db_session.scalars(select(UserModel).where(UserModel.username == "editor")).one()
+    assert {group.identifier for group in user.groups} == {"t1:Submitters"}
+
+
 def test_tenant_finalization_not_found_when_tenant_missing(client, db_session, monkeypatch):
     from m8flow_backend.integrations.auth.keycloak.settings import shared_realm_name
 
