@@ -359,11 +359,16 @@ export default function TaskReviewDetailPage() {
     setErrors({});
 
     // Only the form's own fields: posting other process values back could undo a
-    // newer value from a parallel branch.
-    const fields = (detail.form.schema as JsonSchema).properties ?? {};
+    // newer value from a parallel branch. The same goes for a read-only value the
+    // process already has, unless it is required: the server refuses the task without it.
+    const schema = detail.form.schema as JsonSchema;
+    const fields = schema.properties ?? {};
+    const required = schema.required ?? [];
+    const isPosted = (key: string) =>
+      key in formValues && (!fields[key].readOnly || required.includes(key) || !(key in detail.form.values));
     const payload: SubmitTaskReviewPayload = {
       ...Object.fromEntries(
-        Object.keys(fields).filter((key) => key in formValues).map((key) => [key, formValues[key]]),
+        Object.keys(fields).filter(isPosted).map((key) => [key, formValues[key]]),
       ),
       ...(outcome !== undefined ? { outcome } : {}),
     };

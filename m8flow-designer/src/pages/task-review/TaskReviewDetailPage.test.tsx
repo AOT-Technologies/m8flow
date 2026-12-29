@@ -355,7 +355,7 @@ describe('TaskReviewDetailPage', () => {
           schema: {
             type: 'object',
             properties: {
-              amount: { type: 'number', title: 'Amount', readOnly: true },
+              amount: { type: 'number', title: 'Amount' },
               urgent: { type: 'boolean', title: 'Urgent' },
               reference: { type: 'string', title: 'Reference' },
             },
@@ -379,6 +379,41 @@ describe('TaskReviewDetailPage', () => {
         amount: 1500,
         urgent: false,
         reference: '007',
+      }),
+    );
+  });
+
+  it('leaves out read-only values the process already has, unless they are required', async () => {
+    mockFetch.mockResolvedValue(
+      mockDetail({
+        form: {
+          schema: {
+            type: 'object',
+            required: ['requester'],
+            properties: {
+              amount: { type: 'number', title: 'Amount', readOnly: true },
+              requester: { type: 'string', title: 'Requester', readOnly: true },
+              currency: { type: 'string', title: 'Currency', readOnly: true, default: 'CAD' },
+              remark: { type: 'string', title: 'Remark' },
+            },
+          },
+          ui_schema: null,
+          values: { amount: 100, requester: 'Sam', remark: 'ok' },
+        },
+        outcomes: [],
+      }),
+    );
+    mockSubmit.mockResolvedValue({ process_instance_id: 210, status: 'complete' });
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Work From Home Request' });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() =>
+      expect(mockSubmit).toHaveBeenCalledWith(42, 'submit-claimed', {
+        requester: 'Sam',
+        currency: 'CAD',
+        remark: 'ok',
       }),
     );
   });

@@ -36,7 +36,7 @@ after you upgrade.
 
 * Start `variables` are no longer limited to 253 characters each.
 
-* The designer posts only the fields of the task's form, not every process value.
+* The designer posts only the fields of the task's form, not every process value. It leaves out a read-only value the process already has, unless the field is required. Read-only checkboxes and sections can no longer be edited.
 
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
 
