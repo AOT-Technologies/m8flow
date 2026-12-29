@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="business_key_key_is_read_only_definitions" targetNamespace="urn:m8flow:examples:business-key">
+  <bpmn:process id="business_key_key_is_read_only" name="Key is read-only" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:scriptTask id="ChangeKey" name="Try to change the key" scriptFormat="python">
+      <bpmn:script>business_key = "CHANGED"</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:scriptTask id="ReadKeyAgain" name="Read the key again" scriptFormat="python">
+      <bpmn:script>key_after_change = business_key</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="CheckKey" name="Check the key" />
+    <bpmn:endEvent id="OrderDone" name="Order done" />
+    <bpmn:sequenceFlow id="OrderReceived_to_ChangeKey" sourceRef="OrderReceived" targetRef="ChangeKey" />
+    <bpmn:sequenceFlow id="ChangeKey_to_ReadKeyAgain" sourceRef="ChangeKey" targetRef="ReadKeyAgain" />
+    <bpmn:sequenceFlow id="ReadKeyAgain_to_CheckKey" sourceRef="ReadKeyAgain" targetRef="CheckKey" />
+    <bpmn:sequenceFlow id="CheckKey_to_OrderDone" sourceRef="CheckKey" targetRef="OrderDone" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="business_key_key_is_read_only_diagram">
+    <bpmndi:BPMNPlane id="business_key_key_is_read_only_plane" bpmnElement="business_key_key_is_read_only">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ChangeKey_di" bpmnElement="ChangeKey"><dc:Bounds x="280" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReadKeyAgain_di" bpmnElement="ReadKeyAgain"><dc:Bounds x="430" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckKey_di" bpmnElement="CheckKey"><dc:Bounds x="580" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderDone_di" bpmnElement="OrderDone"><dc:Bounds x="762" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_ChangeKey_di" bpmnElement="OrderReceived_to_ChangeKey"><di:waypoint x="198" y="160" /><di:waypoint x="280" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ChangeKey_to_ReadKeyAgain_di" bpmnElement="ChangeKey_to_ReadKeyAgain"><di:waypoint x="380" y="160" /><di:waypoint x="430" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReadKeyAgain_to_CheckKey_di" bpmnElement="ReadKeyAgain_to_CheckKey"><di:waypoint x="530" y="160" /><di:waypoint x="580" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckKey_to_OrderDone_di" bpmnElement="CheckKey_to_OrderDone"><di:waypoint x="680" y="160" /><di:waypoint x="762" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -61,7 +61,9 @@ def _login_user_without_task_grant(client, db_session, *, username: str, tenant_
     return user, token
 
 
-def _seed_instance(db_session, *, tenant_id: str, initiator_id: int, status: str = "user_input_required"):
+def _seed_instance(
+    db_session, *, tenant_id: str, initiator_id: int, status: str = "user_input_required", business_key: str | None = None
+):
     from m8flow_core.models.process_instance import ProcessInstanceModel
 
     now = int(time.time())
@@ -76,6 +78,7 @@ def _seed_instance(db_session, *, tenant_id: str, initiator_id: int, status: str
         last_milestone_bpmn_name="Manager Review",
         created_at=datetime.fromtimestamp(now, UTC),
         updated_at=datetime.fromtimestamp(now, UTC),
+        business_key=business_key,
     )
     db_session.add(instance)
     db_session.flush()
@@ -1976,6 +1979,46 @@ def test_v2_count_matches_search_totals_per_query_in_request_order(client, db_se
             "/v2.0/m8flow/task-review/count", headers=headers, json={"queries": [{"id": bad_id}]}
         )
         assert response.status_code == 400, bad_id
+
+
+def test_v2_search_and_count_filter_by_business_key(client, db_session):
+    user, token = _login_user(
+        client, db_session, username="key-reviewer", groups=["t1:reviewer"], tenant_id="t1"
+    )
+    other, _ = _login_user(
+        client, db_session, username="key-other", groups=["t1:reviewer"], tenant_id="t1"
+    )
+
+    def task(key, assignee):
+        instance = _seed_instance(db_session, tenant_id="t1", initiator_id=user.id, business_key=key)
+        return _seed_pending_task(
+            db_session, tenant_id="t1", process_instance_id=instance.id, assignee_user_id=assignee.id
+        ).id
+
+    keyed, longer, keyless = (task(key, user) for key in ("ORD-1001", "ORD-10011", None))
+    task("ORD-2002", other)  # another reviewer's task stays out of reach, whatever the key
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    def search(filters):
+        response = client.post("/v2.0/m8flow/task-review/search", headers=headers, json={"filters": filters})
+        assert response.status_code == 200, response.get_json()
+        return {row["id"]: row["businessKey"] for row in response.get_json()["results"]}
+
+    expected = [
+        ({}, {keyed: "ORD-1001", longer: "ORD-10011", keyless: None}),
+        ({"businessKey": "ORD-1001"}, {keyed: "ORD-1001"}),
+        ({"businessKey": " ORD-1001 "}, {keyed: "ORD-1001"}),
+        ({"businessKey": "ORD-100"}, {}),
+        ({"businessKey": " "}, {}),
+        ({"businessKey": "ORD-2002"}, {}),
+    ]
+    for filters, rows in expected:
+        assert search(filters) == rows, filters
+    response = client.post("/v2.0/m8flow/task-review/count", headers=headers, json={
+        "queries": [{"id": i, "filters": filters} for i, (filters, _rows) in enumerate(expected)],
+    })
+    assert [row["count"] for row in response.get_json()["counts"]] == [len(rows) for _filters, rows in expected]
 
 
 def test_v2_count_reuses_inbox_permission_and_admin_tenant_rules(client, db_session):

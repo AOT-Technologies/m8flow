@@ -77,6 +77,25 @@ def test_a_signed_trigger_verifies_and_any_signed_change_breaks_it():
     assert not NatsTokenService.verify_trigger({k: v for k, v in event.items() if k != "signature"})
 
 
+def test_a_business_key_is_signed_only_when_the_event_has_one():
+    event = {
+        "id": "e1", "tenant_id": "t1", "tenant_slug": "acme", "process_identifier": "g/m", "api_key_id": "k1",
+        "payload": {"amount": 1}, "reply_to": "_INBOX.m8flow.e1", "issued_at": 1_800_000_000,
+    }
+    # Keyless events queued by an older backend must stay valid: their signature is fixed.
+    keyless = "58960d068257bee55ba4229632a03ccb5f8aa4841ce1da09788546f3613dea50"
+    assert NatsTokenService._trigger_signature(event, "x" * 32) == keyless
+    assert NatsTokenService._trigger_signature({**event, "business_key": None}, "x" * 32) == keyless
+
+    signed = {**event, "business_key": "ORD-1001"}
+    signed["signature"] = NatsTokenService.sign_trigger(signed)
+    assert NatsTokenService.verify_trigger(signed)
+    assert not NatsTokenService.verify_trigger({**signed, "business_key": "ORD-1002"})
+    assert not NatsTokenService.verify_trigger({k: v for k, v in signed.items() if k != "business_key"})
+    event["signature"] = NatsTokenService.sign_trigger(event)
+    assert not NatsTokenService.verify_trigger({**event, "business_key": "ORD-1001"})
+
+
 @pytest.mark.parametrize(
     "salt", [None, "m8flow_default_salt", "changeme_nats_salt", "my-random-salt-string", "x" * 31]
 )

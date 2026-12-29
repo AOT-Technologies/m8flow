@@ -1416,7 +1416,7 @@ def _import_definition(db_session, *, tenant_id: str, user_id: int, model_id: st
     db_session.commit()
 
 
-@pytest.fixture(params=["designer", "thin"])
+@pytest.fixture(params=["designer", "v2", "thin"])
 def start_invoice(request, client):
     def post(headers, **options):
         if request.param == "thin":
@@ -1425,8 +1425,9 @@ def start_invoice(request, client):
                 headers=headers,
                 json={"process_model_identifier": "finance/invoice-approval", **options},
             )
+        version = "v2.0" if request.param == "v2" else "v1.0"
         return client.post(
-            "/v1.0/m8flow/process-models/finance:invoice-approval/start",
+            f"/{version}/m8flow/process-models/finance:invoice-approval/start",
             headers=headers,
             json=options or None,
         )
@@ -1463,6 +1464,160 @@ def test_editor_starts_process_instance(start_invoice, db_session, client, tmp_p
     assert instance is not None
     assert instance.m8f_tenant_id == "t1"
     assert instance.process_model_identifier == "finance/invoice-approval"
+
+
+_BUSINESS_KEY_HEADER = "X-M8FLOW-Business-Key"
+
+
+def _invoice_starter(client, db_session, tmp_path, monkeypatch, *, tenant_id="t1", xml=None):
+    """Request headers of an editor whose tenant has a startable invoice model."""
+    from m8flow_backend import catalog
+
+    _seed_catalog(tmp_path, monkeypatch, tenant_id=tenant_id)
+    user, token = _login_user(
+        client, db_session, username=f"starter-{tenant_id}", groups=[f"{tenant_id}:editor"],
+        tenant_id=tenant_id, v1_role="admin",
+    )
+    catalog.save(
+        db_session, path="finance/invoice-approval", xml=xml or VALID_BPMN.read_text(encoding="utf-8"),
+        tenant_id=tenant_id, user_id=user.id,
+    )
+    db_session.commit()
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _instance_count(db_session) -> int:
+    from sqlalchemy import func, select
+
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    return db_session.scalar(select(func.count()).select_from(ProcessInstanceModel))
+
+
+def _terminate(client, headers, instance_id):
+    response = client.post(f"/v1.0/m8flow/process-instances/{instance_id}/terminate", headers=headers)
+    assert response.status_code == 200, response.get_json()
+
+
+def test_same_business_key_starts_one_instance(start_invoice, client, db_session, tmp_path, monkeypatch):
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch)
+
+    first = start_invoice(headers, businessKey="ORD-1001")
+    assert first.status_code == 201, first.get_json()
+    assert first.get_json()["businessKey"] == "ORD-1001"
+
+    second = start_invoice(headers, businessKey=" ORD-1001 ")
+    assert second.status_code == 409
+    assert second.get_json() == {
+        "error_code": "duplicate_business_key",
+        "message": "An active instance of finance:invoice-approval already has business key ORD-1001",
+        "processInstanceId": first.get_json()["id"],
+        "status": first.get_json()["status"],
+    }
+    assert _instance_count(db_session) == 1
+
+    # Another key is another application, and a finished instance frees its key.
+    assert start_invoice(headers, businessKey="ORD-1002").status_code == 201
+    _terminate(client, headers, first.get_json()["id"])
+    restarted = start_invoice(headers, businessKey="ORD-1001")
+    assert restarted.status_code == 201, restarted.get_json()
+    assert restarted.get_json()["id"] != first.get_json()["id"]
+
+
+@pytest.mark.parametrize("body_key", [None, " ORD-1001"], ids=["header-only", "same-in-body"])
+def test_business_key_header_starts_with_that_key(start_invoice, client, db_session, tmp_path, monkeypatch, body_key):
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch)
+    options = {} if body_key is None else {"businessKey": body_key}
+
+    response = start_invoice({**headers, _BUSINESS_KEY_HEADER: "ORD-1001"}, **options)
+
+    assert response.status_code == 201, response.get_json()
+    assert response.get_json()["businessKey"] == "ORD-1001"
+    assert start_invoice(headers, businessKey="ORD-1001").status_code == 409
+
+
+def test_business_key_header_must_be_ascii(client, db_session, tmp_path, monkeypatch):
+    """HTTP servers read header bytes as Latin-1, so this would store another key than the body does."""
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch)
+    response = client.post(
+        "/v1.0/m8flow/process-models/finance:invoice-approval/start",
+        headers={**headers, _BUSINESS_KEY_HEADER: "ÖRD-1001".encode()},
+    )
+    assert response.status_code == 400
+    assert response.get_json()["error_code"] == "validation_error"
+    assert _instance_count(db_session) == 0
+
+
+def test_different_keys_in_header_and_body_are_rejected(start_invoice, client, db_session, tmp_path, monkeypatch):
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch)
+
+    response = start_invoice({**headers, _BUSINESS_KEY_HEADER: "ORD-1001"}, businessKey="ORD-1002")
+
+    assert response.status_code == 400
+    assert response.get_json()["error_code"] == "business_key_conflict"
+    assert _instance_count(db_session) == 0
+
+
+@pytest.mark.parametrize("sent_in", ["header", "body"])
+@pytest.mark.parametrize("key", ["", "   ", "k" * 256], ids=["empty", "blank", "too-long"])
+def test_invalid_business_key_is_rejected(start_invoice, client, db_session, tmp_path, monkeypatch, key, sent_in):
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch)
+
+    if sent_in == "header":
+        response = start_invoice({**headers, _BUSINESS_KEY_HEADER: key})
+    else:
+        response = start_invoice(headers, businessKey=key)
+
+    assert response.status_code == 400
+    assert response.get_json()["error_code"] == "validation_error"
+    assert _instance_count(db_session) == 0
+
+
+@pytest.mark.parametrize("options", [{}, {"businessKey": None}], ids=["omitted", "null"])
+def test_starts_without_a_business_key_do_not_collide(
+    start_invoice, client, db_session, tmp_path, monkeypatch, options
+):
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch)
+
+    responses = [start_invoice(headers, **options) for _ in range(2)]
+
+    assert [response.status_code for response in responses] == [201, 201]
+    assert all("businessKey" not in response.get_json() for response in responses)
+    assert _instance_count(db_session) == 2
+
+
+def test_business_key_is_separate_for_each_tenant(start_invoice, client, db_session, tmp_path, monkeypatch):
+    for tenant_id in ("t1", "t2"):
+        headers = _invoice_starter(client, db_session, tmp_path, monkeypatch, tenant_id=tenant_id)
+        response = start_invoice(headers, businessKey="ORD-1001")
+        assert response.status_code == 201, response.get_json()
+
+
+def test_failed_first_start_keeps_its_business_key_until_terminated(client, db_session, tmp_path, monkeypatch):
+    from sqlalchemy import select
+
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    failing = VALID_BPMN.with_name("failing_script_start.bpmn").read_text(encoding="utf-8")
+    headers = _invoice_starter(client, db_session, tmp_path, monkeypatch, xml=failing)
+
+    def start():
+        return client.post(
+            "/v1.0/m8flow/process-models/finance:invoice-approval/start",
+            headers=headers,
+            json={"businessKey": "ORD-1001"},
+        )
+
+    assert start().status_code == 422
+    instance_id = db_session.scalars(select(ProcessInstanceModel.id)).one()
+
+    duplicate = start()
+    assert duplicate.status_code == 409
+    assert duplicate.get_json()["processInstanceId"] == instance_id
+
+    _terminate(client, headers, instance_id)
+    assert start().status_code == 422  # the key is free: this is a new instance, which fails the same way
+    assert _instance_count(db_session) == 2
 
 
 @pytest.mark.parametrize("process_ref", ["foreign:Order", "unbound:Order", "Missing", "Order", ""])
@@ -1708,7 +1863,9 @@ def test_v1_start_collaboration_contract(client, db_session, monkeypatch, option
         client, db_session, username="collaboration-editor", groups=["t1:editor"], tenant_id="t1", v1_role="admin"
     )
     start = Mock(
-        return_value=SimpleNamespace(id=123, status="running", collaboration_correlation_key=response_key)
+        return_value=SimpleNamespace(
+            id=123, status="running", collaboration_correlation_key=response_key, business_key=None
+        )
     )
     if response_key is None:
         start.side_effect = ApiError("collaboration_participant_required", "Choose a BPMN participant to start.", 400)
@@ -1728,6 +1885,7 @@ def test_v1_start_collaboration_contract(client, db_session, monkeypatch, option
         "submission_metadata": None,
         "bpmn_process_id": options.get("bpmn_process_id"),
         "collaboration_correlation_key": options.get("collaboration_correlation_key"),
+        "business_key": None,
     }
     if response_key is None:
         assert response.status_code == 400, response.get_json()

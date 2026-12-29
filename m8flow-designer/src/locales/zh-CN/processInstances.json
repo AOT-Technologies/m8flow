@@ -5,6 +5,7 @@
   "loadTasksError": "无法加载任务",
   "fields": {
     "id": "ID",
+    "businessKey": "业务键",
     "started": "开始时间",
     "startedBy": "启动者",
     "task": "任务",
@@ -27,7 +28,7 @@
     "notStarted": "未开始"
   },
   "list": {
-    "searchPlaceholder": "按流程模型搜索",
+    "searchPlaceholder": "按模型或业务键搜索",
     "searchLabel": "搜索流程实例",
     "resultCount_one": "{{count}} 个实例",
     "resultCount_other": "{{count}} 个实例",

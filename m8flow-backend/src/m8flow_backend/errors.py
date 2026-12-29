@@ -10,6 +10,7 @@ from m8flow_core import api
 from m8flow_core.errors import (
     AuthorizationError,
     BpmnCoreError,
+    DuplicateBusinessKeyError,
     InvalidStateError,
     NotFoundError,
     ServiceTaskExecutionError,
@@ -29,6 +30,7 @@ class ApiError(Exception):
         task_submitted: bool | None = None,
         automatic_step_error_message: str | None = None,
         process_instance_id: int | None = None,
+        details: dict[str, str | int] | None = None,
     ) -> None:
         super().__init__(message)
         # Versioned ErrorData schemas define `additionalProperties: string`; checked here
@@ -46,6 +48,8 @@ class ApiError(Exception):
         self.task_submitted = task_submitted
         self.automatic_step_error_message = automatic_step_error_message
         self.process_instance_id = process_instance_id
+        # Extra response fields that belong to this error code.
+        self.details = details or {}
 
     def to_dict(self) -> dict[str, Any]:
         body: dict[str, Any] = {"error_code": self.error_code, "message": self.message}
@@ -57,7 +61,7 @@ class ApiError(Exception):
             body["automatic_step_error_message"] = self.automatic_step_error_message
         if self.process_instance_id is not None:
             body["process_instance_id"] = self.process_instance_id
-        return body
+        return {**body, **self.details}
 
 
 def map_bpmn_error(exc: BpmnCoreError) -> ApiError:
@@ -69,6 +73,14 @@ def map_bpmn_error(exc: BpmnCoreError) -> ApiError:
         return ApiError("permission_denied", str(exc), 403)
     if isinstance(exc, NotFoundError):
         return ApiError("not_found", str(exc), 404)
+    if isinstance(exc, DuplicateBusinessKeyError):
+        model_id = exc.process_model_identifier.replace("/", ":")
+        return ApiError(
+            "duplicate_business_key",
+            f"An active instance of {model_id} already has business key {exc.business_key}",
+            409,
+            details={"processInstanceId": exc.process_instance_id, "status": exc.status},
+        )
     if isinstance(exc, InvalidStateError):
         return ApiError("invalid_state", str(exc), 409)
     if isinstance(exc, StartConditionNotMetError):

@@ -270,6 +270,7 @@ def search_task_review(body: dict):
             "process_model_identifier": row.process_instance.process_model_identifier,
             "process_model_display_name": row.process_model_display_name,
             "process_instance_id": row.process_instance_id,
+            "businessKey": row.process_instance.business_key,
             "submitted_by": initiators.get(row.process_instance_id),
             "status": row.task_status,
             "created_at": _iso_datetime(row.created_at),

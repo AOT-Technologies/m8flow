@@ -5,6 +5,7 @@
   "loadTasksError": "Tehtävien lataaminen epäonnistui",
   "fields": {
     "id": "ID",
+    "businessKey": "Liiketoiminta-avain",
     "started": "Aloitettu",
     "startedBy": "Aloittaja",
     "task": "Tehtävä",
@@ -27,7 +28,7 @@
     "notStarted": "Ei aloitettu"
   },
   "list": {
-    "searchPlaceholder": "Hae prosessimallin perusteella",
+    "searchPlaceholder": "Hae mallin tai liiketoiminta-avaimen mukaan",
     "searchLabel": "Hae prosessi-instansseja",
     "resultCount_one": "{{count}} instanssi",
     "resultCount_other": "{{count}} instanssia",

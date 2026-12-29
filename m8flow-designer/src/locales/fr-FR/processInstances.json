@@ -5,6 +5,7 @@
   "loadTasksError": "Impossible de charger les tâches",
   "fields": {
     "id": "ID",
+    "businessKey": "Clé métier",
     "started": "Démarrage",
     "startedBy": "Démarrée par",
     "task": "Tâche",
@@ -27,7 +28,7 @@
     "notStarted": "Non démarrée"
   },
   "list": {
-    "searchPlaceholder": "Rechercher par modèle de processus",
+    "searchPlaceholder": "Rechercher par modèle ou clé métier",
     "searchLabel": "Rechercher des instances de processus",
     "resultCount_one": "{{count}} instance",
     "resultCount_many": "{{count}} instances",

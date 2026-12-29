@@ -215,6 +215,18 @@ describe('ProcessInstanceDetailPage', () => {
     expect(screen.getByText('Revision').parentElement).toHaveTextContent('Revision—');
   });
 
+  it.each([
+    ['ORD-1001', 'ORD-1001'],
+    [null, '—'],
+  ])('shows the business key %s as %s', async (businessKey, shown) => {
+    vi.stubGlobal('fetch', stubFetches(mockDetail({ businessKey })));
+
+    renderWithOutlet(editorCtx);
+
+    const label = await screen.findByText('Business key');
+    expect(label.parentElement).toHaveTextContent(`Business key${shown}`);
+  });
+
   it('shows em dash when Updated and Last milestone are unset', async () => {
     vi.stubGlobal(
       'fetch',
@@ -366,6 +378,17 @@ describe('ProcessInstanceDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Cancel instance' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Suspend' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+  });
+
+  it('offers only terminate on an instance in error', async () => {
+    vi.stubGlobal('fetch', stubFetches(mockDetail({ status: 'error' })));
+
+    renderWithOutlet(editorCtx);
+
+    expect(await screen.findByRole('button', { name: 'Terminate' })).toBeInTheDocument();
+    for (const name of ['Cancel instance', 'Suspend', 'Resume']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('offers authorized deletion for a completed instance and confirms before deleting', async () => {

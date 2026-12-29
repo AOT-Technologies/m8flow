@@ -211,6 +211,7 @@ def instantiate_process(
     username: str,
     payload: dict,
     audit: dict | None = None,
+    business_key: str | None = None,
 ) -> dict:
     """
     Resolve user + process model, then start a process instance through the host
@@ -261,6 +262,7 @@ def instantiate_process(
                         user_id=user.id,
                         process_model_identifier=process_identifier,
                         submission_metadata=metadata,
+                        business_key=business_key,
                     )
                     session.flush()
 
@@ -292,6 +294,7 @@ def instantiate_process(
                 "process_model_identifier": instance.process_model_identifier,
                 "created_at": instance.created_at.isoformat() if instance.created_at else None,
                 "updated_at": instance.updated_at.isoformat() if instance.updated_at else None,
+                **({"businessKey": instance.business_key} if instance.business_key is not None else {}),
             }
 
         except Exception:
@@ -354,6 +357,7 @@ def require_trigger_config() -> None:
 async def process_message(msg: Any, kv: KeyValue | None, nc: NATS) -> None:
     """Authenticate and process a single NATS event."""
     from m8flow_backend.config import nats_trigger_max_age_seconds
+    from m8flow_backend.errors import ApiError
     from m8flow_backend.models.nats_event_audit import NatsEventOutcome
     from m8flow_backend.services.nats_token_service import NatsTokenService
 
@@ -505,14 +509,20 @@ async def process_message(msg: Any, kv: KeyValue | None, nc: NATS) -> None:
                 if not event_id:
                     logger.warning("Event has no 'id' field — idempotency cannot be guaranteed.")
 
+            outcome = NatsEventOutcome.instantiated.value
             try:
-                instance_id = await asyncio.to_thread(
+                reply = await asyncio.to_thread(
                     instantiate_process,
                     tenant_id,
                     process_identifier,
                     username,
                     data.get("payload") or {},
                     {"event_id": event_id, "stream_seq": _stream_seq(msg)},
+                    data.get("business_key"),
+                )
+                logger.info(
+                    "Process instance created | tenant=%s identifier=%s instance_id=%s",
+                    tenant_id, process_identifier, reply.get("id"),
                 )
             except InitiatorNotFoundError:
                 failure_outcome = NatsEventOutcome.user_not_found.value
@@ -520,17 +530,34 @@ async def process_message(msg: Any, kv: KeyValue | None, nc: NATS) -> None:
             except ProcessModelNotFoundError:
                 failure_outcome = NatsEventOutcome.model_not_found.value
                 raise
+            except ApiError as error:
+                if error.error_code != "duplicate_business_key":
+                    raise
+                # Another event already started this work. That is an answer, not a failure.
+                outcome = NatsEventOutcome.duplicate.value
+                reply = {"duplicate": True, "message": error.message, **error.details}
+                logger.info(
+                    "Business key already in use | tenant=%s identifier=%s instance_id=%s",
+                    tenant_id, process_identifier, error.details["processInstanceId"],
+                )
+                await asyncio.to_thread(
+                    _record_audit,
+                    tenant_id=tenant_id,
+                    event_id=event_id,
+                    outcome=outcome,
+                    error_message=error.message,
+                    process_instance_id=error.details["processInstanceId"],
+                    stream_seq=_stream_seq(msg),
+                    process_identifier=process_identifier,
+                    username=username,
+                )
 
-            logger.info(
-                "Process instance created | tenant=%s identifier=%s instance_id=%s",
-                tenant_id, process_identifier, instance_id.get("id"),
-            )
             await msg.ack()
 
             # Reply to the publisher with process instance details
             if reply_to:
                 try:
-                    await nc.publish(reply_to, json.dumps(instance_id).encode("utf-8"))
+                    await nc.publish(reply_to, json.dumps(reply).encode("utf-8"))
                 except Exception as e:
                     logger.warning("Failed to send reply to %s: %s", reply_to, e)
 
@@ -539,7 +566,7 @@ async def process_message(msg: Any, kv: KeyValue | None, nc: NATS) -> None:
                     tenant_id,
                     duration_ms=(time.perf_counter() - started) * 1000,
                     failed=False,
-                    outcome=NatsEventOutcome.instantiated.value,
+                    outcome=outcome,
                 )
 
     except Exception as e:

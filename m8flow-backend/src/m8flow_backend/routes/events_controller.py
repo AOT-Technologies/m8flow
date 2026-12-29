@@ -9,6 +9,7 @@ from flask import g, request
 from m8flow_backend.errors import ApiError
 
 from m8flow_backend.config import nats_events_stream_name
+from m8flow_backend.helpers.business_key import business_key_from_request
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
 
 from m8flow_backend.services.nats_token_service import AuthenticatedKey, NatsTokenService
@@ -91,6 +92,7 @@ def m8flow_trigger() -> tuple:
     -------------------
     {
         "processIdentifier": "group/process",  # which process to trigger
+        "businessKey": "ORD-1001",             # optional; at most one unfinished instance per key
         "data": { ... }                        # arbitrary caller-supplied payload
     }
 
@@ -128,6 +130,7 @@ def m8flow_trigger() -> tuple:
             status_code=403,
         )
 
+    business_key = business_key_from_request(body)
     data = body.get("data")
     provided_stream_name = nats_events_stream_name()
 
@@ -142,7 +145,8 @@ def m8flow_trigger() -> tuple:
             tenant_slug=tenant_slug,
             process_identifier=process_identifier,
             payload=data,
-            stream_name=provided_stream_name
+            stream_name=provided_stream_name,
+            business_key=business_key,
         )
 
     except Exception as e:
@@ -160,6 +164,14 @@ def m8flow_trigger() -> tuple:
     event_data.pop("tenant_slug", None)
 
     process_instance_details = event_data.pop("process_instance", None)
+
+    if isinstance(process_instance_details, dict) and process_instance_details.get("duplicate"):
+        raise ApiError(
+            "duplicate_business_key",
+            process_instance_details["message"],
+            409,
+            details={field: process_instance_details[field] for field in ("processInstanceId", "status")},
+        )
 
     if isinstance(process_instance_details, dict) and process_instance_details.get("error"):
         return success_response(

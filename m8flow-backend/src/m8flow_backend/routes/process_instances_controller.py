@@ -96,6 +96,7 @@ def list_process_instances():
 
     status = request.args.get("status") or None
     search = request.args.get("search") or None
+    business_key = request.args.get("businessKey", "").strip() or None
     started_by = request.args.get("started_by") or None
     scope = request.args.get("scope") or None
     if scope is not None and scope not in workflow.INSTANCE_SCOPES:
@@ -121,6 +122,7 @@ def list_process_instances():
         tenant_id=tenant_id,
         status=status,
         search=search,
+        business_key=business_key,
         started_by=started_by,
         sort=sort,
         page=page,

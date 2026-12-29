@@ -112,6 +112,8 @@ def _apply_filters(statement, filters: dict, actor_id: int, path: str = "filters
     ):
         if name in filters:
             statement = statement.where(column.in_(filters[name]))
+    if "businessKey" in filters:
+        statement = statement.where(Instance.business_key == filters["businessKey"].strip())
     if title := filters.get("task_title_contains"):
         statement = statement.where(
             Definition.bpmn_name.icontains(title, autoescape=True)

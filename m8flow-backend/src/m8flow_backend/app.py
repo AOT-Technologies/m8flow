@@ -20,6 +20,7 @@ from m8flow_backend.authorization import install_default_policy
 from m8flow_backend.auth import install_auth_middleware
 from m8flow_backend.config import nats_enabled, nats_trigger_signing_salt
 from m8flow_backend.db import attach_host_timestamp_listeners, create_all, get_session_factory
+from m8flow_backend.helpers.business_key import BUSINESS_KEY_HEADER
 from m8flow_backend.observability.request_context import install_request_id_middleware
 from m8flow_backend.workflow.data_stores import install_data_store_provider
 from m8flow_backend.catalog.decisions import (
@@ -304,7 +305,9 @@ def create_app() -> FlaskApp:
         allow_origins=_cors_origins(),
         allow_credentials=True,
         allow_methods=["*"],
-        allow_headers=["Authorization", "Content-Type", "Accept", "If-Match", "x-m8flow-tenant-id"],
+        allow_headers=[
+            "Authorization", "Content-Type", "Accept", "If-Match", "x-m8flow-tenant-id", BUSINESS_KEY_HEADER,
+        ],
         expose_headers=["ETag"],
     )
 

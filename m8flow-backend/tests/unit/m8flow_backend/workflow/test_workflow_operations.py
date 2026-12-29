@@ -990,6 +990,28 @@ def test_failed_start_recovery_marks_only_its_own_instance(db_session):
     )
 
 
+@pytest.mark.parametrize(("status", "change"), [("waiting", -1), ("error", 0), ("not_started", 0)])
+def test_terminating_a_failed_start_does_not_lower_the_active_metric(db_session, monkeypatch, status, change):
+    """Only a start that succeeded counted its instance as active."""
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+
+    tenant, user = _seed_actor(db_session)
+    now = datetime.now(UTC)
+    instance = ProcessInstanceModel(
+        m8f_tenant_id=tenant.id, process_model_identifier="examples/any", process_model_display_name="Any",
+        process_initiator_id=user.id, status=status, created_at=now, updated_at=now,
+    )
+    db_session.add(instance)
+    db_session.commit()
+    active = []
+    monkeypatch.setattr(workflow, "record_process_instance_active_delta", lambda _tenant, delta: active.append(delta))
+    monkeypatch.setattr(workflow, "record_process_instance_terminal", lambda _tenant, *, outcome: active.append(-1))
+
+    workflow.terminate_instance(db_session, tenant_id=tenant.id, process_instance_id=instance.id, user_id=user.id)
+
+    assert sum(active) == change
+
+
 def test_super_admin_start_failure_in_another_tenant_reaches_error(db_session, tmp_path, monkeypatch):
     """A super-admin starts in a tenant they don't belong to through a temporary
     membership. The host attaches the failure message to core's committed Error

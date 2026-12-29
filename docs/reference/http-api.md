@@ -115,9 +115,9 @@ active tenant.
 | `GET /v1.0/m8flow/process-models` | List process models |
 | `POST /v1.0/m8flow/process-models/<model-id>/start` | Start a process instance |
 | `POST /v1.0/process-instances` | Start a process instance by model identifier in the request body |
-| `GET /v1.0/m8flow/process-instances` | List process instances. `has_failed_cancel=true` keeps those whose cancel is incomplete because an undo step failed. |
+| `GET /v1.0/m8flow/process-instances` | List process instances. `has_failed_cancel=true` keeps those whose cancel is incomplete because an undo step failed. `businessKey=<key>` keeps those with exactly that [business key](#business-keys), and `search` also matches part of a key. |
 | `GET /v1.0/m8flow/process-instances/<instance-id>` | One process instance |
-| `POST /v1.0/m8flow/process-instances/<instance-id>/suspend` | Suspend an instance. `resume` and `terminate` work the same way. |
+| `POST /v1.0/m8flow/process-instances/<instance-id>/suspend` | Suspend an instance. `resume` and `terminate` work the same way. `terminate` also accepts an instance in `error`. |
 | `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` | Undo the instance's completed work, then end it as `cancelled`. Optional JSON body `{"reason": "..."}`. |
 | `GET /v1.0/m8flow/process-instances/<instance-id>/events` | The instance's events |
 | `GET /v1.0/tasks` | Tasks the current user can work |
@@ -178,7 +178,7 @@ the document's `targetNamespace`. A black-box pool can omit the reference.
 
 The optional `collaboration_correlation_key` is case-sensitive and preserves
 leading and trailing whitespace. The core generates a key when omitted.
-Single-process starts take only the model identifier.
+Leave out these two options for a single-process model.
 
 The thin endpoint returns HTTP 201 with `id` and `status`. Collaboration
 instances also include `collaboration_correlation_key` in the response.
@@ -192,6 +192,72 @@ instances also include `collaboration_correlation_key` in the response.
 | 409 | `collaboration_participant_not_startable` | The participant starts through a modeled event |
 | 409 | `process_model_signal_start_required` | The published model starts through a modeled signal |
 | 409 | `collaboration_core_upgrade_required` | The installed core version lacks collaboration support |
+| 400 | `validation_error` or `bad_request` | The business key is not text of 1 to 255 characters |
+| 400 | `business_key_conflict` | The header and the body carry different business keys |
+| 409 | `duplicate_business_key` | An unfinished instance of the process already has this business key |
+
+### Business keys
+
+A business key is your own ID for the work, such as an order number. Send it
+when you start a process, and m8flow refuses a second start for the same work.
+It's optional: without a key, starting works as before.
+
+Send the key in the `X-M8FLOW-Business-Key` header or as `businessKey` in the
+JSON body. If you send both, they must match. A header can carry only ASCII
+text, so send any other key in the body. These endpoints accept it:
+
+- `POST /v1.0/process-instances`
+- `POST /v1.0/m8flow/process-models/<model-id>/start`, and the same path on
+  `/v2.0`
+- `POST /v1.0/m8flow/events/m8flow-trigger`, and the same path on `/v2.0`
+
+```bash
+curl -X POST "http://localhost:6840/v1.0/process-instances" \
+    -H "Authorization: Bearer <token>" \
+    -H "Content-Type: application/json" \
+    -H "X-M8FLOW-Business-Key: ORD-1001" \
+    -d '{"process_model_identifier": "billing/invoice-paid"}'
+```
+
+The response repeats the key as `businessKey`. These rules apply:
+
+- A key is text of 1 to 255 characters. Spaces around it are removed, and case
+  matters.
+- In a tenant, one process model can have only one unfinished instance with a
+  given key, across all its versions. Other process models and other tenants can
+  use the same key.
+- The participants of a collaboration share a process model, so only one of them
+  can have an unfinished instance with a given key. A participant started by a
+  message has no key.
+- The key can't be changed after the start, and the database refuses an update
+  that tries to.
+- The key is free again once the instance is `complete`, `terminated`, or
+  `cancelled`. An instance that is suspended or in `error` still holds it.
+
+A second start with the same key creates nothing and returns HTTP 409, naming
+the instance that has the key:
+
+```json
+{
+  "error_code": "duplicate_business_key",
+  "message": "An active instance of billing:invoice-paid already has business key ORD-1001",
+  "processInstanceId": 42,
+  "status": "user_input_required"
+}
+```
+
+The key protects the work only while its instance is unfinished. A process
+without tasks for people can finish before you get the response, which frees the
+key. So if a start times out, look for the instance before you send the start
+again: `GET /v1.0/m8flow/process-instances?businessKey=ORD-1001` also lists
+finished instances.
+
+If the first steps of a new instance fail, the start returns an error but the
+instance stays, in `error` or `not_started`, and holds its key. Terminate it, fix
+the cause, and start again with the same key.
+
+To see these rules at work, run the
+[business key samples](../examples/business-key/README.md).
 
 ## Related pages
 

@@ -5,6 +5,7 @@
   "loadTasksError": "Úlohy se nepodařilo načíst",
   "fields": {
     "id": "ID",
+    "businessKey": "Obchodní klíč",
     "started": "Spuštěno",
     "startedBy": "Spustil(a)",
     "task": "Úloha",
@@ -27,7 +28,7 @@
     "notStarted": "Nespuštěno"
   },
   "list": {
-    "searchPlaceholder": "Hledat podle modelu procesu",
+    "searchPlaceholder": "Hledat podle modelu nebo obchodního klíče",
     "searchLabel": "Hledat instance procesů",
     "resultCount_one": "{{count}} instance",
     "resultCount_few": "{{count}} instance",

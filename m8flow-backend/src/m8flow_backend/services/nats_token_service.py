@@ -273,9 +273,11 @@ class NatsTokenService:
     @staticmethod
     def _trigger_signature(event: dict, salt: str) -> str:
         signing_key = hmac.new(salt.encode("utf-8"), b"m8flow-nats-trigger-v1", hashlib.sha256).digest()
-        body = json.dumps(
-            {field: event.get(field) for field in SIGNED_TRIGGER_FIELDS}, sort_keys=True, separators=(",", ":")
-        )
+        signed = {field: event.get(field) for field in SIGNED_TRIGGER_FIELDS}
+        if event.get("business_key") is not None:
+            # Only when present, so keyless events queued by an older backend stay valid.
+            signed["business_key"] = event["business_key"]
+        body = json.dumps(signed, sort_keys=True, separators=(",", ":"))
         return hmac.new(signing_key, body.encode("utf-8"), hashlib.sha256).hexdigest()
 
     @staticmethod

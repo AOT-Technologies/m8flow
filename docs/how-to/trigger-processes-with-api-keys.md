@@ -98,6 +98,32 @@ The response carries the created process instance. If the consumer doesn't
 reply in time, the response has `process_instance: null`, and the instance
 may still start later.
 
+## Avoid starting the same work twice
+
+If your system may send the same trigger more than once, add your own ID for the
+work, such as an order number, as the business key:
+
+```bash
+curl -X POST "http://localhost:6840/v1.0/m8flow/events/m8flow-trigger" \
+    -H "Content-Type: application/json" \
+    -H "X-M8FLOW-NATS-API-Key: <api-key>" \
+    -H "X-M8FLOW-Business-Key: ORD-1001" \
+    -d '{"processIdentifier": "<process-model-id>", "data": {"invoice_id": 9921}}'
+```
+
+You can send the key as `businessKey` in the body instead. While an instance of
+the process with that key is unfinished, another trigger with it returns HTTP
+409 and starts nothing. The response has `processInstanceId` and `status` of the
+instance that exists.
+
+The key is free again once the instance finishes, and a process without tasks
+for people can finish at once. So after a timeout or a `process_instance: null`
+response, check **Process Instances** for the key before you send the trigger
+again. If the process has finished, a second trigger runs it again.
+
+[Business keys](../reference/http-api.md#business-keys) lists the rules for
+keys and when a key becomes free again.
+
 ## How a trigger travels
 
 The backend never forwards the raw key. It checks the key and its allowed

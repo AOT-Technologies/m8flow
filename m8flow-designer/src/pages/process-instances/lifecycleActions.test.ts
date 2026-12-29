@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { processInstanceLifecycleVisibility } from './lifecycleActions';
 
 describe('processInstanceLifecycleVisibility', () => {
-  it('hides every action on terminal statuses', () => {
-    for (const status of ['complete', 'error', 'terminated', 'cancelled']) {
+  it('hides every action on finished statuses', () => {
+    for (const status of ['complete', 'terminated', 'cancelled']) {
       expect(processInstanceLifecycleVisibility(status)).toEqual({
         terminate: false,
         cancel: false,
@@ -38,12 +38,14 @@ describe('processInstanceLifecycleVisibility', () => {
     });
   });
 
-  it('keeps only terminate while cancelling', () => {
-    expect(processInstanceLifecycleVisibility('cancelling')).toEqual({
-      terminate: true,
-      cancel: false,
-      suspend: false,
-      resume: false,
-    });
+  it('keeps only terminate while cancelling or in error', () => {
+    for (const status of ['cancelling', 'error']) {
+      expect(processInstanceLifecycleVisibility(status)).toEqual({
+        terminate: true,
+        cancel: false,
+        suspend: false,
+        resume: false,
+      });
+    }
   });
 });

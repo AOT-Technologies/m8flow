@@ -49,6 +49,7 @@ def _seed_instance(
     bpmn_process_definition_id: int | None = None,
     last_milestone_bpmn_name: str | None = None,
     updated_at: int | None = None,
+    business_key: str | None = None,
 ):
     from m8flow_core.models.process_instance import ProcessInstanceModel
 
@@ -66,6 +67,7 @@ def _seed_instance(
         created_at=datetime.fromtimestamp(now, UTC),
         updated_at=datetime.fromtimestamp(updated_at if updated_at is not None else now, UTC),
         last_milestone_bpmn_name=last_milestone_bpmn_name,
+        business_key=business_key,
     )
     db_session.add(instance)
     db_session.flush()
@@ -214,6 +216,49 @@ def test_status_and_search_filters(client, db_session):
     assert [r["process_model_identifier"] for r in by_search.get_json()["results"]] == [
         "finance/invoice-approval"
     ]
+
+
+def test_business_key_filters_search_and_fields(client, db_session):
+    other, _ = _login_user(client, db_session, username="editor-2", groups=["t2:editor"], tenant_id="t2")
+    user, token = _login_user(client, db_session, username="editor", groups=["t1:editor"], tenant_id="t1")
+
+    def seed(tenant_id, owner, key):
+        return _seed_instance(
+            db_session, tenant_id=tenant_id, initiator_id=owner.id, process_model_identifier="finance/invoice",
+            start=None, status="running", business_key=key,
+        ).id
+
+    keyed, longer, keyless = (seed("t1", user, key) for key in ("ORD-1001", "ORD-10011", None))
+    percent = seed("t1", user, "50%_done")
+    seed("t2", other, "ORD-1001")
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    def listed(**query):
+        response = client.get("/v1.0/m8flow/process-instances", headers=headers, query_string=query)
+        assert response.status_code == 200, response.get_json()
+        body = response.get_json()
+        assert body["pagination"]["total"] == len(body["results"])
+        return {row["id"]: row["businessKey"] for row in body["results"]}
+
+    everything = {keyed: "ORD-1001", longer: "ORD-10011", keyless: None, percent: "50%_done"}
+    assert listed() == everything
+    # The filter is exact; the search box matches part of the key in any case.
+    assert listed(businessKey=" ORD-1001 ") == {keyed: "ORD-1001"}
+    assert listed(businessKey="ORD-100") == {}
+    assert listed(businessKey="ord-1001") == {}
+    assert listed(search="ord-10") == {keyed: "ORD-1001", longer: "ORD-10011"}
+    # % and _ in a key are plain characters, not wildcards.
+    assert listed(search="0%_d") == {percent: "50%_done"}
+    assert listed(search="D%1") == {}
+
+    for instance_id, key in everything.items():
+        detail = client.get(f"/v1.0/m8flow/process-instances/{instance_id}", headers=headers)
+        assert detail.get_json()["businessKey"] == key
+    # The bare V1 list is for tenant-wide readers only.
+    _, admin_token = _login_user(client, db_session, username="admin", groups=["t1:tenant-admin"], tenant_id="t1")
+    v1_rows = client.get("/v1.0/process-instances", headers={"Authorization": f"Bearer {admin_token}"}).get_json()
+    assert {row["id"]: row["businessKey"] for row in v1_rows} == everything
 
 
 def test_home_card_filters_active_and_completed_today(client, db_session):
@@ -3261,9 +3306,6 @@ def test_failed_undo_reports_an_incomplete_cancel_and_keeps_the_reason(client, d
     detail = client.get(path, headers=headers).get_json()
     assert (detail["status"], detail["has_failed_cancel"]) == ("error", True)
 
-    # Retry compensation is the way to finish it; terminate stays refused.
-    assert client.post(f"{path}/terminate", headers=headers).status_code == 409
-
     # The list and its filter tell it apart from any other errored instance.
     other = _seed_instance(
         db_session, tenant_id="t1", initiator_id=editor.id,
@@ -3297,3 +3339,38 @@ def test_failed_undo_reports_an_incomplete_cancel_and_keeps_the_reason(client, d
     detail = client.get(path, headers=headers).get_json()
     assert (detail["status"], detail["has_failed_cancel"]) == ("cancelled", False)
     assert listed(has_failed_cancel="true") == {}
+    assert client.post(f"{path}/terminate", headers=headers).status_code == 409
+
+
+def test_terminating_a_failed_cancel_gives_up_the_undo_and_frees_the_key(client, db_session):
+    from m8flow_core import api
+
+    from m8flow_backend import workflow
+
+    editor, token = _login_user(client, db_session, username="editor", groups=["t1:editor"], tenant_id="t1")
+    definition = workflow.import_definition(
+        db_session, tenant_id="t1", user_id=editor.id,
+        bpmn_identifier="orders/stuck-refund", source_bpmn_xml=_UNDO_NEEDS_GATEWAY,
+    )
+
+    def start():
+        instance = api.execute_command(db_session, api.InitializeProcessInstanceFromDefinitionCommand(
+            tenant_id="t1", bpmn_process_definition_id=definition.id, process_initiator_id=editor.id,
+            business_key="ORD-1001",
+        ))
+        db_session.commit()
+        return instance.id
+
+    instance_id = start()
+    assert _cancel(client, token, instance_id).status_code == 500
+    with pytest.raises(api.DuplicateBusinessKeyError):
+        start()
+    db_session.rollback()
+
+    headers = {"Authorization": f"Bearer {token}"}
+    path = f"/v1.0/m8flow/process-instances/{instance_id}"
+    assert client.post(f"{path}/terminate", headers=headers).status_code == 200
+    detail = client.get(path, headers=headers).get_json()
+    assert (detail["status"], detail["has_failed_cancel"], detail["businessKey"]) == ("terminated", False, "ORD-1001")
+    assert client.post(f"{path}/retry", headers=headers).status_code == 409
+    assert start() != instance_id

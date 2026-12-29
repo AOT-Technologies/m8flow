@@ -99,18 +99,24 @@ def connector_proxy(monkeypatch) -> Iterator[StubProxy]:
         thread.join(timeout=2)
 
 
-def _start_and_claim(tenant_id: str, *, xml: str | None = None):
-    from m8flow_backend import workflow
-
+def _start_and_claim(tenant_id: str, *, xml: str | None = None, business_key: str | None = None):
     with tenant_session(tenant_id) as session:
         editor = provision_member(session, tenant_id=tenant_id, role="editor")
         save_model(session, tenant_id=tenant_id, user_id=editor.id, path=MODEL, fixture="approval_then_http.bpmn", xml=xml)
+    return editor.id, *_start_and_claim_as(tenant_id, editor.id, business_key)
+
+
+def _start_and_claim_as(tenant_id: str, user_id: int, business_key: str | None) -> tuple[int, int]:
+    from m8flow_backend import workflow
+
     with tenant_session(tenant_id) as session:
-        instance = workflow.start(session, tenant_id=tenant_id, user_id=editor.id, process_model_identifier=MODEL)
+        instance = workflow.start(
+            session, tenant_id=tenant_id, user_id=user_id, process_model_identifier=MODEL, business_key=business_key,
+        )
     with tenant_session(tenant_id) as session:
-        (task,) = workflow.list_pending_tasks(session, tenant_id=tenant_id, user_id=editor.id)
-        workflow.claim(session, tenant_id=tenant_id, work_item_id=task.id, user_id=editor.id)
-    return editor.id, instance.id, task.id
+        (task,) = workflow.list_pending_tasks(session, tenant_id=tenant_id, user_id=user_id)
+        workflow.claim(session, tenant_id=tenant_id, work_item_id=task.id, user_id=user_id)
+    return instance.id, task.id
 
 
 def _complete(tenant_id: str, user_id: int, work_item_id: int) -> None:
@@ -124,6 +130,35 @@ def _complete(tenant_id: str, user_id: int, work_item_id: int) -> None:
             user_id=user_id,
             task_payload={"approval_state": "approved"},
         )
+
+
+def test_starting_failed_work_again_sends_the_same_idempotency_key(connector_proxy):
+    from m8flow_backend import workflow
+    from m8flow_backend.errors import ApiError
+
+    # The expression from docs/how-to/call-external-services.md.
+    xml = (FIXTURES / "approval_then_http.bpmn").read_text(encoding="utf-8").replace(
+        '<spiffworkflow:parameter id="data"',
+        '<spiffworkflow:parameter id="headers" type="any" '
+        'value="{&#34;Idempotency-Key&#34;: business_key + &#34;-ChargeCard&#34;}" />'
+        '<spiffworkflow:parameter id="data"',
+    )
+    tenant_id = new_tenant_id("http-idempotency")
+    editor_id, instance_id, task_id = _start_and_claim(tenant_id, xml=xml, business_key="ORD-1001")
+    connector_proxy.fail_with = 500
+    with pytest.raises(ApiError):
+        _complete(tenant_id, editor_id, task_id)
+    with tenant_session(tenant_id) as session:
+        workflow.terminate_instance(session, tenant_id=tenant_id, process_instance_id=instance_id, user_id=editor_id)
+
+    connector_proxy.fail_with = None
+    second_id, task_id = _start_and_claim_as(tenant_id, editor_id, "ORD-1001")
+    _complete(tenant_id, editor_id, task_id)
+
+    assert second_id != instance_id
+    assert [payload["headers"] for _path, payload in connector_proxy.posts] == [
+        {"Idempotency-Key": "ORD-1001-ChargeCard"}
+    ] * 2
 
 
 def test_completing_the_approval_runs_the_service_task_through_the_proxy(connector_proxy):

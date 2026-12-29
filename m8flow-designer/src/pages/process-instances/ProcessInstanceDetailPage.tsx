@@ -435,6 +435,9 @@ export default function ProcessInstanceDetailPage() {
             <MetaCell label={t('common.status')}>
               <Pill {...processInstanceStatusToPillProps(detail.status)} />
             </MetaCell>
+            <MetaCell label={t('processInstances.fields.businessKey')}>
+              <span className="font-mono text-[12.5px] break-all">{detail.businessKey || '—'}</span>
+            </MetaCell>
             <MetaCell label={t('processInstances.fields.startedBy')}>{detail.started_by || '—'}</MetaCell>
             <MetaCell label={t('processInstances.fields.started')}>
               <span className="font-mono text-[12.5px]">{formatUtcTimestamp(detail.started_at)}</span>

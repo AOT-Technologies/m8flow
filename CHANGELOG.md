@@ -22,6 +22,8 @@ after you upgrade.
 
 ### Added
 
+* Business keys: start a process with your own ID for the work, such as an order number, in the `X-M8FLOW-Business-Key` header or as `businessKey` in the body. The start endpoints and the event trigger accept it. While an instance with that key is unfinished, a second start of the same process model returns HTTP 409 `duplicate_business_key` with the existing instance's ID and status, and starts nothing. The key is shown and searchable in the instance list, shown on the instance detail page, returned and filterable in the Task Review search and count, and readable in processes as `business_key`. The key can't be changed after the start. The migration adds a column to process instances, and a database trigger that refuses a changed key. Try it with the [sample models](docs/examples/business-key/README.md). Run the migration first, then upgrade `m8flow-nats-consumer` before or together with the backend: the new consumer needs the column, and an older one rejects triggers that carry a key. See [Business keys](docs/reference/http-api.md#business-keys) and [the upgrade instructions](docs/how-to/upgrade.md#upgrade-to-business-keys).
+
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
 
 * Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
@@ -37,6 +39,8 @@ after you upgrade.
 * Start `variables` are no longer limited to 253 characters each.
 
 * The designer posts only the fields of the task's form, not every process value. It leaves out a read-only value the process already has, unless the field is required. Read-only checkboxes and sections can no longer be edited.
+
+* An instance in `error` can now be terminated, including one whose cancel is incomplete because an undo step failed. Terminating it gives up any undo steps that are left and frees its business key. Before, the request returned HTTP 409.
 
 * Source files carry an SPDX copyright and license header (`Apache-2.0`, AOT Technologies Inc.), and the compliance workflow fails when one is missing. `bin/compliance/add-license-headers.sh --all` adds any missing headers.
 

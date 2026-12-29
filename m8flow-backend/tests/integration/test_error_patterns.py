@@ -251,15 +251,26 @@ def test_script_failure_in_a_background_run_saves_a_readable_message():
     assert event["task_guid"] == failed["guid"]
     assert "The order file is empty" in event["error_message"]
 
-    # Only the workflow snapshot has this message, and it is read only while the
-    # instance is in Error, so a user must not be able to end it another way.
+    # Only the workflow snapshot has this message. It must survive terminate, the
+    # one way a user can end an instance in Error.
     with tenant_session(tenant_id) as session:
         user_id = session.scalars(sa.select(ProcessInstanceModel.process_initiator_id)).one()
-    for stop in (workflow.terminate_instance, workflow.cancel_instance, workflow.suspend_instance):
+    for stop in (workflow.cancel_instance, workflow.suspend_instance):
         with pytest.raises(ApiError) as refused, tenant_session(tenant_id) as session:
             stop(session, tenant_id=tenant_id, process_instance_id=instance_id, user_id=user_id)
         assert refused.value.status_code == 409
     _assert_failed((tenant_id, instance_id), failed="ImportOrders", message="The order file is empty")
+    with tenant_session(tenant_id) as session:
+        workflow.terminate_instance(
+            session, tenant_id=tenant_id, process_instance_id=instance_id, user_id=user_id
+        )
+    detail, tasks = _detail(tenant_id, instance_id)
+    assert detail["status"] == "terminated"
+    assert "The order file is empty" in tasks["ImportOrders"]["error"]["message"]
+    with tenant_session(tenant_id) as session:
+        assert workflow._failure_messages(session, tenant_id=tenant_id, process_instance_id=instance_id)[0] == {
+            row["id"]: row["error_message"] for row in rows if row["error_message"]
+        }
 
 
 def _complete_review(tenant_id: str, user_id: int) -> None:

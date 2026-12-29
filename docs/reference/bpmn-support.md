@@ -417,6 +417,14 @@ Several task types take m8flow-specific settings in the properties panel:
   process model. A model can have several DMN files, and a DMN file several
   decisions; each decision id must be defined in only one file.
 
+### Read the business key
+
+Script tasks, conditions, and service task parameters can read the instance's
+[business key](http-api.md#business-keys) as `business_key`, for example
+`business_key + "-ChargeCard"`. It's `None` when the instance was started without
+a key. A script can't change the key. If the process has a variable of its own
+called `business_key`, an instance with a key reads the key instead.
+
 ## Files in a process model
 
 A process model folder can hold the following files:

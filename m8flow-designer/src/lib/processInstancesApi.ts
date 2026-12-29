@@ -25,6 +25,8 @@ export type ProcessInstanceListItem = {
   tenant_name?: string | null;
   process_model_identifier: string;
   process_model_display_name: string;
+  /** The caller's own ID for this work, such as an order number. */
+  businessKey?: string | null;
   status: string;
   started_by: string;
   started_at: string | null;
@@ -146,6 +148,8 @@ export type ProcessInstanceDetail = {
   tenant_name?: string | null;
   process_model_identifier: string;
   process_model_display_name: string;
+  /** The caller's own ID for this work, such as an order number. */
+  businessKey?: string | null;
   status: string;
   started_by: string;
   started_at: string | null;
