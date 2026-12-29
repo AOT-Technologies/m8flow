@@ -34,7 +34,6 @@ from m8flow_core.models.bpmn_process_definition import (
     PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY,
 )
 from m8flow_core.models.process_instance import ProcessInstanceModel, ProcessInstanceStatus
-from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
 from m8flow_core.models.scheduler_job import SchedulerJobModel, SchedulerJobType
 from m8flow_core.models.signals import SignalSubscriptionModel
 from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
@@ -1432,11 +1431,7 @@ def start(
                     process_initiator_id=user_id,
                     process_version=release_number,
                     summary=summary,
-                    submission_metadata={
-                        str(key): _stringify_metadata_value(value)
-                        for key, value in (submission_metadata or {}).items()
-                    }
-                    or None,
+                    start_data=_without_engine_keys(submission_metadata or {}) or None,
                     started_at=datetime.now(timezone.utc),
                     call_activity_resolver=_call_activity_resolver(
                         session, resolved_releases=called_releases,
@@ -1835,7 +1830,6 @@ def complete(
             work_item_id=work_item_id,
             task_payload=_without_engine_keys(task_payload),
         )
-        payload = {str(key): _stringify_metadata_value(value) for key, value in payload.items()}
     try:
         _reject_task_write_if_instance_suspended(
             session, tenant_id=tenant_id, work_item_id=work_item_id, action="complete"
@@ -1849,7 +1843,7 @@ def complete(
                 tenant_id=tenant_id,
                 work_item_id=work_item_id,
                 user_id=user_id,
-                task_payload=payload,
+                task_data=payload,
             ),
         )
     except ServiceTaskExecutionError as exc:
@@ -5111,23 +5105,10 @@ def _definition_id_for_start(
     return definition.id
 
 
-# `process_instance_metadata.value` is a bounded varchar in core. Read the width from the
-# model so it cannot drift.
-_METADATA_VALUE_MAX_LENGTH = (
-    getattr(ProcessInstanceMetadataModel.__table__.c.value.type, "length", None) or 255
-)
-
-
-def start_variables(variables: Any) -> dict[str, str] | None:
-    """Start variables as the metadata text core reads back with their types.
-
-    Strings are stored as quoted literals, so ``"123"`` stays a string instead of
-    becoming the integer 123; numbers and booleans use their JSON text, which
-    core reads as the matching Python value. Values whose stored text
-    would not fit the metadata column are rejected rather than cut, since a cut
-    value could change a start condition's result. For the HTTP start routes'
-    ``variables``; other callers pass their own metadata to ``start``.
-    """
+def start_variables(variables: Any) -> dict[str, Any] | None:
+    """The HTTP start routes' ``variables``, checked: at most 50 names a script can
+    use, each a string, number or boolean. Other callers pass their own data to
+    ``start``."""
     if variables is None:
         return None
     if (
@@ -5139,39 +5120,7 @@ def start_variables(variables: Any) -> dict[str, str] | None:
         )
     ):
         raise ApiError("validation_error", "variables must be an object of at most 50 variable names", 400)
-    encoded: dict[str, str] = {}
     for key, value in variables.items():
-        if isinstance(value, str):
-            text = repr(value)
-        elif isinstance(value, (bool, int, float)):
-            text = json.dumps(value)
-        else:
+        if not isinstance(value, (str, bool, int, float)):
             raise ApiError("validation_error", f"variables.{key} must be a string, number or boolean", 400)
-        if len(text) > _METADATA_VALUE_MAX_LENGTH:
-            raise ApiError(
-                "validation_error",
-                f"variables.{key} is too long; stored values are limited to {_METADATA_VALUE_MAX_LENGTH} characters",
-                400,
-            )
-        encoded[key] = text
-    return encoded
-
-
-def _stringify_metadata_value(value: Any) -> str:
-    """One task-payload value as instance metadata, truncated to fit the column.
-
-    Core reads these rows back with ``ast.literal_eval`` and applies them as task
-    data, so dicts and lists are stored as Python literals: JSON's
-    ``true``/``false``/``null`` do not parse and the value would come back as a str.
-
-    Unbounded, a single long form field (or a large dict/list) fails the INSERT and
-    takes the whole task completion down with it -- PostgreSQL raises
-    StringDataRightTruncation rather than silently trimming.
-    """
-    if isinstance(value, str):
-        text = value
-    elif isinstance(value, (dict, list)):
-        text = repr(value)
-    else:
-        text = json.dumps(value)
-    return text[:_METADATA_VALUE_MAX_LENGTH]
+    return variables

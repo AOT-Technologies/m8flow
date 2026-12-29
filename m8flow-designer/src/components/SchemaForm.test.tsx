@@ -116,4 +116,22 @@ describe('SchemaForm', () => {
     expect(screen.getByText('REQ-1')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
+
+  it('does not let a user edit a readOnly checkbox or section', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        urgent: { type: 'boolean', title: 'Urgent', readOnly: true },
+        address: {
+          type: 'object',
+          title: 'Address',
+          readOnly: true,
+          properties: { city: { type: 'string', title: 'City' } },
+        },
+      },
+    };
+    render(<SchemaForm schema={schema} value={{ urgent: true, address: { city: 'Victoria' } }} onChange={vi.fn()} />);
+    expect(screen.getByRole('checkbox', { name: 'Urgent' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'City' })).toBeDisabled();
+  });
 });

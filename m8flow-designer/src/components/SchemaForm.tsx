@@ -25,7 +25,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  * - nested `object` (with `properties`) → titled sub-section that recurses (depth-capped).
  * Unknown/missing types degrade gracefully (skip or read-only) rather than crash.
  *
- * `readOnly` (schema-level) renders the value read-only instead of an input.
+ * `readOnly` (schema-level) renders the value read-only instead of an input;
+ * a checkbox or nested section is disabled.
  */
 
 export type JsonSchema = {
@@ -192,7 +193,7 @@ function Field({
           schema={field}
           ui={ui}
           value={objValue}
-          disabled={disabled}
+          disabled={disabled || field.readOnly}
           depth={depth + 1}
           onChange={(nextObj) => onChange(nextObj)}
         />
@@ -208,7 +209,7 @@ function Field({
           <input
             type="checkbox"
             checked={Boolean(value)}
-            disabled={disabled}
+            disabled={disabled || field.readOnly}
             onChange={(e) => onChange(e.target.checked)}
             className="size-4 rounded border-input"
           />

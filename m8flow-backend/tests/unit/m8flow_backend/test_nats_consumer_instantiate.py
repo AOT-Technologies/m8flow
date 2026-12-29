@@ -97,6 +97,29 @@ def test_instantiates_and_records_the_audit_row_in_one_transaction(consumer, db_
     assert metadata["_nats_initiator_username"] == "admin"
 
 
+def test_event_values_reach_the_process_with_their_type_and_length(consumer, db_session, tmp_path):
+    from m8flow_core.models.process_instance_metadata import ProcessInstanceMetadataModel
+
+    from m8flow_backend import workflow
+
+    _seed(db_session, tmp_path)
+    payload = {"reference": "123", "note": "x" * 5000, "items": [{"id": "1"}] * 100, "__m8f_applied:note": "x"}
+
+    result = consumer.instantiate_process(
+        "t-acme", "group-a/flow-a", "admin", payload, {"event_id": "evt-9", "stream_seq": 1}
+    )
+
+    db_session.expire_all()
+    data = workflow._process_data(db_session, tenant_id="t-acme", process_instance_id=result["id"])
+    assert {key: data.get(key) for key in ("reference", "note", "items")} == {
+        key: payload[key] for key in ("reference", "note", "items")
+    }
+    stored = db_session.scalars(
+        select(ProcessInstanceMetadataModel.key).where(ProcessInstanceMetadataModel.process_instance_id == result["id"])
+    ).all()
+    assert sorted(stored) == ["_nats_initiator_username", "items", "note", "reference"]
+
+
 def test_nats_workers_do_not_import_spiffworkflow():
     import re
 
