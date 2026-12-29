@@ -118,9 +118,11 @@ def model_decision_sources(
 ) -> dict[str, Any] | None:
     """Decision sources for ``bpmn_xml``, or ``None`` when today's path covers it.
 
-    Today's path covers a BPMN when every decision it calls is the first
-    decision of the file ``select_dmn_xml`` picks. That function decides it; its
-    logic is never repeated here, so the two can't disagree.
+    Today's path covers a BPMN when every decision it calls is the only
+    decision of the file ``select_dmn_xml`` picks. Which file that is, that
+    function decides; its logic is never repeated here, so the two can't
+    disagree. A file with several decisions always needs sources: SpiffWorkflow's
+    own DMN parser can't read it, even when only its first decision is called.
     """
     from m8flow_backend import catalog
 
@@ -133,7 +135,11 @@ def model_decision_sources(
         # failures at start and during tenant-wide signal sync.
         return None
     selected = catalog.select_dmn_xml(dmn_files, bpmn_xml)
-    if selected is not None and called <= {catalog._dmn_decision_id(selected)}:
+    if (
+        selected is not None
+        and len(decision_ids(selected)) == 1
+        and called <= {catalog._dmn_decision_id(selected)}
+    ):
         return None
     decision_source = getattr(api, "DecisionSource")  # pinned core may predate it
     files_by_decision: dict[str, list[str]] = {}

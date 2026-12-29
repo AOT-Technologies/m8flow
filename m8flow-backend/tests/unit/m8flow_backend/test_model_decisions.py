@@ -117,6 +117,16 @@ def test_second_decision_of_a_file_needs_decision_sources() -> None:
 
 
 @needs_core_support
+def test_first_decision_of_a_two_decision_file_needs_decision_sources() -> None:
+    """SpiffWorkflow's single-DMN parser can't read a file with two decisions."""
+    sources = decisions.model_decision_sources(
+        {"rules.dmn": BOTH_DMN}, bpmn("route_decision")
+    )
+    assert list(sources) == ["route_decision"]
+    assert sources["route_decision"].file_name == "rules.dmn"
+
+
+@needs_core_support
 def test_decision_defined_in_two_files_is_ambiguous() -> None:
     with pytest.raises(decisions.DecisionSourceError, match="more than one DMN file"):
         decisions.model_decision_sources(
@@ -286,6 +296,24 @@ def test_publish_blocks_a_decision_defined_in_two_files(
         "invalid_process_model",
     )
     assert "more than one DMN file" in blocked.value.message
+
+
+@needs_core_support
+def test_first_decision_of_a_two_decision_file_runs(
+    db_session, tmp_path, monkeypatch, registry
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _publish(
+        db_session, tenant, user, "orders/first",
+        {"decide.bpmn": bpmn("route_decision"), "rules.dmn": BOTH_DMN},
+    )
+    db_session.expire_all()
+
+    instance = _start(db_session, tenant, user, "orders/first")
+
+    assert instance.status == "complete"
+    assert _instance_data(instance)["route"] == "route_decision"
 
 
 def test_duplicate_check_finds_a_decision_in_two_files() -> None:
