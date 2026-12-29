@@ -136,9 +136,13 @@ def enrich_active_membership(
     still lists the ones its user has left.
 
     Pass ``directory_knows_user=False`` for an account from another realm. The
-    directory is searched by username, so it may answer for somebody else, and
-    the token is kept whenever the tenant isn't found.
+    directory is searched by username, so it may answer for somebody else: it is
+    not asked about a tenant the token doesn't name, the token is kept whenever
+    the tenant isn't found, and an answer never counts as complete, so it can't
+    remove this user's lanes.
     """
+    if membership is None and not directory_knows_user:
+        return None
     if not isinstance(username, str) or not username.strip():
         return membership
     try:
@@ -152,7 +156,9 @@ def enrich_active_membership(
         # A group can also name a role, so keep the names, only not as lanes.
         return replace(membership, roles=[*membership.roles, *membership.groups], groups=[])
     found = membership_for_active_tenant(directory_memberships, tenant_id, tenant_repo=tenant_repo)
-    if found is not None or not directory_knows_user:
-        return found or membership
+    if not directory_knows_user:
+        return replace(found, roles_complete=False) if found else membership
+    if found is not None:
+        return found
     tenant_ref = TenantRef(id=tenant_id) if membership is None else membership.tenant_ref
     return Membership(tenant_ref=tenant_ref, roles_complete=True)

@@ -205,9 +205,15 @@ def test_an_organization_without_a_tenant_row_grants_nothing_in_the_selected_ten
         assert _identifiers(db_session, user) == before
 
 
+@pytest.mark.parametrize("stamped", [True, False], ids=["stamped", "classified by the provider"])
+@pytest.mark.parametrize(
+    "found",
+    [[], [Membership(tenant_ref=TenantRef(id="t1"), groups=["Designers"], roles_complete=True)]],
+    ids=["nobody", "a namesake"],
+)
 @pytest.mark.parametrize("memberships", [[Membership(tenant_ref=TenantRef(id="t1"), roles=["editor"])], []])
 def test_the_shared_directory_removes_nothing_from_an_account_of_another_realm(
-    app, db_session, monkeypatch, _no_yaml_import, memberships
+    app, db_session, monkeypatch, _no_yaml_import, memberships, found, stamped
 ):
     """It is searched by username, so its answer can be about somebody else."""
     from m8flow_backend import identity
@@ -216,18 +222,47 @@ def test_the_shared_directory_removes_nothing_from_an_account_of_another_realm(
     user = _user(db_session, username="editor")
     identity.sync_groups(db_session, user=user, group_identifiers=["t1:editor"], tenant_id="t1")
     identity.sync_lane_groups(db_session, user=user, tenant_id="t1", lane_group_identifiers=["Submitters"])
-    _install(monkeypatch, _CountingDirectoryProvider([]))
+    provider = _CountingDirectoryProvider(found)
+    provider.trust_domain = lambda _claims: TrustDomain.TENANT
+    _install(monkeypatch, provider)
     with app.test_request_context("/v1.0/onboarding"):
         g.verified_claims = VerifiedClaims(
             subject="editor-sub",
             issuer="https://example.test/realms/t1",
             username="editor",
             memberships=memberships,
+            trust_domain=TrustDomain.TENANT if stamped else None,
+        )
+        sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
+
+    assert {"t1:editor", "t1:Submitters"} <= _identifiers(db_session, user)
+
+
+def test_an_account_of_another_realm_gains_nothing_from_a_namesake_in_another_tenant(
+    app, db_session, monkeypatch, _no_yaml_import
+):
+    """The token names acme, the cookie t1, and a t1 user has the same username."""
+    from m8flow_backend.auth import sync_groups_from_token
+
+    user = _user(db_session, username="editor", tenant_id="acme")
+    ensure_tenant(db_session, tenant_id="t1", slug="t1")
+    before = _identifiers(db_session, user)
+    provider = _CountingDirectoryProvider(
+        [Membership(tenant_ref=TenantRef(id="t1"), roles=["editor"], groups=["Submitters"], roles_complete=True)]
+    )
+    _install(monkeypatch, provider)
+    with app.test_request_context("/v1.0/onboarding"):
+        g.verified_claims = VerifiedClaims(
+            subject="editor-sub",
+            issuer="https://example.test/realms/acme",
+            username="editor",
+            memberships=[Membership(tenant_ref=TenantRef(id="acme"), roles=["editor"])],
             trust_domain=TrustDomain.TENANT,
         )
         sync_groups_from_token(db_session, user=user, decoded={}, tenant_id="t1")
 
-    assert _identifiers(db_session, user) == {"t1:editor", "t1:Submitters"}
+    assert _identifiers(db_session, user) == before
+    assert provider.list_memberships_calls == []
 
 
 def test_directory_failure_falls_back_to_token_membership(app, db_session, monkeypatch, _no_yaml_import):

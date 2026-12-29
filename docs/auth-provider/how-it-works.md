@@ -147,8 +147,10 @@ for the chosen tenant. The rule lives in `integrations/auth/core/membership.py`:
    membership. If the directory fails, keep the token's roles but not its lane
    groups, because an old token still lists the lanes its user has left. The
    token is kept as it is when the provider has no directory
-   (`CapabilityNotSupported`), or when the tenant isn't found for a user from a
-   realm other than the shared one.
+   (`CapabilityNotSupported`). A user from a realm other than the shared one may
+   only share a username with the person found. For them, the directory is asked
+   only about a tenant their token names, the answer never counts as complete,
+   and the token is kept when the tenant isn't found or the directory fails.
 4. Map neutral roles to tenant-qualified groups (`<tenant-id>:<role>`), add
    `super-admin` if it is in the top-level `roles`, and map `groups` to BPMN
    lane groups.

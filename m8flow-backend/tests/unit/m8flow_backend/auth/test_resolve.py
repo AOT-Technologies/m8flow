@@ -185,6 +185,20 @@ def test_enrich_active_membership_keeps_the_token_of_an_account_from_another_rea
     assert result is token
 
 
+def test_an_answer_for_an_account_from_another_realm_is_never_complete():
+    """It can describe a namesake, so it must not prove that a lane is gone."""
+    namesake = Membership(tenant_ref=TenantRef(id="org-a"), groups=["Designers"], roles_complete=True)
+    result = enrich_active_membership(
+        username="editor",
+        tenant_id="org-a",
+        membership=_membership(id="org-a", roles=["editor"]),
+        directory=_FakeDirectory({"editor": [namesake]}),
+        tenant_repo=_FakeTenantRepo(),
+        directory_knows_user=False,
+    )
+    assert result == Membership(tenant_ref=namesake.tenant_ref, groups=["Designers"], roles_complete=False)
+
+
 def test_enrich_active_membership_keeps_token_lanes_when_there_is_no_directory():
     class NoDirectory:
         def list_memberships(self, *, username):

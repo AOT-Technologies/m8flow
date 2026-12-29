@@ -489,13 +489,15 @@ def sync_groups_from_token(
     from m8flow_backend.auth import resolve as _resolve
     from m8flow_backend.auth.adapters import ProviderDirectory
     from m8flow_backend.auth.canonicalize import DbTenantRepo
+    from m8flow_backend.integrations.auth import get_auth_provider
+    from m8flow_backend.integrations.auth.core import AuthService
 
     claims = getattr(g, "verified_claims", None)
     if not isinstance(claims, VerifiedClaims):
         return
 
     tenant_repo = DbTenantRepo()
-    directory_knows_user = claims.trust_domain in (None, TrustDomain.SHARED)
+    directory_knows_user = AuthService(get_auth_provider()).trust_domain(claims) is TrustDomain.SHARED
     memberships = claims.memberships
     if (
         not memberships
