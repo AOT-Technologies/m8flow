@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_error_moves_up_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="StockError" name="Stock error" errorCode="STOCK_ERROR">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:error id="PaymentError" name="Payment error" errorCode="PAYMENT_ERROR">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:process id="error_sample_error_moves_up" name="An uncaught error moves up" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:subProcess id="FulfilOrder" name="Fulfil order">
+      <bpmn:startEvent id="OuterStarted" />
+      <bpmn:subProcess id="ReserveStock" name="Reserve stock">
+        <bpmn:startEvent id="InnerStarted" />
+        <bpmn:scriptTask id="FindStock" name="Find stock" scriptFormat="python">
+          <bpmn:script>found = False</bpmn:script>
+        </bpmn:scriptTask>
+        <bpmn:endEvent id="StockFailed" name="Stock error">
+          <bpmn:errorEventDefinition id="StockFailed_error" errorRef="StockError" />
+        </bpmn:endEvent>
+        <bpmn:sequenceFlow id="InnerStarted_to_FindStock" sourceRef="InnerStarted" targetRef="FindStock" />
+        <bpmn:sequenceFlow id="FindStock_to_StockFailed" sourceRef="FindStock" targetRef="StockFailed" />
+      </bpmn:subProcess>
+      <bpmn:endEvent id="OuterDone" />
+      <bpmn:sequenceFlow id="OuterStarted_to_ReserveStock" sourceRef="OuterStarted" targetRef="ReserveStock" />
+      <bpmn:sequenceFlow id="ReserveStock_to_OuterDone" sourceRef="ReserveStock" targetRef="OuterDone" />
+      <bpmn:boundaryEvent id="InnerCatch" name="Payment error" attachedToRef="ReserveStock">
+        <bpmn:errorEventDefinition id="InnerCatch_error" errorRef="PaymentError" />
+      </bpmn:boundaryEvent>
+      <bpmn:scriptTask id="WrongHandler" name="Wrong handler" scriptFormat="python">
+        <bpmn:script>wrong_handler = True</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:endEvent id="NotReached" name="Not reached" />
+      <bpmn:sequenceFlow id="InnerCatch_to_WrongHandler" sourceRef="InnerCatch" targetRef="WrongHandler" />
+      <bpmn:sequenceFlow id="WrongHandler_to_NotReached" sourceRef="WrongHandler" targetRef="NotReached" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="OrderConfirmed" name="Order confirmed" />
+    <bpmn:sequenceFlow id="OrderReceived_to_FulfilOrder" sourceRef="OrderReceived" targetRef="FulfilOrder" />
+    <bpmn:sequenceFlow id="FulfilOrder_to_OrderConfirmed" sourceRef="FulfilOrder" targetRef="OrderConfirmed" />
+    <bpmn:boundaryEvent id="CatchError" name="Stock error" attachedToRef="FulfilOrder">
+      <bpmn:errorEventDefinition id="CatchError_error" errorRef="StockError" />
+    </bpmn:boundaryEvent>
+    <bpmn:scriptTask id="RecordFailure" name="Record what failed" scriptFormat="python">
+      <bpmn:script>reason = f'{failure["code"]}: {failure["message"]}'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="FailureHandled" name="Failure handled" />
+    <bpmn:sequenceFlow id="CatchError_to_RecordFailure" sourceRef="CatchError" targetRef="RecordFailure" />
+    <bpmn:sequenceFlow id="RecordFailure_to_FailureHandled" sourceRef="RecordFailure" targetRef="FailureHandled" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_error_moves_up_diagram">
+    <bpmndi:BPMNPlane id="error_sample_error_moves_up_plane" bpmnElement="error_sample_error_moves_up">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FulfilOrder_di" bpmnElement="FulfilOrder" isExpanded="true"><dc:Bounds x="250" y="70" width="560" height="340" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OuterStarted_di" bpmnElement="OuterStarted"><dc:Bounds x="272" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReserveStock_di" bpmnElement="ReserveStock" isExpanded="true"><dc:Bounds x="355" y="100" width="330" height="120" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InnerStarted_di" bpmnElement="InnerStarted"><dc:Bounds x="372" y="147" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FindStock_di" bpmnElement="FindStock"><dc:Bounds x="450" y="125" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StockFailed_di" bpmnElement="StockFailed"><dc:Bounds x="612" y="147" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OuterDone_di" bpmnElement="OuterDone"><dc:Bounds x="732" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InnerCatch_di" bpmnElement="InnerCatch"><dc:Bounds x="442" y="202" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="468" y="242" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WrongHandler_di" bpmnElement="WrongHandler"><dc:Bounds x="560" y="300" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NotReached_di" bpmnElement="NotReached"><dc:Bounds x="722" y="322" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderConfirmed_di" bpmnElement="OrderConfirmed"><dc:Bounds x="862" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CatchError_di" bpmnElement="CatchError"><dc:Bounds x="512" y="392" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="538" y="432" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFailure_di" bpmnElement="RecordFailure"><dc:Bounds x="630" y="460" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FailureHandled_di" bpmnElement="FailureHandled"><dc:Bounds x="792" y="482" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="InnerStarted_to_FindStock_di" bpmnElement="InnerStarted_to_FindStock"><di:waypoint x="408" y="165" /><di:waypoint x="450" y="165" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FindStock_to_StockFailed_di" bpmnElement="FindStock_to_StockFailed"><di:waypoint x="550" y="165" /><di:waypoint x="612" y="165" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OuterStarted_to_ReserveStock_di" bpmnElement="OuterStarted_to_ReserveStock"><di:waypoint x="308" y="160" /><di:waypoint x="355" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReserveStock_to_OuterDone_di" bpmnElement="ReserveStock_to_OuterDone"><di:waypoint x="685" y="160" /><di:waypoint x="732" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="InnerCatch_to_WrongHandler_di" bpmnElement="InnerCatch_to_WrongHandler"><di:waypoint x="460" y="238" /><di:waypoint x="460" y="340" /><di:waypoint x="560" y="340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="WrongHandler_to_NotReached_di" bpmnElement="WrongHandler_to_NotReached"><di:waypoint x="660" y="340" /><di:waypoint x="722" y="340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OrderReceived_to_FulfilOrder_di" bpmnElement="OrderReceived_to_FulfilOrder"><di:waypoint x="196" y="160" /><di:waypoint x="250" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FulfilOrder_to_OrderConfirmed_di" bpmnElement="FulfilOrder_to_OrderConfirmed"><di:waypoint x="810" y="160" /><di:waypoint x="862" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CatchError_to_RecordFailure_di" bpmnElement="CatchError_to_RecordFailure"><di:waypoint x="530" y="428" /><di:waypoint x="530" y="500" /><di:waypoint x="630" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFailure_to_FailureHandled_di" bpmnElement="RecordFailure_to_FailureHandled"><di:waypoint x="730" y="500" /><di:waypoint x="792" y="500" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

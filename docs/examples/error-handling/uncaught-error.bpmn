@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_uncaught_error_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="OutOfStock" name="Out of stock" errorCode="OUT_OF_STOCK" />
+  <bpmn:process id="error_sample_uncaught_error" name="Uncaught error" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:scriptTask id="CheckStock" name="Check stock" scriptFormat="python">
+      <bpmn:script>in_stock = False</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="OrderFailed" name="Out of stock">
+      <bpmn:errorEventDefinition id="OrderFailed_error" errorRef="OutOfStock" />
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="OrderReceived_to_CheckStock" sourceRef="OrderReceived" targetRef="CheckStock" />
+    <bpmn:sequenceFlow id="CheckStock_to_OrderFailed" sourceRef="CheckStock" targetRef="OrderFailed" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_uncaught_error_diagram">
+    <bpmndi:BPMNPlane id="error_sample_uncaught_error_plane" bpmnElement="error_sample_uncaught_error">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckStock_di" bpmnElement="CheckStock"><dc:Bounds x="260" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderFailed_di" bpmnElement="OrderFailed"><dc:Bounds x="422" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_CheckStock_di" bpmnElement="OrderReceived_to_CheckStock"><di:waypoint x="196" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckStock_to_OrderFailed_di" bpmnElement="CheckStock_to_OrderFailed"><di:waypoint x="360" y="160" /><di:waypoint x="422" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

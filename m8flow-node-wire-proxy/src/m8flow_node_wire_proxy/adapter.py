@@ -126,7 +126,7 @@ def _parse_body(text: str, response_headers: dict[str, Any]) -> tuple[Any, dict[
         except Exception as exc:  # noqa: BLE001 — mirror Spiff catch-all parse errors
             error = {
                 "error_code": type(exc).__name__,
-                "message": f"Received Error: {exc}. Raw http_response was: {text}",
+                "message": f"The response is not valid JSON: {exc}",
             }
     return body, error
 
@@ -143,7 +143,9 @@ def envelope_from_http_result(
     if error is None and status_code >= 400:
         error = {
             "error_code": f"HttpError{status_code}",
-            "message": f"Received Error: . Raw http_response was: {body_text}",
+            # The body may hold private data and every reader of the instance
+            # sees this message. It stays in ``command_response``.
+            "message": f"The remote service answered HTTP {status_code}.",
         }
     return {
         "command_response": {

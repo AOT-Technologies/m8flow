@@ -154,7 +154,13 @@
     "loading": "正在加载任务数据…",
     "loadError": "无法加载任务数据",
     "noPermission": "您无权查看此任务的数据。",
-    "empty": "此任务没有记录任何数据。"
+    "empty": "此任务没有记录任何数据。",
+    "error": {
+      "title": "错误",
+      "code": "代码",
+      "task": "失败的任务",
+      "responseBody": "响应"
+    }
   },
   "diagram": {
     "renderError": "无法渲染图表"

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_subprocess_boundary_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="PaymentDeclined" name="Payment declined" errorCode="PAYMENT_DECLINED">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:process id="error_sample_subprocess_boundary" name="Error inside a sub-process" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:subProcess id="ProcessOrder" name="Process order">
+      <bpmn:startEvent id="SubStarted" />
+      <bpmn:scriptTask id="CheckStock" name="Check stock" scriptFormat="python">
+        <bpmn:script>in_stock = True</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:scriptTask id="TakePayment" name="Take payment" scriptFormat="python">
+        <bpmn:script>raise BpmnError("PAYMENT_DECLINED", "The card was declined")</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:endEvent id="SubDone" />
+      <bpmn:sequenceFlow id="SubStarted_to_CheckStock" sourceRef="SubStarted" targetRef="CheckStock" />
+      <bpmn:sequenceFlow id="CheckStock_to_TakePayment" sourceRef="CheckStock" targetRef="TakePayment" />
+      <bpmn:sequenceFlow id="TakePayment_to_SubDone" sourceRef="TakePayment" targetRef="SubDone" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="OrderConfirmed" name="Order confirmed" />
+    <bpmn:sequenceFlow id="OrderReceived_to_ProcessOrder" sourceRef="OrderReceived" targetRef="ProcessOrder" />
+    <bpmn:sequenceFlow id="ProcessOrder_to_OrderConfirmed" sourceRef="ProcessOrder" targetRef="OrderConfirmed" />
+    <bpmn:boundaryEvent id="CatchError" name="Payment declined" attachedToRef="ProcessOrder">
+      <bpmn:errorEventDefinition id="CatchError_error" errorRef="PaymentDeclined" />
+    </bpmn:boundaryEvent>
+    <bpmn:scriptTask id="RecordFailure" name="Record what failed" scriptFormat="python">
+      <bpmn:script>reason = f'{failure["code"]}: {failure["message"]}'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="FailureHandled" name="Failure handled" />
+    <bpmn:sequenceFlow id="CatchError_to_RecordFailure" sourceRef="CatchError" targetRef="RecordFailure" />
+    <bpmn:sequenceFlow id="RecordFailure_to_FailureHandled" sourceRef="RecordFailure" targetRef="FailureHandled" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_subprocess_boundary_diagram">
+    <bpmndi:BPMNPlane id="error_sample_subprocess_boundary_plane" bpmnElement="error_sample_subprocess_boundary">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProcessOrder_di" bpmnElement="ProcessOrder" isExpanded="true"><dc:Bounds x="260" y="80" width="480" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubStarted_di" bpmnElement="SubStarted"><dc:Bounds x="282" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckStock_di" bpmnElement="CheckStock"><dc:Bounds x="360" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TakePayment_di" bpmnElement="TakePayment"><dc:Bounds x="510" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubDone_di" bpmnElement="SubDone"><dc:Bounds x="662" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderConfirmed_di" bpmnElement="OrderConfirmed"><dc:Bounds x="812" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CatchError_di" bpmnElement="CatchError"><dc:Bounds x="482" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="508" y="262" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFailure_di" bpmnElement="RecordFailure"><dc:Bounds x="590" y="300" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FailureHandled_di" bpmnElement="FailureHandled"><dc:Bounds x="752" y="322" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SubStarted_to_CheckStock_di" bpmnElement="SubStarted_to_CheckStock"><di:waypoint x="318" y="160" /><di:waypoint x="360" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckStock_to_TakePayment_di" bpmnElement="CheckStock_to_TakePayment"><di:waypoint x="460" y="160" /><di:waypoint x="510" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="TakePayment_to_SubDone_di" bpmnElement="TakePayment_to_SubDone"><di:waypoint x="610" y="160" /><di:waypoint x="662" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OrderReceived_to_ProcessOrder_di" bpmnElement="OrderReceived_to_ProcessOrder"><di:waypoint x="196" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProcessOrder_to_OrderConfirmed_di" bpmnElement="ProcessOrder_to_OrderConfirmed"><di:waypoint x="740" y="160" /><di:waypoint x="812" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CatchError_to_RecordFailure_di" bpmnElement="CatchError_to_RecordFailure"><di:waypoint x="500" y="258" /><di:waypoint x="500" y="340" /><di:waypoint x="590" y="340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFailure_to_FailureHandled_di" bpmnElement="RecordFailure_to_FailureHandled"><di:waypoint x="690" y="340" /><di:waypoint x="752" y="340" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

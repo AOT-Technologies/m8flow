@@ -17,7 +17,7 @@ import {
 } from '../lib/features/droppedConstructPanel';
 
 describe('omitDroppedReplaceEntries', () => {
-  it('strips dropped morphs and keeps call activity', () => {
+  it('strips dropped morphs and keeps call activity and event sub-process', () => {
     const entries = {
       'replace-with-data-store-reference': { label: 'Data store' },
       'replace-with-call-activity': { label: 'Call activity' },
@@ -28,6 +28,7 @@ describe('omitDroppedReplaceEntries', () => {
     expect(omitDroppedReplaceEntries(entries)).toEqual({
       'replace-with-data-store-reference': { label: 'Data store' },
       'replace-with-call-activity': { label: 'Call activity' },
+      'replace-with-event-subprocess': { label: 'Event sub-process' },
       'replace-with-task': { label: 'Task' },
     });
     expect(DROPPED_REPLACE_ACTIONS).not.toContain('replace-with-call-activity');

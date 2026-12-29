@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  id="error_sample_error_end_event_definitions" targetNamespace="urn:m8flow:examples:error-handling">
+  <bpmn:error id="OrderRejected" name="Order rejected" errorCode="ORDER_REJECTED">
+    <bpmn:extensionElements>
+      <spiffworkflow:variableName>failure</spiffworkflow:variableName>
+    </bpmn:extensionElements>
+  </bpmn:error>
+  <bpmn:process id="error_sample_error_end_event" name="Error end event" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:subProcess id="Review" name="Review">
+      <bpmn:startEvent id="SubStarted" />
+      <bpmn:scriptTask id="ReviewOrder" name="Review order" scriptFormat="python">
+        <bpmn:script>approved = False</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:exclusiveGateway id="Approved" name="Approved?" default="Approved_to_Rejected" />
+      <bpmn:endEvent id="ReviewDone" name="Approved" />
+      <bpmn:endEvent id="Rejected" name="Rejected">
+        <bpmn:errorEventDefinition id="Rejected_error" errorRef="OrderRejected" />
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="SubStarted_to_ReviewOrder" sourceRef="SubStarted" targetRef="ReviewOrder" />
+      <bpmn:sequenceFlow id="ReviewOrder_to_Approved" sourceRef="ReviewOrder" targetRef="Approved" />
+      <bpmn:sequenceFlow id="Approved_to_ReviewDone" name="Yes" sourceRef="Approved" targetRef="ReviewDone"><bpmn:conditionExpression>approved</bpmn:conditionExpression></bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Approved_to_Rejected" name="No" sourceRef="Approved" targetRef="Rejected" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="OrderConfirmed" name="Order confirmed" />
+    <bpmn:sequenceFlow id="OrderReceived_to_Review" sourceRef="OrderReceived" targetRef="Review" />
+    <bpmn:sequenceFlow id="Review_to_OrderConfirmed" sourceRef="Review" targetRef="OrderConfirmed" />
+    <bpmn:boundaryEvent id="CatchError" name="Order rejected" attachedToRef="Review">
+      <bpmn:errorEventDefinition id="CatchError_error" errorRef="OrderRejected" />
+    </bpmn:boundaryEvent>
+    <bpmn:scriptTask id="RecordFailure" name="Record what failed" scriptFormat="python">
+      <bpmn:script>reason = f'{failure["code"]}: {failure["message"]}'</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="FailureHandled" name="Failure handled" />
+    <bpmn:sequenceFlow id="CatchError_to_RecordFailure" sourceRef="CatchError" targetRef="RecordFailure" />
+    <bpmn:sequenceFlow id="RecordFailure_to_FailureHandled" sourceRef="RecordFailure" targetRef="FailureHandled" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="error_sample_error_end_event_diagram">
+    <bpmndi:BPMNPlane id="error_sample_error_end_event_plane" bpmnElement="error_sample_error_end_event">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="160" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Review_di" bpmnElement="Review" isExpanded="true"><dc:Bounds x="250" y="80" width="440" height="230" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubStarted_di" bpmnElement="SubStarted"><dc:Bounds x="282" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewOrder_di" bpmnElement="ReviewOrder"><dc:Bounds x="360" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Approved_di" bpmnElement="Approved" isMarkerVisible="true"><dc:Bounds x="495" y="135" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="493" y="112" width="55" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewDone_di" bpmnElement="ReviewDone"><dc:Bounds x="612" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Rejected_di" bpmnElement="Rejected"><dc:Bounds x="612" y="232" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderConfirmed_di" bpmnElement="OrderConfirmed"><dc:Bounds x="772" y="177" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CatchError_di" bpmnElement="CatchError"><dc:Bounds x="452" y="292" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="478" y="332" width="76" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFailure_di" bpmnElement="RecordFailure"><dc:Bounds x="590" y="370" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FailureHandled_di" bpmnElement="FailureHandled"><dc:Bounds x="752" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SubStarted_to_ReviewOrder_di" bpmnElement="SubStarted_to_ReviewOrder"><di:waypoint x="318" y="160" /><di:waypoint x="360" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewOrder_to_Approved_di" bpmnElement="ReviewOrder_to_Approved"><di:waypoint x="460" y="160" /><di:waypoint x="495" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Approved_to_ReviewDone_di" bpmnElement="Approved_to_ReviewDone"><di:waypoint x="545" y="160" /><di:waypoint x="612" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Approved_to_Rejected_di" bpmnElement="Approved_to_Rejected"><di:waypoint x="520" y="185" /><di:waypoint x="520" y="250" /><di:waypoint x="612" y="250" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OrderReceived_to_Review_di" bpmnElement="OrderReceived_to_Review"><di:waypoint x="196" y="160" /><di:waypoint x="250" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Review_to_OrderConfirmed_di" bpmnElement="Review_to_OrderConfirmed"><di:waypoint x="690" y="195" /><di:waypoint x="772" y="195" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CatchError_to_RecordFailure_di" bpmnElement="CatchError_to_RecordFailure"><di:waypoint x="470" y="328" /><di:waypoint x="470" y="410" /><di:waypoint x="590" y="410" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFailure_to_FailureHandled_di" bpmnElement="RecordFailure_to_FailureHandled"><di:waypoint x="690" y="410" /><di:waypoint x="752" y="410" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

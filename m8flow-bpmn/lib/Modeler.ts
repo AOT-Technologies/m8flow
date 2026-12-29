@@ -35,6 +35,7 @@ import { customPaletteModule } from './features/customPalette';
 import { customRendererModule } from './features/customRenderer';
 import { droppedConstructReplaceFilterModule } from './features/droppedConstructCreate';
 import { droppedConstructPanelModule } from './features/droppedConstructPanel';
+import { errorPropertiesModule } from './features/errorProperties';
 import { externalFormPropertiesModule } from './features/externalFormPropertiesProvider';
 import { callActivityDataMappingsModule } from './features/callActivityDataMappings';
 import {
@@ -76,6 +77,7 @@ inherits(Modeler, BpmnModeler);
 Modeler.prototype._m8flowModules = [
   spiffworkflow,
   dataStorePropertiesModule,
+  errorPropertiesModule,
   // Rewrites spiffworkflow's pre/post-script context pad entries; ordering
   // is by provider priority (400 < spiff's 500), not module position.
   scriptContextPadModule,
