@@ -223,6 +223,7 @@ def test_8_configuration_errors_are_not_caught(connector_proxy, parameter, messa
 def test_script_failure_in_a_background_run_saves_a_readable_message():
     from m8flow_backend import workflow
     from m8flow_backend.errors import ApiError
+    from m8flow_core.models.process_instance import ProcessInstanceModel
     from m8flow_core.models.scheduler_job import SchedulerJobModel
 
     sample = (SAMPLES / "background-script-failure.bpmn").read_text()
@@ -249,6 +250,16 @@ def test_script_failure_in_a_background_run_saves_a_readable_message():
     (event,) = [row for row in rows if row["event_type"] == "task_failed"]
     assert event["task_guid"] == failed["guid"]
     assert "The order file is empty" in event["error_message"]
+
+    # Only the workflow snapshot has this message, and it is read only while the
+    # instance is in Error, so a user must not be able to end it another way.
+    with tenant_session(tenant_id) as session:
+        user_id = session.scalars(sa.select(ProcessInstanceModel.process_initiator_id)).one()
+    for stop in (workflow.terminate_instance, workflow.cancel_instance, workflow.suspend_instance):
+        with pytest.raises(ApiError) as refused, tenant_session(tenant_id) as session:
+            stop(session, tenant_id=tenant_id, process_instance_id=instance_id, user_id=user_id)
+        assert refused.value.status_code == 409
+    _assert_failed((tenant_id, instance_id), failed="ImportOrders", message="The order file is empty")
 
 
 def _complete_review(tenant_id: str, user_id: int) -> None:

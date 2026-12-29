@@ -2024,7 +2024,8 @@ def _task_error(task_state: Any, *, with_response_body: bool = False) -> dict[st
 
 def _saved_task_states(instance: ProcessInstanceModel | None) -> dict[str, dict[str, Any]]:
     """Each task's workflow-snapshot entry, for an instance in Error. A failed
-    background run saves the snapshot but not the task rows."""
+    background run saves the snapshot but not the task rows. No other status
+    needs it: core refuses to terminate, cancel or suspend a failed instance."""
     if instance is None or instance.status != ProcessInstanceStatus.error.value:
         return {}
     return {row[0]: row[5] for row in _task_rows_from_workflow_state(instance.workflow_state_json)}
