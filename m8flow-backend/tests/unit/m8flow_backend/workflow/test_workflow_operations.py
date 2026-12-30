@@ -990,10 +990,16 @@ def test_failed_start_recovery_marks_only_its_own_instance(db_session):
     )
 
 
-@pytest.mark.parametrize(("status", "change"), [("waiting", -1), ("error", 0), ("not_started", 0)])
-def test_terminating_a_failed_start_does_not_lower_the_active_metric(db_session, monkeypatch, status, change):
-    """Only a start that succeeded counted its instance as active."""
+@pytest.mark.parametrize(
+    ("status", "started", "change"),
+    [("waiting", True, -1), ("error", True, -1), ("error", False, 0), ("not_started", False, 0)],
+)
+def test_terminating_lowers_the_active_metric_only_after_a_successful_start(
+    db_session, monkeypatch, status, started, change
+):
+    """Only a start that succeeded counted its instance as active, even if it failed later."""
     from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel, ProcessLifecycleEventType
 
     tenant, user = _seed_actor(db_session)
     now = datetime.now(UTC)
@@ -1002,6 +1008,12 @@ def test_terminating_a_failed_start_does_not_lower_the_active_metric(db_session,
         process_initiator_id=user.id, status=status, created_at=now, updated_at=now,
     )
     db_session.add(instance)
+    if started:
+        db_session.flush()
+        db_session.add(ProcessInstanceEventModel(
+            m8f_tenant_id=tenant.id, process_instance_id=instance.id, user_id=user.id, occurred_at=now,
+            event_type=ProcessLifecycleEventType.process_instance_created.value,
+        ))
     db_session.commit()
     active = []
     monkeypatch.setattr(workflow, "record_process_instance_active_delta", lambda _tenant, delta: active.append(delta))

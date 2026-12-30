@@ -2669,12 +2669,8 @@ def terminate_instance(
     process_instance_id: int,
     user_id: int,
 ) -> ProcessInstanceModel:
-    status_before = session.scalar(
-        select(ProcessInstanceModel.status).where(
-            ProcessInstanceModel.id == process_instance_id,
-            ProcessInstanceModel.m8f_tenant_id == tenant_id,
-        )
-    )
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel, ProcessLifecycleEventType
+
     try:
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
             instance = api.execute_command(
@@ -2688,7 +2684,14 @@ def terminate_instance(
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
     record_process_instance_terminal(tenant_id, outcome="terminated")
-    if status_before in (ProcessInstanceStatus.not_started.value, ProcessInstanceStatus.error.value):
+    started = session.scalar(
+        select(ProcessInstanceEventModel.id).where(
+            ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceEventModel.process_instance_id == process_instance_id,
+            ProcessInstanceEventModel.event_type == ProcessLifecycleEventType.process_instance_created.value,
+        ).limit(1)
+    )
+    if started is None:
         # A failed first start was never counted as active: undo the decrease above.
         record_process_instance_active_delta(tenant_id, 1)
     _emit_process_instance_terminal_log(
