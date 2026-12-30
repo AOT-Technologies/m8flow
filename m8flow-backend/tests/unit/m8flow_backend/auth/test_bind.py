@@ -662,3 +662,41 @@ def test_require_tenant_id_returns_the_tenant_row_id(app, db_session, cookie):
         g.verified_claims = _org_claims(ORG_UUID, "acme")
         assert require_tenant_id(_non_admin()) == "t-acme"
         assert g.m8flow_tenant_id == "t-acme"
+
+
+@pytest.mark.parametrize("header", [None, "org-b"])
+@pytest.mark.parametrize("token_tenant", [None, "org-b"])
+def test_a_cookie_for_another_tenant_is_refused_not_replaced(app, db_session, token_tenant, header):
+    """Binding org-b here would move the user silently, while routes that read the
+    cookie again would serve org-a."""
+    for tenant_id in ("org-a", "org-b"):
+        ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    db_session.commit()
+    headers = {"Cookie": f"{SELECTED_TENANT_COOKIE_NAME}=org-a"}
+    if header:
+        headers[TENANT_SELECTION_HEADER_NAME] = header
+    claims = VerifiedClaims(
+        subject="user-1",
+        issuer="https://example.test/realms/m8flow",
+        active_tenant_ref=TenantRef(id=token_tenant) if token_tenant else None,
+        memberships=[Membership(tenant_ref=TenantRef(id="org-b", alias="org-b"))],
+    )
+
+    def resolve(path):
+        with app.test_request_context(path, headers=headers):
+            g.user = SimpleNamespace(
+                groups=[SimpleNamespace(identifier="org-b:editor")], service_id=None, username=None
+            )
+            g.verified_claims = claims
+            g.db_session = db_session
+            resolve_request_tenant()
+            return getattr(g, "m8flow_tenant_id", None)
+
+    with pytest.raises(ApiError, match="do not have access to the selected tenant") as error:
+        resolve("/v1.0/process-models")
+    assert error.value.error_code == "tenant_override_forbidden"
+    # The tenant switcher and a new sign-in must keep working, or the user could not leave org-a.
+    for path in ("/m8flow/organization-memberships", "/login", "/logout"):
+        assert resolve(f"/v1.0{path}") in (None, "org-b"), path
+    if token_tenant:
+        assert resolve("/v1.0/login_return") == "org-b"

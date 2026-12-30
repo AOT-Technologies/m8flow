@@ -4,8 +4,11 @@
 
 from datetime import datetime, timezone
 
+from flask import g
+
 from m8flow_backend.authorization.decorators import require_permission
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
+from m8flow_backend.identity import tenant_registration
 from m8flow_backend.services.tenant_service import TenantService
 
 
@@ -68,3 +71,23 @@ def get_tenant_by_slug(slug):
 def get_all_tenants():
     tenants = TenantService.get_all_tenants()
     return success_response([_serialize_tenant(t) for t in tenants], 200)
+
+
+@handle_api_errors
+@require_permission(
+    forbidden_message="Not allowed to register a tenant",
+    group_fallback=False,
+)
+def register_tenant(body: dict):
+    """Register a tenant whose Keycloak organization is created by another system."""
+    result = tenant_registration.register_tenant(
+        g.db_session,
+        tenant_id=body["id"],
+        slug=body["slug"],
+        name=body["name"],
+        registered_by=g.user.username,
+    )
+    return success_response(
+        {**_serialize_tenant(result.tenant), "organizationFound": result.organization_found},
+        201 if result.created else 200,
+    )

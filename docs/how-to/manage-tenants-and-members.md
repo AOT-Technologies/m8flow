@@ -48,6 +48,40 @@ change later. Only the display name can, through **Edit Tenant**.
        alt="The Tenants registry listing Acme Corporation, Globex Health, and M8Flow Realm with their aliases and Manage.">
 </p>
 
+## Register a tenant for an existing organization
+
+Use this when another system, such as Formsflow, creates the Keycloak
+organization. Create the organization first, then, as a super-admin, send
+`POST /v1.0/m8flow/tenants`:
+
+```json
+{
+  "id": "<organization-uuid>",
+  "slug": "<organization-alias>",
+  "name": "ABC Bank"
+}
+```
+
+Use the organization's real UUID. Keycloak assigns its own UUID when an
+organization is created through its Admin API, even if the request supplies
+one, and a tenant's ID can't change later.
+
+m8flow saves the tenant and never creates or deletes the organization. The
+response is `201` for a new tenant and `200` for one that is already
+registered; a repeated request doesn't change the stored name.
+
+`organizationFound` in the response says whether the organization exists in
+Keycloak. If it is `true`, m8flow also created any missing default groups and
+role mappings. If it is `false`, send the same request again once the
+organization exists.
+
+While the organization is missing, requests that need it (members, groups,
+roles, rename, task assignment and invitations) return `404` with the error
+code `organization_not_found`, and users can't open the tenant.
+
+If Keycloak or Vault is unavailable, the response is `503` and nothing is
+saved. Send the request again.
+
 ## Add an existing user to a tenant
 
 Use **Add Member** for a person who already has a shared-realm account.

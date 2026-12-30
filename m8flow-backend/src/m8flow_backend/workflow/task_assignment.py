@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 
 from m8flow_backend import identity
 from m8flow_backend.authorization import actor_is_super_admin
-from m8flow_backend.errors import ApiError, map_bpmn_error
+from m8flow_backend.errors import ApiError, map_bpmn_error, organization_not_found_error
 from m8flow_backend.integrations.auth import get_auth_provider
-from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, UserNotFound
+from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, TenantNotFound, UserNotFound
 from m8flow_backend.integrations.auth.base.models import Group, TenantRef, User
 from m8flow_backend.integrations.auth.core import AuthService
 from m8flow_core import api
@@ -33,7 +33,10 @@ def _directory_groups(
         raise ApiError("not_found", "Tenant not found", 404)
     directory = AuthService(get_auth_provider()).directory_admin
     tenant_ref = TenantRef(id=tenant.id, alias=tenant.slug)
-    groups = directory.list_groups(tenant_ref)
+    try:
+        groups = directory.list_groups(tenant_ref)
+    except TenantNotFound:
+        raise organization_not_found_error(tenant) from None
     lane = task.lane_assignment
     original = [
         group for group in groups

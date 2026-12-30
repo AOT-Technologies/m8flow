@@ -22,6 +22,8 @@ after you upgrade.
 
 ### Added
 
+* Register a tenant whose Keycloak organization another system creates: `POST /v1.0/m8flow/tenants` (also in V2) takes the organization's `id` and `slug` (alias) and a `name`, and saves the tenant in m8flow only. It can be called before the organization exists and repeated later to finish the default groups. It never creates or deletes a Keycloak organization. Super-admins only. See [Register a tenant for an existing organization](docs/how-to/manage-tenants-and-members.md#register-a-tenant-for-an-existing-organization).
+
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
 
 * Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
@@ -45,6 +47,12 @@ after you upgrade.
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
 ### Fixed
+
+* A selected-tenant cookie that names a tenant the user doesn't belong to is now refused with `tenant_override_forbidden` on every tenant-scoped request. Before, a request could go ahead when the user's token named another tenant.
+
+* A user who is removed from a Keycloak organization, or whose organization is deleted, loses their roles in that tenant on their next request. Before, they kept them until an administrator removed the member in m8flow. Nothing is removed while Keycloak is unreachable. Service accounts keep the roles they were given in m8flow.
+
+* When a tenant's Keycloak organization is missing, member, group, role, rename, task-assignment and invitation requests return `404` `organization_not_found` with a message that the tenant is not set up in Keycloak. Accepting an invitation no longer leaves a Keycloak user behind in that case.
 
 * Upgrading a 2.1.1 or earlier database no longer crashes the backend on startup with `relation "task_search_configuration" does not exist`. It happened when a tenant had an unfinished process instance from before the signal registry and a published model that uses signals. The migration that registers signal starts now does its work after all the other migrations. Upgrade such a database straight to `head`: stopping at a revision in between is refused with a clear message.
 

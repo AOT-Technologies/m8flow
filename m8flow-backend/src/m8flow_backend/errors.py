@@ -60,6 +60,15 @@ class ApiError(Exception):
         return body
 
 
+def organization_not_found_error(tenant: Any) -> ApiError:
+    """The tenant is registered, but the directory has no organization for it."""
+    return ApiError(
+        "organization_not_found",
+        f"Tenant '{tenant.name}' is not set up in Keycloak: its organization could not be found.",
+        404,
+    )
+
+
 def map_bpmn_error(exc: BpmnCoreError) -> ApiError:
     if isinstance(exc, api.DataStoreConflictError):
         return ApiError("data_store_conflict", str(exc), 409)

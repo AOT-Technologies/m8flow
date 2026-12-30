@@ -133,6 +133,10 @@ Replace the following:
 - `<instance-id>`: the numeric process instance ID.
 - `<task-id>`: the numeric task ID from `GET /v1.0/tasks`.
 
+To register a tenant whose Keycloak organization another system creates, use
+`POST /v1.0/m8flow/tenants`. See
+[Register a tenant for an existing organization](../how-to/manage-tenants-and-members.md#register-a-tenant-for-an-existing-organization).
+
 For every other endpoint and its request and response schemas, see the
 interactive API reference.
 

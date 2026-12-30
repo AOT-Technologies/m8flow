@@ -475,8 +475,30 @@ def _lane_memberships(session: Session, *, user: UserModel, tenant_id: str) -> l
     ]
 
 
-def has_lane_groups(session: Session, *, user: UserModel, tenant_id: str) -> bool:
-    return bool(_lane_memberships(session, user=user, tenant_id=tenant_id))
+def _tenant_assignment_ids(session: Session, *, user: UserModel, tenant_id: str) -> list[int]:
+    """The user's role and lane memberships in this tenant."""
+    return list(
+        session.scalars(
+            select(UserGroupAssignmentModel.id)
+            .join(GroupModel, GroupModel.id == UserGroupAssignmentModel.group_id)
+            .where(
+                UserGroupAssignmentModel.user_id == user.id,
+                GroupModel.identifier.startswith(f"{tenant_id}:", autoescape=True),
+            )
+        )
+    )
+
+
+def has_tenant_groups(session: Session, *, user: UserModel, tenant_id: str) -> bool:
+    return bool(_tenant_assignment_ids(session, user=user, tenant_id=tenant_id))
+
+
+def remove_tenant_groups(session: Session, *, user: UserModel, tenant_id: str) -> bool:
+    """Remove every role and lane the user has in this tenant."""
+    assignment_ids = _tenant_assignment_ids(session, user=user, tenant_id=tenant_id)
+    if assignment_ids:
+        session.execute(delete(UserGroupAssignmentModel).where(UserGroupAssignmentModel.id.in_(assignment_ids)))
+    return bool(assignment_ids)
 
 
 def prune_lane_groups(

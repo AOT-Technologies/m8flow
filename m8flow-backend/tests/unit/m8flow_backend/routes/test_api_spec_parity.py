@@ -27,8 +27,9 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # the additive process model fact, conditional start and fact source endpoints;
 # additive process-instance cancel operation and event-row ``reason`` field, and
 # the ``has_failed_cancel`` field on instance details and list rows and its list filter;
-# and the nullable error on process instance tasks.
-_LEGACY_V1_CONTRACT_SHA256 = "d42d1de95c11c8a07494474728f627a95ddd9b433fd8b2a83a0b2987fcdc5f0c"
+# the nullable error on process instance tasks;
+# and the additive tenant registration operation (POST /tenants).
+_LEGACY_V1_CONTRACT_SHA256 = "fa3cd6cbd601cea8fb44081dcba79f79fec418f3e590ca8bc3f13a7e9fd463ff"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

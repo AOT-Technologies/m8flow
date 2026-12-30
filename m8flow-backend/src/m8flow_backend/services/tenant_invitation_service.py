@@ -29,7 +29,7 @@ from m8flow_backend.models.tenant_invitation import TenantInvitationStatus
 from m8flow_backend.integrations.auth.base.roles import normalize_tenant_role_names
 from m8flow_backend.services.email_service import send_email
 from m8flow_backend.services.email_service import smtp_is_configured
-from m8flow_backend.services.tenant_role_service import add_tenant_member
+from m8flow_backend.services.tenant_role_service import _organization_for_tenant, add_tenant_member
 from m8flow_backend.services.tenant_service import TenantService
 from m8flow_backend.auth.tenant_context import reset_context_tenant_id
 from m8flow_backend.auth.tenant_context import set_context_tenant_id
@@ -159,7 +159,7 @@ def create_invitation(
             status_code=400,
         )
 
-    tenant = TenantService.get_tenant_by_id(tenant_id)
+    tenant, _ = _organization_for_tenant(tenant_id)
     normalized_roles = _validated_roles(roles)
 
     if _has_active_pending_invitation(tenant_id, normalized_email):
@@ -262,7 +262,7 @@ def _invitation_or_error(tenant_id: str, invitation_id: str) -> M8flowTenantInvi
 
 def resend_invitation(tenant_id: str, invitation_id: str, modified_by: str) -> dict[str, Any]:
     """Rotate the token + expiry of a pending invitation and re-send the email."""
-    tenant = TenantService.get_tenant_by_id(tenant_id)
+    tenant, _ = _organization_for_tenant(tenant_id)
     invitation = _invitation_or_error(tenant_id, invitation_id)
     _maybe_expire(invitation)
 
@@ -369,7 +369,8 @@ def accept_invitation(raw_token: str, password: str) -> dict[str, Any]:
         )
 
     invitation = _pending_invitation_by_token(raw_token)
-    tenant = TenantService.get_tenant_by_id(invitation.m8f_tenant_id)
+    # Before the account is created: a missing organization must not leave a stray user.
+    tenant, _ = _organization_for_tenant(invitation.m8f_tenant_id)
     email = invitation.email
     role_names = invitation.role_names()
 

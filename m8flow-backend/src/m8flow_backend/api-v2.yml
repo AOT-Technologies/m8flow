@@ -418,6 +418,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Register a tenant without creating its Keycloak organization
+      description: For systems that create the Keycloak organization themselves. The tenant can be registered before the organization exists; `organizationFound` says whether it was found. When it is found, missing default groups and role mappings are created in it. Repeat the same request to finish that step later. Never creates or deletes a Keycloak organization. Super-admins only.
+      operationId: m8flow_backend.routes.tenant_controller.register_tenant
+      tags:
+        - Tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, slug, name]
+              properties:
+                id:
+                  type: string
+                  description: Keycloak organization UUID
+                slug:
+                  type: string
+                  description: Keycloak organization alias. Cannot be changed later.
+                name:
+                  type: string
+                  description: Tenant display name
+      responses:
+        "200":
+          description: The tenant was already registered. Its stored name is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRegistration"
+        "201":
+          description: Tenant registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRegistration"
+        "400":
+          description: Invalid ID, slug or name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized - user not authenticated
+        "403":
+          description: Forbidden - insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The slug or name belongs to another tenant, the ID and slug belong to different organizations, or the tenant is not active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Keycloak or Vault is unavailable. Nothing was saved; the request can be repeated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /tenants/{tenant_id}:
     get:
@@ -7066,6 +7128,16 @@ components:
           type: string
         modifiedBy:
           type: string
+
+    TenantRegistration:
+      allOf:
+        - $ref: "#/components/schemas/Tenant"
+        - type: object
+          required: [organizationFound]
+          properties:
+            organizationFound:
+              type: boolean
+              description: Whether the tenant's organization exists in Keycloak
 
     TenantResponse:
       $ref: "#/components/schemas/Tenant"
