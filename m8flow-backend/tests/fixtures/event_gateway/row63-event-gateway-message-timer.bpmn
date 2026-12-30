@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"  id="Def_row63" targetNamespace="http://bpmn.io/schema/bpmn" exporter="M8Flow BPMN 2.0 sample generator" exporterVersion="1.0">
+  <bpmn:message id="Message_row63" name="row63 Payment received" />
+  <bpmn:correlationProperty id="Prop_row63_order_id" name="Prop_row63_order_id"><bpmn:correlationPropertyRetrievalExpression messageRef="Message_row63"><bpmn:messagePath>orderId</bpmn:messagePath></bpmn:correlationPropertyRetrievalExpression></bpmn:correlationProperty>
+  <bpmn:collaboration id="Collaboration_Def_row63">
+    <bpmn:participant id="Participant_row63" name="Row 63 - Event-based gateway (message vs timer)" processRef="bpmn2_row63_event_gateway_race" />
+    <bpmn:participant id="Participant_row63_payer" name="Payment system" />
+    <bpmn:messageFlow id="MessageFlow_row63" sourceRef="Participant_row63_payer" targetRef="Catch_payment" messageRef="Message_row63" />
+    <bpmn:correlationKey id="CorrelationKey_row63" name="Row 63 key"><bpmn:correlationPropertyRef>Prop_row63_order_id</bpmn:correlationPropertyRef></bpmn:correlationKey>
+  </bpmn:collaboration>
+  <bpmn:process id="bpmn2_row63_event_gateway_race" name="Row 63 - Event-based gateway (message vs timer)" isExecutable="true">
+    <bpmn:documentation>Excel row #63 | DOC-33 | Event-based (message vs timer race)
+How to test: Run 1: order 201, send nothing, wait 2+ min. Run 2: order 202 and within 2 min POST /v1.0/m8flow/messages/correlate with messageName &quot;row63 Payment received&quot;, payload {&quot;orderId&quot;: 202}.
+Expected: Run 1: timer branch fires → outcome = 'timed out'. Run 2: message branch → outcome = 'paid' and the timer is cancelled.</bpmn:documentation>
+    <bpmn:startEvent id="StartEvent_1" name="Start" />
+    <bpmn:userTask id="Task_order" name="Place order"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row63-order-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row63-order-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+    <bpmn:eventBasedGateway id="Gateway_event" name="First to arrive" />
+    <bpmn:intermediateCatchEvent id="Catch_payment" name="Payment received"><bpmn:messageEventDefinition messageRef="Message_row63"><bpmn:extensionElements><spiffworkflow:messageVariable>payment</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:messageEventDefinition></bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="Catch_timeout" name="2 minutes"><bpmn:timerEventDefinition><bpmn:timeDuration xsi:type="bpmn:tFormalExpression">'PT2M'</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:intermediateCatchEvent>
+    <bpmn:scriptTask id="Task_paid" name="Mark paid"><bpmn:script>outcome = &quot;paid&quot;</bpmn:script></bpmn:scriptTask>
+    <bpmn:scriptTask id="Task_cancel" name="Cancel unpaid order"><bpmn:script>outcome = &quot;timed out&quot;</bpmn:script></bpmn:scriptTask>
+    <bpmn:endEvent id="End_paid" name="Paid" />
+    <bpmn:endEvent id="End_cancel" name="Cancelled" />
+    <bpmn:sequenceFlow id="Flow_StartEvent_1_Task_order" sourceRef="StartEvent_1" targetRef="Task_order" />
+    <bpmn:sequenceFlow id="Flow_Task_order_Gateway_event" sourceRef="Task_order" targetRef="Gateway_event" />
+    <bpmn:sequenceFlow id="Flow_Gateway_event_Catch_payment" sourceRef="Gateway_event" targetRef="Catch_payment" />
+    <bpmn:sequenceFlow id="Flow_Catch_payment_Task_paid" sourceRef="Catch_payment" targetRef="Task_paid" />
+    <bpmn:sequenceFlow id="Flow_Task_paid_End_paid" sourceRef="Task_paid" targetRef="End_paid" />
+    <bpmn:sequenceFlow id="Flow_Gateway_event_Catch_timeout" sourceRef="Gateway_event" targetRef="Catch_timeout" />
+    <bpmn:sequenceFlow id="Flow_Catch_timeout_Task_cancel" sourceRef="Catch_timeout" targetRef="Task_cancel" />
+    <bpmn:sequenceFlow id="Flow_Task_cancel_End_cancel" sourceRef="Task_cancel" targetRef="End_cancel" />
+    <bpmn:correlationSubscription correlationKeyRef="CorrelationKey_row63"><bpmn:correlationPropertyBinding correlationPropertyRef="Prop_row63_order_id"><bpmn:dataPath>order_id</bpmn:dataPath></bpmn:correlationPropertyBinding></bpmn:correlationSubscription>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Def_row63">
+    <bpmndi:BPMNPlane id="BPMNPlane_Def_row63" bpmnElement="Collaboration_Def_row63">
+      <bpmndi:BPMNShape id="Participant_row63_di" bpmnElement="Participant_row63" isHorizontal="true"><dc:Bounds x="112" y="50" width="1026" height="330" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_row63_payer_di" bpmnElement="Participant_row63_payer" isHorizontal="true"><dc:Bounds x="112" y="-82" width="1026" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1"><dc:Bounds x="202" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_order_di" bpmnElement="Task_order"><dc:Bounds x="340" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_event_di" bpmnElement="Gateway_event"><dc:Bounds x="535" y="115" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_payment_di" bpmnElement="Catch_payment"><dc:Bounds x="712" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_timeout_di" bpmnElement="Catch_timeout"><dc:Bounds x="712" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_paid_di" bpmnElement="Task_paid"><dc:Bounds x="850" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_cancel_di" bpmnElement="Task_cancel"><dc:Bounds x="850" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_paid_di" bpmnElement="End_paid"><dc:Bounds x="1052" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_cancel_di" bpmnElement="End_cancel"><dc:Bounds x="1052" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_StartEvent_1_Task_order_di" bpmnElement="Flow_StartEvent_1_Task_order"><di:waypoint x="238" y="140" /><di:waypoint x="340" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_order_Gateway_event_di" bpmnElement="Flow_Task_order_Gateway_event"><di:waypoint x="440" y="140" /><di:waypoint x="535" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_event_Catch_payment_di" bpmnElement="Flow_Gateway_event_Catch_payment"><di:waypoint x="585" y="140" /><di:waypoint x="712" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Catch_payment_Task_paid_di" bpmnElement="Flow_Catch_payment_Task_paid"><di:waypoint x="748" y="140" /><di:waypoint x="850" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_paid_End_paid_di" bpmnElement="Flow_Task_paid_End_paid"><di:waypoint x="950" y="140" /><di:waypoint x="1052" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_event_Catch_timeout_di" bpmnElement="Flow_Gateway_event_Catch_timeout"><di:waypoint x="560" y="165" /><di:waypoint x="560" y="280" /><di:waypoint x="712" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Catch_timeout_Task_cancel_di" bpmnElement="Flow_Catch_timeout_Task_cancel"><di:waypoint x="748" y="280" /><di:waypoint x="850" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_cancel_End_cancel_di" bpmnElement="Flow_Task_cancel_End_cancel"><di:waypoint x="950" y="280" /><di:waypoint x="1052" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_row63_di" bpmnElement="MessageFlow_row63"><di:waypoint x="730" y="-2" /><di:waypoint x="730" y="122" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

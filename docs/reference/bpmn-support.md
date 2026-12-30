@@ -100,7 +100,7 @@ Signal Starts. The scheduler still attempts deliveries queued before that change
 and starts instances from the release captured when the signal was thrown.
 Existing running instances keep their own subscriptions. Signals never cross tenants.
 
-### Signal races after event-based gateways
+### Event races after event-based gateways
 
 Each event-based gateway supports at most one timer catch branch; saving a model
 with multiple timer branches on the same gateway is rejected with
@@ -111,7 +111,20 @@ An exclusive event-based gateway can wait for a signal and a timer, or a signal
 and a modeled cross-pool message. The first event consumed by the runtime wins.
 The losing branch cannot execute: signal listeners are retired and gateway timer
 jobs are removed. A queued signal is consumed when delivered, rather than when
-published. External message correlation after these gateways remains unsupported.
+published.
+
+In a model with one executable process, an exclusive event-based gateway can also
+wait for an external message, next to a timer, a signal, or another message.
+Model the message branch as an intermediate message catch event with a
+correlation key, and send the message with
+[`POST /v1.0/m8flow/messages/correlate`](http-api.md#external-bpmn-message-delivery).
+A message that arrives after another event has won returns HTTP 404. If two
+branches wait for the same message name and key, delivery returns HTTP 409. These
+models are still rejected on save with `unsupported_bpmn`:
+
+- a Receive Task directly after the gateway
+- a message catch after the gateway in a model with several executable pools,
+  unless a message flow from another pool targets it
 
 If timer processing is delayed, a signal published after the timer deadline can
 still win when delivered before the runtime consumes the timer. An overdue
