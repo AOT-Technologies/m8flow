@@ -1541,3 +1541,170 @@ def test_startup_backfill_schedules_a_disk_only_model_with_two_dmn_files(
     finally:
         decisions.clear_cache()
         getattr(api, "set_default_decision_source_resolver")(None)
+
+
+def _run_startup_backfill(app, db_session):
+    from flask import g
+
+    from m8flow_backend.services.timer_start_reconciliation import (
+        backfill_active_tenants_timer_start_models,
+    )
+
+    with app.app_context():
+        g.db_session = db_session
+        g.m8flow_owns_db_session = False
+        try:
+            result = backfill_active_tenants_timer_start_models(db_session)
+        finally:
+            g.db_session = None
+    db_session.expire_all()
+    return result
+
+
+def _fire_timer_and_read_data(db_session, tenant_id: str, model_id: str) -> dict:
+    import json
+
+    jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert len(jobs) == 1
+    jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+    _poll_twice(db_session, tenant_id=tenant_id)
+    instance = db_session.scalars(
+        sa.select(ProcessInstanceModel)
+        .where(ProcessInstanceModel.m8f_tenant_id == tenant_id)
+        .order_by(ProcessInstanceModel.id.desc())
+    ).first()
+    assert instance.status == "complete"
+    return json.loads(instance.workflow_state_json)["data"]
+
+
+@pytest.fixture()
+def decision_resolver():
+    from m8flow_core import api
+
+    from m8flow_backend.catalog import decisions
+
+    if not decisions.supported():
+        pytest.skip("The installed m8flow-core has no decision sources")
+    decisions.clear_cache()
+    decisions.install_resolver_at_boot()
+    yield
+    decisions.clear_cache()
+    getattr(api, "set_default_decision_source_resolver")(None)
+
+
+def test_startup_backfill_restores_a_designer_published_timer_with_two_dmn_files(
+    db_session, app, monkeypatch, tmp_path, decision_resolver
+):
+    """Published from the Designer: no DMN on disk, and the working copy may be
+    a draft. A missing timer job is restored from the published release, with
+    its decisions, not from the disk folder."""
+    from m8flow_backend.catalog import versioned
+
+    model_id = "timers/designer-two-dmn"
+    tenant_id = "timer-designer-two-dmn"
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "specs"))
+    tenant = ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    user = ensure_user(
+        db_session,
+        username=f"timer-admin-{tenant_id}",
+        service="https://example.test/realms/m8flow",
+        service_id=f"timer-admin-{tenant_id}",
+        email=f"timer-admin-{tenant_id}@example.test",
+    )
+    ensure_membership(db_session, user, tenant)
+    ensure_v1_role(db_session, tenant_id=tenant_id, role_name=ROLE_ADMIN, user_ids=[user.id])
+    model = versioned.create(
+        db_session,
+        tenant_id,
+        model_id,
+        name="Designer timer",
+        files={
+            "timer.bpmn": TIMER_TWO_DECISIONS_BPMN.encode(),
+            "route.dmn": _rules_dmn("route_decision", "route").encode(),
+            "risk.dmn": _rules_dmn("risk_decision", "risk").encode(),
+        },
+        primary="timer.bpmn",
+    )
+    versioned.publish(db_session, model, user_id=user.id, username=user.username)
+    db_session.commit()
+    # An unpublished draft must not be what the timer runs.
+    model = versioned.for_write(db_session, tenant_id, model_id)
+    versioned.write_file(model, "risk.dmn", _rules_dmn("risk_decision", "draft").encode())
+    db_session.commit()
+    published_job = _timer_jobs(db_session, tenant_id, model_id)[0]
+    published_definition_id = published_job.bpmn_process_definition_id
+    definitions_before = db_session.scalar(
+        sa.select(sa.func.count(BpmnProcessDefinitionModel.id)).where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id
+        )
+    )
+
+    # An unchanged job keeps its identity and next-fire time.
+    assert _run_startup_backfill(app, db_session).failures == {}
+    assert _timer_jobs(db_session, tenant_id, model_id)[0].id == published_job.id
+
+    db_session.execute(sa.delete(SchedulerJobModel).where(SchedulerJobModel.m8f_tenant_id == tenant_id))
+    db_session.commit()
+    result = _run_startup_backfill(app, db_session)
+
+    assert result.failures == {}
+    jobs = _timer_jobs(db_session, tenant_id, model_id)
+    assert [job.bpmn_process_definition_id for job in jobs] == [published_definition_id]
+    assert db_session.scalar(
+        sa.select(sa.func.count(BpmnProcessDefinitionModel.id)).where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id
+        )
+    ) == definitions_before
+    data = _fire_timer_and_read_data(db_session, tenant_id, model_id)
+    assert (data["route"], data["risk"]) == ("route_decision", "risk_decision")
+
+
+def test_a_disk_model_imported_for_its_decisions_keeps_its_timer_across_restarts(
+    db_session, app, monkeypatch, tmp_path, decision_resolver
+):
+    from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+
+    model_id = "timers/disk-restart"
+    tenant_id = "timer-disk-restart"
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "specs"))
+    tenant = ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    user = ensure_user(
+        db_session,
+        username=f"timer-admin-{tenant_id}",
+        service="https://example.test/realms/m8flow",
+        service_id=f"timer-admin-{tenant_id}",
+        email=f"timer-admin-{tenant_id}@example.test",
+    )
+    ensure_membership(db_session, user, tenant)
+    catalog.add_process_model(
+        {
+            "id": model_id,
+            "display_name": "Disk timer",
+            "status": catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+            "primary_file_name": "timer.bpmn",
+        },
+        tenant_id=tenant_id,
+    )
+    for name, body in {
+        "timer.bpmn": TIMER_TWO_DECISIONS_BPMN,
+        "route.dmn": _rules_dmn("route_decision", "route"),
+        "risk.dmn": _rules_dmn("risk_decision", "risk"),
+    }.items():
+        catalog.write_spec_file(
+            tenant_id=tenant_id, path=model_id, file_name=name, content=body.encode("utf-8")
+        )
+    db_session.execute(
+        sa.delete(UserGroupAssignmentModel).where(UserGroupAssignmentModel.user_id == user.id)
+    )
+    db_session.commit()
+
+    assert _run_startup_backfill(app, db_session).failures == {}
+    assert versions.state(db_session, tenant_id, model_id) is not None
+    # A later restart finds the timer job gone.
+    db_session.execute(sa.delete(SchedulerJobModel).where(SchedulerJobModel.m8f_tenant_id == tenant_id))
+    db_session.commit()
+
+    assert _run_startup_backfill(app, db_session).failures == {}
+    data = _fire_timer_and_read_data(db_session, tenant_id, model_id)
+    assert (data["route"], data["risk"]) == ("route_decision", "risk_decision")

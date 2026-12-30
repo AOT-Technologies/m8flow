@@ -544,6 +544,11 @@ def reconcile_process_model_timer_starts(
             return
 
     if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED and active_definition_id is None:
+        active_definition_id = _release_timer_definition_id(
+            session, tenant_id=tenant_id, process_model_identifier=process_model_identifier, user_id=user_id,
+        )
+
+    if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED and active_definition_id is None:
         files = catalog.list_model_files(
             tenant_id=tenant_id,
             process_model_identifier=process_model_identifier,
@@ -684,6 +689,82 @@ def reconcile_process_model_timer_starts(
         session, tenant_id=tenant_id, model_id=process_model_identifier,
         active_definition_ids=active_signal_definition_ids,
     )
+
+
+def _release_timer_definition_id(
+    session: Session, *, tenant_id: str, process_model_identifier: str, user_id: int,
+) -> int | None:
+    """The definition that should own the timer start of a model's published release.
+
+    ``None`` when the model has no published release, so the caller reads it
+    from disk as before. Otherwise the release's primary BPMN, its DMN and its
+    decision sources are used exactly as publish deploys them, never the
+    working copy (which can be an unpublished draft) or the disk folder (which
+    has no DMN for a model published from the Designer). The deployed
+    definition is reused when it already has a timer job, so its next-fire time
+    is kept; otherwise it is imported again, which schedules the timer.
+    """
+    from m8flow_backend.catalog import decisions, versioned, versions
+
+    model = versions.state(session, tenant_id, process_model_identifier)
+    if model is None or model.deleted or model.latest_version is None:
+        return None
+    entry = versions.release(session, model, model.latest_version)
+    if entry is None:
+        return None
+    primary = versions.primary_bpmn(entry.contents, process_model_identifier)
+    if primary is None:
+        raise ApiError(
+            "process_model_primary_file_not_set",
+            "The published process model has no BPMN file.",
+            400,
+        )
+    digest = versions.definition_digest(entry, primary)
+    bpmn_xml = versioned.bpmn_xml(entry.contents, primary)
+    dmn_xml = versioned.dmn_xml(entry.contents, bpmn_xml)
+    # The release's own definition, then any of the model's definitions with the
+    # same sources (for example imported under an older digest), newest first.
+    rows = session.scalars(
+        select(BpmnProcessDefinitionModel)
+        .where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            or_(
+                BpmnProcessDefinitionModel.process_xml_digest == digest,
+                BpmnProcessDefinitionModel.properties_json[
+                    PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY
+                ].as_string() == process_model_identifier,
+            ),
+        )
+        .order_by(BpmnProcessDefinitionModel.id.desc())
+    ).all()
+    deployed = [row for row in rows if row.process_xml_digest == digest] + [
+        row for row in rows
+        if row.process_xml_digest != digest and _same_definition_sources(row, bpmn_xml, dmn_xml)
+    ]
+    for row in deployed:
+        if session.scalar(
+            select(SchedulerJobModel.id)
+            .where(
+                SchedulerJobModel.m8f_tenant_id == tenant_id,
+                SchedulerJobModel.bpmn_process_definition_id == row.id,
+                SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
+            )
+            .limit(1)
+        ) is not None:
+            return row.id
+    definition = import_definition(
+        session,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        bpmn_identifier=process_model_identifier,
+        source_bpmn_xml=bpmn_xml,
+        source_dmn_xml=dmn_xml,
+        bpmn_name=primary,
+        process_xml_digest=digest,
+        version_reference=versions.definition_reference(entry),
+        decision_sources=decisions.publish_decision_sources(entry, bpmn_xml),
+    )
+    return definition.id
 
 
 def _published_signal_start_definition_ids(
