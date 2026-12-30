@@ -1530,21 +1530,21 @@ def test_backfill_stops_on_a_database_error(db_session, monkeypatch):
         workflow.backfill_signal_starts(db_session, tenant_id="t1")
 
 
-def test_template_import_rejects_complex_gateway_and_stores_nothing(client, db_session, app, tmp_path, monkeypatch):
+def test_template_import_rejects_unsupported_bpmn_and_stores_nothing(client, db_session, app, tmp_path, monkeypatch):
     from m8flow_backend.models.template import TemplateModel
 
     _template_storage(app, tmp_path, monkeypatch)
     _editor, token = _login_user(
-        client, db_session, username="complex-gateway-editor", groups=["t1:editor"], tenant_id="t1"
+        client, db_session, username="unsupported-bpmn-editor", groups=["t1:editor"], tenant_id="t1"
     )
-    complex_bpmn = MINIMAL_BPMN.replace(
+    unsupported_bpmn = MINIMAL_BPMN.replace(
         b'<bpmn:startEvent id="StartEvent_1"/>',
-        b'<bpmn:startEvent id="StartEvent_1"/><bpmn:complexGateway id="Gateway_1"/>',
+        b'<bpmn:startEvent id="StartEvent_1"><bpmn:compensateEventDefinition/></bpmn:startEvent>',
     )
     archive_buffer = BytesIO()
     with ZipFile(archive_buffer, "w") as package:
-        package.writestr("diagram.bpmn", complex_bpmn)
-    headers = _headers(token, **{"X-Template-Key": "complex-gateway", "X-Template-Name": "Complex gateway"})
+        package.writestr("diagram.bpmn", unsupported_bpmn)
+    headers = _headers(token, **{"X-Template-Key": "unsupported-bpmn", "X-Template-Name": "Unsupported BPMN"})
 
     imported = client.post(
         "/v1.0/m8flow/templates/import",
@@ -1555,10 +1555,11 @@ def test_template_import_rejects_complex_gateway_and_stores_nothing(client, db_s
 
     assert imported.status_code == 400, imported.json
     assert imported.json["error_code"] == "unsupported_bpmn"
-    assert imported.json["message"] == "Unsupported BPMN construct: complexGateway"
-    assert db_session.query(TemplateModel).filter_by(template_key="complex-gateway").count() == 0
+    message = "Only boundary, intermediate throw and end compensation events are supported"
+    assert imported.json["message"] == message
+    assert db_session.query(TemplateModel).filter_by(template_key="unsupported-bpmn").count() == 0
     assert not any((tmp_path / "templates").rglob("diagram.bpmn"))
 
-    created = _create_template(client, token, name="Complex gateway", bpmn=complex_bpmn)
+    created = _create_template(client, token, name="Unsupported BPMN", bpmn=unsupported_bpmn)
     assert created.status_code == 400, created.json
-    assert created.json["message"] == "Unsupported BPMN construct: complexGateway"
+    assert created.json["message"] == message

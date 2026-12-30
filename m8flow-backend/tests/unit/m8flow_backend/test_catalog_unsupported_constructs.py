@@ -156,17 +156,9 @@ def _gateway_model(gateway: str) -> str:
     )
 
 
-def test_complex_gateway_is_rejected_with_its_construct_name():
-    # Core has no task spec for it and would fail only when an instance starts.
-    with pytest.raises(ApiError) as error:
-        _reject_unsupported_constructs(_gateway_model("complexGateway"))
-
-    assert error.value.error_code == "unsupported_bpmn"
-    assert error.value.status_code == 400
-    assert error.value.message == "Unsupported BPMN construct: complexGateway"
-
-
-@pytest.mark.parametrize("gateway", ["exclusiveGateway", "inclusiveGateway", "parallelGateway", "eventBasedGateway"])
+@pytest.mark.parametrize("gateway", [
+    "exclusiveGateway", "inclusiveGateway", "parallelGateway", "complexGateway", "eventBasedGateway",
+])
 def test_supported_gateways_are_not_rejected(gateway):
     _reject_unsupported_constructs(_gateway_model(gateway))
 

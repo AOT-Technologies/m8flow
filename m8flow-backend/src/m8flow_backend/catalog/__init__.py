@@ -40,11 +40,7 @@ from m8flow_backend.catalog import versioned, versions
 
 LOGGER = logging.getLogger(__name__)
 
-UNSUPPORTED_CONSTRUCTS = (
-    "compensateEventDefinition",
-    # Core has no task spec for it; it would fail only when an instance starts.
-    "complexGateway",
-)
+UNSUPPORTED_CONSTRUCTS = ("compensateEventDefinition",)
 
 # Modeling-only BPMN views (spec 9.4, chapter 11) that no executable process runs:
 # element name -> (category, what to do instead).

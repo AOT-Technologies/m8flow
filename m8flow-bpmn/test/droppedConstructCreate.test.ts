@@ -47,7 +47,7 @@ describe('omitDroppedReplaceEntries', () => {
 });
 
 describe('gateway replace menu', () => {
-  it('offers no complex gateway because the catalog rejects it', () => {
+  it('offers every gateway the catalog accepts', () => {
     const moddle = new BpmnModdle();
     const menu = new (DroppedConstructReplaceMenuProvider as any)(
       undefined, { registerProvider: vi.fn() }, undefined, moddle,
@@ -58,7 +58,7 @@ describe('gateway replace menu', () => {
 
     expect(entries).toHaveProperty('replace-with-inclusive-gateway');
     expect(entries).toHaveProperty('replace-with-parallel-gateway');
-    expect(entries).not.toHaveProperty('replace-with-complex-gateway');
+    expect(entries).toHaveProperty('replace-with-complex-gateway');
   });
 });
 
