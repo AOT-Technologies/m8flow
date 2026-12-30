@@ -136,7 +136,7 @@ after migrations during startup. It is safe to repeat and preserves active
 schedules and their next-fire times. The documented command can be used to
 inspect or manually retry a tenant if startup logs report a failed model.
 
-## Upgrade to business keys
+## Upgrade to m8flow-core 1.1.0b20
 
 Stop the backend and workers and back up PostgreSQL before upgrading. Run the
 host migrations through `process_instance_business_key` with the new backend
@@ -149,9 +149,10 @@ If you use [triggers](trigger-processes-with-api-keys.md), upgrade
 backend. The new consumer can't start any process until the migration has run,
 and an older consumer rejects triggers that carry a business key.
 
-To roll back, let every instance with a key finish first if you still need to
-tell them apart. Then downgrade the schema to `process_instance_cancellation`
-with the new backend still installed. This removes the stored keys.
+To roll back to beta 19, let every instance with a key finish first if you still
+need to tell them apart. Then downgrade the schema to
+`process_instance_cancellation` with the new backend still installed. This
+removes the stored keys.
 
 ## Upgrade to m8flow-core 1.1.0b19
 
