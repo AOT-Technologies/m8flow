@@ -487,6 +487,66 @@ def test_call_activity_child_with_two_decisions(
     assert (data["route"], data["risk"]) == ("route_decision", "risk_decision")
 
 
+def _publish_ambiguous_child_before_the_check(db_session, tenant, user, monkeypatch):
+    """A child release whose risk_decision is in two files, published before
+    publish checked for that."""
+    with monkeypatch.context() as before_the_check:
+        before_the_check.setattr(
+            decisions, "reject_duplicate_called_decisions", lambda *_args: None
+        )
+        before_the_check.setattr(decisions, "model_decision_sources", lambda *_args: None)
+        _publish(
+            db_session, tenant, user, "orders/child",
+            {
+                "child.bpmn": bpmn("route_decision", "risk_decision", process_id="child"),
+                "a.dmn": BOTH_DMN,
+                "b.dmn": dmn(("risk_decision", "other")),
+            },
+        )
+    _publish(
+        db_session, tenant, user, "orders/parent",
+        {"parent.bpmn": bpmn(call="child", process_id="parent")},
+    )
+    decisions.clear_cache()
+    db_session.expire_all()
+
+
+@needs_core_support
+def test_an_ambiguous_called_process_fails_start_with_a_clear_error(
+    db_session, tmp_path, monkeypatch, registry
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _publish_ambiguous_child_before_the_check(db_session, tenant, user, monkeypatch)
+
+    with pytest.raises(ApiError) as failed:
+        _start(db_session, tenant, user, "orders/parent")
+
+    assert failed.value.status_code < 500
+    assert "Called process 'child' can't run" in failed.value.message
+    assert "risk_decision" in failed.value.message
+
+
+@needs_core_support
+def test_the_diagram_of_an_ambiguous_called_process_still_resolves(
+    db_session, tmp_path, monkeypatch, registry
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _publish_ambiguous_child_before_the_check(db_session, tenant, user, monkeypatch)
+
+    child = workflow._call_activity_resolver(db_session, definitions=True)(
+        api.CallActivityContext(
+            tenant_id=tenant.id,
+            called_element="child",
+            parent_process_instance_id=None,
+            parent_process_definition_id=None,
+        )
+    )
+
+    assert child.process_model_identifier == "orders/child"
+
+
 def test_versioned_file_rows_list_every_decision(db_session, tmp_path, monkeypatch):
     monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
     tenant, _user = _seed_actor(db_session)

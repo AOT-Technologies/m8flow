@@ -1334,7 +1334,7 @@ def _call_activity_resolver(
                 process_model_identifier=entry.model_id, source_bpmn_xml=xml,
                 source_dmn_xml=versioned.dmn_xml(entry.contents, xml),
                 release_reference=versions.definition_reference(entry), file_name=name,
-                decision_sources=decisions.release_decision_sources(entry, xml),
+                release_entry=entry,
             )
 
         def model_status(model_identifier: str) -> str:
@@ -1447,7 +1447,17 @@ def _call_activity_resolver(
                     ))
                 else:
                     record.releases = {**record.releases, context.called_element: release}
-        child_sources = getattr(definition, "decision_sources", None)
+        # Built only here, where core runs the child: the instance diagram also
+        # resolves children and needs no decisions.
+        child_sources = None
+        release_entry = getattr(definition, "release_entry", None)
+        if release_entry is not None:
+            try:
+                child_sources = decisions.release_decision_sources(release_entry, definition.source_bpmn_xml)
+            except decisions.DecisionSourceError as exc:
+                raise CallActivityResolutionError(
+                    f"Called process {context.called_element!r} can't run: {exc}"
+                ) from exc
         return CallActivityDefinition(
             process_id=context.called_element,
             bpmn_xml=definition.source_bpmn_xml,
