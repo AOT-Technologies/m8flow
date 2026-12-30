@@ -95,17 +95,22 @@ _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES: tuple[str, ...] = (
     + _UNVERSIONED_TENANT_CONTEXT_EXEMPT_PATHS
 )
 
-def tenant_context_exempt_path_prefixes(wsgi_path_prefix: str | None) -> tuple[str, ...]:
-    """Build exempt paths for stripped and prefix-preserving ingress modes."""
+def _with_wsgi_prefix(paths: tuple[str, ...], wsgi_path_prefix: str | None) -> tuple[str, ...]:
     prefix = (wsgi_path_prefix or "").strip().rstrip("/")
     if prefix and not prefix.startswith("/"):
         prefix = f"/{prefix}"
     if not prefix:
-        return _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES
-    return _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES + tuple(
-        f"{prefix}{path}" for path in _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES
-    )
+        return paths
+    return paths + tuple(f"{prefix}{path}" for path in paths)
 
+
+def tenant_context_exempt_path_prefixes(wsgi_path_prefix: str | None) -> tuple[str, ...]:
+    """Build exempt paths for stripped and prefix-preserving ingress modes."""
+    return _with_wsgi_prefix(_BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES, wsgi_path_prefix)
+
+
+# The whole path, never a suffix: callers can name a file or a fact "login_return".
+_LOGIN_RETURN_PATHS = _with_wsgi_prefix(paths_for_supported_versions(("/login_return",)), _WSGI_PATH_PREFIX)
 
 # See the path-prefix rule explained above `_WSGI_PATH_PREFIX`.
 TENANT_CONTEXT_EXEMPT_PATH_PREFIXES: tuple[str, ...] = tenant_context_exempt_path_prefixes(
@@ -474,7 +479,7 @@ def _path_is_exempt() -> bool:
 def _refuse_selected_tenant() -> None:
     """Refuse a tenant the user is not in, except where they sign in, out or switch."""
     # The sign-in callback replaces the session, so an old cookie must not stop it.
-    if _path_is_exempt() or request.path.endswith("/login_return"):
+    if _path_is_exempt() or request.path in _LOGIN_RETURN_PATHS:
         return
     raise ApiError(
         "tenant_override_forbidden",

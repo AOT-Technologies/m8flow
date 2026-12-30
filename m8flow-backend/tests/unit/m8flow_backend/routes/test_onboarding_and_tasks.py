@@ -634,3 +634,18 @@ def test_the_cookie_cannot_open_a_tenant_the_user_never_joined(lane_member, clie
 
     assert response.status_code == 400
     assert response.get_json()["error_code"] == "tenant_override_forbidden"
+
+
+def test_a_resource_named_like_the_sign_in_callback_is_not_exempt(lane_member, client, db_session):
+    ensure_tenant(db_session, tenant_id="t9", slug="t9")
+    db_session.commit()
+    lane_member.provider.active_tenant = "t2"
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t9")
+
+    response = client.put(
+        "/v1.0/m8flow/process-models/requests:submit/fact-sources/login_return",
+        json={"connector": "http/GetRequest", "valuePath": "x", "intervalSeconds": 60},
+        headers=lane_member.headers,
+    )
+
+    assert (response.status_code, response.get_json()["error_code"]) == (400, "tenant_override_forbidden")
