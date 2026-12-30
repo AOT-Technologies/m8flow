@@ -10,7 +10,7 @@ import pytest
 from m8flow_core import api
 
 from m8flow_backend import identity, workflow
-from m8flow_backend.catalog import decisions, versioned
+from m8flow_backend.catalog import decisions, versioned, versions
 from m8flow_backend.errors import ApiError
 
 SPIFF = "http://spiffworkflow.org/bpmn/schema/1.0/core"
@@ -494,7 +494,7 @@ def _publish_ambiguous_child_before_the_check(db_session, tenant, user, monkeypa
         before_the_check.setattr(
             decisions, "reject_duplicate_called_decisions", lambda *_args: None
         )
-        before_the_check.setattr(decisions, "model_decision_sources", lambda *_args: None)
+        before_the_check.setattr(decisions, "model_decision_sources", lambda *_args, **_kwargs: None)
         _publish(
             db_session, tenant, user, "orders/child",
             {
@@ -770,3 +770,90 @@ def test_parent_and_child_without_any_dmn_keep_the_no_op_engine(db_session, tmp_
     )
     assert instance.status == "complete"
     assert not {"route", "risk"} & set(_instance_data(instance))
+
+
+# ------------- parent and child that share decisions, published before sources
+
+SHARED = [
+    # The parent also calls the child's risk_decision.
+    ((BOTH_IDS, {"route.dmn": ROUTE_DMN}), (("risk_decision",), {"risk.dmn": RISK_DMN})),
+    # The child also calls the parent's route_decision.
+    ((("route_decision",), {"route.dmn": ROUTE_DMN}), (BOTH_IDS, {"risk.dmn": RISK_DMN})),
+]
+SHARED_IDS = ["parent-uses-child", "child-uses-parent"]
+
+
+def _publish_shared_before_sources(session, tenant, user, monkeypatch, *, parent, child):
+    """Publish both models as a core without decision sources did: one parser
+    for parent and child, so each could call the other's decision."""
+    with monkeypatch.context() as before_sources:
+        before_sources.setattr(decisions, "supported", lambda: False)
+        for model_id, process_id, (ids, files), call in (
+            ("orders/child", "child", child, None),
+            ("orders/parent", "parent", parent, "child"),
+        ):
+            _publish(
+                session, tenant, user, model_id,
+                {f"{process_id}.bpmn": bpmn(*ids, process_id=process_id, call=call), **files},
+            )
+    decisions.clear_cache()
+    session.expire_all()
+
+
+@needs_core_support
+@pytest.mark.parametrize(("parent", "child"), SHARED, ids=SHARED_IDS)
+def test_shared_decisions_published_before_sources_still_start(
+    db_session, tmp_path, monkeypatch, registry, parent, child
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _publish_shared_before_sources(db_session, tenant, user, monkeypatch, parent=parent, child=child)
+
+    instance = _start(db_session, tenant, user, "orders/parent")
+
+    assert instance.status == "complete"
+    data = _instance_data(instance)
+    assert (data["route"], data["risk"]) == ("route_decision", "risk_decision")
+
+
+@needs_core_support
+@pytest.mark.parametrize(("parent", "child"), SHARED, ids=SHARED_IDS)
+def test_shared_decisions_published_before_sources_resume_after_a_pause(
+    db_session, tmp_path, monkeypatch, registry, parent, child
+):
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _publish_shared_before_sources(db_session, tenant, user, monkeypatch, parent=parent, child=child)
+    for model_id in ("orders/child", "orders/parent"):
+        model = versions.state(db_session, tenant.id, model_id)
+        versioned.set_status(db_session, model, "paused", user_id=user.id, username=user.username)
+        versioned.set_status(db_session, model, "published", user_id=user.id, username=user.username)
+    db_session.commit()
+    decisions.clear_cache()
+    db_session.expire_all()
+
+    instance = _start(db_session, tenant, user, "orders/parent")
+
+    assert instance.status == "complete"
+    data = _instance_data(instance)
+    assert (data["route"], data["risk"]) == ("route_decision", "risk_decision")
+
+
+@needs_core_support
+def test_a_new_publish_must_define_a_shared_decision_itself(
+    db_session, tmp_path, monkeypatch, registry
+):
+    """Only releases published before sources keep borrowing a decision."""
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    (parent_ids, parent_files), (child_ids, child_files) = SHARED[0]
+    _publish(
+        db_session, tenant, user, "orders/child",
+        {"child.bpmn": bpmn(*child_ids, process_id="child"), **child_files},
+    )
+    with pytest.raises(ApiError) as blocked:
+        _publish(
+            db_session, tenant, user, "orders/parent",
+            {"parent.bpmn": bpmn(*parent_ids, process_id="parent", call="child"), **parent_files},
+        )
+    assert "risk_decision" in blocked.value.message

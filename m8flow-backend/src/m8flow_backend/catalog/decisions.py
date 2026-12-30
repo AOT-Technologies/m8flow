@@ -84,7 +84,7 @@ def release_dmn_files(contents: dict[str, Any]) -> dict[str, str]:
 
 
 def model_decision_sources(
-    dmn_files: dict[str, str], bpmn_xml: str
+    dmn_files: dict[str, str], bpmn_xml: str, *, new_publish: bool = False
 ) -> dict[str, Any] | None:
     """Decision sources for ``bpmn_xml``, or ``None`` when today's path covers it.
 
@@ -93,6 +93,13 @@ def model_decision_sources(
     function decides; its logic is never repeated here, so the two can't
     disagree. A file with several decisions always needs sources: SpiffWorkflow's
     own DMN parser can't read it, even when only its first decision is called.
+
+    A release that was already published may call a decision that is in none
+    of its own DMN files: before decision sources, a parent and its
+    call-activity children shared one parser, so either could use the other's
+    decision. Such a release keeps today's path when the decisions it does
+    find are covered by it. ``new_publish`` drops that allowance, so a new
+    publish must define every called decision in its own DMN files.
     """
     from m8flow_backend import catalog
 
@@ -104,18 +111,19 @@ def model_decision_sources(
         # Sources here would turn releases published before the flag into hard
         # failures at start and during tenant-wide signal sync.
         return None
-    selected = catalog.select_dmn_xml(dmn_files, bpmn_xml)
-    if (
-        selected is not None
-        and len(decision_ids(selected)) == 1
-        and called <= {catalog._dmn_decision_id(selected)}
-    ):
-        return None
-    decision_source = getattr(api, "DecisionSource")  # pinned core may predate it
     files_by_decision: dict[str, list[str]] = {}
     for name in sorted(dmn_files):
         for decision_id in dict.fromkeys(decision_ids(dmn_files[name])):
             files_by_decision.setdefault(decision_id, []).append(name)
+    covered = called if new_publish else called & files_by_decision.keys()
+    selected = catalog.select_dmn_xml(dmn_files, bpmn_xml)
+    if (
+        selected is not None
+        and len(decision_ids(selected)) == 1
+        and covered <= {catalog._dmn_decision_id(selected)}
+    ):
+        return None
+    decision_source = getattr(api, "DecisionSource")  # pinned core may predate it
     sources: dict[str, Any] = {}
     for decision_id in sorted(called):
         names = files_by_decision.get(decision_id, [])
@@ -194,13 +202,15 @@ def _cache_key(
     reference: str,
     bpmn_xml: str,
     dmn_files: dict[str, str],
-) -> tuple[str, str, str, str]:
+    *,
+    new_publish: bool = False,
+) -> tuple[str, str, str, str, bool]:
     digest = sha256(bpmn_xml.encode("utf-8"))
     for name in sorted(dmn_files):
         digest.update(
             b"\0" + name.encode("utf-8") + b"\0" + dmn_files[name].encode("utf-8")
         )
-    return (tenant_id, model_id, reference, digest.hexdigest())
+    return (tenant_id, model_id, reference, digest.hexdigest(), new_publish)
 
 
 def _cached(key, compute):
@@ -222,7 +232,9 @@ def clear_cache() -> None:
         _cache.clear()
 
 
-def release_decision_sources(entry: Any, bpmn_xml: str) -> dict[str, Any] | None:
+def release_decision_sources(
+    entry: Any, bpmn_xml: str, *, new_publish: bool = False
+) -> dict[str, Any] | None:
     """Sources for one BPMN file of a release; ``None`` keeps today's path."""
     if not supported():
         return None
@@ -235,8 +247,11 @@ def release_decision_sources(entry: Any, bpmn_xml: str) -> dict[str, Any] | None
         versions.definition_reference(entry),
         bpmn_xml,
         dmn_files,
+        new_publish=new_publish,
     )
-    return _cached(key, lambda: model_decision_sources(dmn_files, bpmn_xml))
+    return _cached(
+        key, lambda: model_decision_sources(dmn_files, bpmn_xml, new_publish=new_publish)
+    )
 
 
 def publish_decision_sources(
@@ -245,13 +260,13 @@ def publish_decision_sources(
     """Like :func:`release_decision_sources`, with errors shaped for publish.
 
     ``new_publish`` also rejects a called decision that is defined more than
-    once. Bootstrap and resume deploy releases that were already published, so
-    they leave it off.
+    once or in none of the model's DMN files. Bootstrap and resume deploy
+    releases that were already published, so they leave it off.
     """
     try:
         if new_publish and supported():
             reject_duplicate_called_decisions(release_dmn_files(entry.contents), bpmn_xml)
-        return release_decision_sources(entry, bpmn_xml)
+        return release_decision_sources(entry, bpmn_xml, new_publish=new_publish)
     except DecisionSourceError as exc:
         raise ApiError(
             "invalid_process_model",

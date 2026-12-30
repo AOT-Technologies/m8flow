@@ -148,9 +148,12 @@ file, run exactly as before.
 Publishing now checks every decision a model calls. It fails when a decision is
 defined in no DMN file of the model, in two files, or twice in one file. Releases
 published before the upgrade keep starting; fix such a model before you
-publish it again. A
-model that a call activity reaches must define the decisions it calls itself;
-it doesn't borrow them from the calling model or the called one.
+publish it again.
+
+Before beta 19, a parent process and the process its call activity reaches
+could call each other's decisions. Releases published before the upgrade keep
+doing that, and still start and resume. When you publish such a model again,
+add the decisions it calls to its own DMN files, or publishing fails.
 
 For rollback to beta 18, first find the models that use several DMN files or
 call a decision other than the first one in a file. Beta 18 can't start them:
