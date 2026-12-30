@@ -28,9 +28,9 @@ from collections import OrderedDict
 from hashlib import sha256
 from typing import Any
 
-from defusedxml import ElementTree as SafeElementTree
 from m8flow_core import api
 
+from m8flow_backend.catalog.dmn_decisions import decision_ids, decision_summaries
 from m8flow_backend.errors import ApiError
 
 LOGGER = logging.getLogger(__name__)
@@ -71,36 +71,6 @@ def install_resolver_at_boot() -> bool:
     install = getattr(api, "set_default_decision_source_resolver")
     install(resolve_decision_sources)
     return True
-
-
-def _local_name(tag: Any) -> str:
-    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
-
-
-def decision_ids(dmn_xml: str) -> list[str]:
-    """Ids of every decision in a DMN document, in document order."""
-    try:
-        root = SafeElementTree.fromstring(dmn_xml)
-    except Exception:  # noqa: BLE001 - malformed DMN simply has no decisions
-        return []
-    return [
-        element.get("id")
-        for element in root
-        if _local_name(element.tag) == "decision" and element.get("id")
-    ]
-
-
-def decision_summaries(dmn_xml: str) -> list[dict[str, str]]:
-    """``[{"id", "name"}]`` for every decision in a DMN document, for file listings."""
-    try:
-        root = SafeElementTree.fromstring(dmn_xml)
-    except Exception:  # noqa: BLE001 - malformed DMN simply has no decisions
-        return []
-    return [
-        {"id": element.get("id"), "name": element.get("name") or element.get("id")}
-        for element in root
-        if _local_name(element.tag) == "decision" and element.get("id")
-    ]
 
 
 def release_dmn_files(contents: dict[str, Any]) -> dict[str, str]:

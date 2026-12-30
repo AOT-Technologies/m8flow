@@ -1362,7 +1362,7 @@ def list_model_files(*, tenant_id: str, process_model_identifier: str) -> list[d
                 text = None
             row["decision_id"] = _dmn_decision_id(text) if text is not None else None
             # Every decision in the file; ``decision_id`` stays the first one.
-            from m8flow_backend.catalog.decisions import decision_summaries
+            from m8flow_backend.catalog.dmn_decisions import decision_summaries
 
             row["decisions"] = decision_summaries(text) if text is not None else []
         files.append(row)

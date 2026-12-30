@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from m8flow_backend import catalog, workflow
 from m8flow_backend.catalog import versions
-from m8flow_backend.catalog.decisions import decision_summaries
+from m8flow_backend.catalog.dmn_decisions import decision_summaries
 from m8flow_backend.errors import ApiError
 from m8flow_backend.models.process_model_template import ProcessModelTemplateModel
 from m8flow_backend.models.process_model_version import ProcessModelState
