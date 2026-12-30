@@ -12,7 +12,7 @@ from m8flow_backend.identity import tenant_registration
 from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, TenantNotFound
 from m8flow_backend.models.m8flow_tenant import M8flowTenantModel
 from m8flow_backend.services.tenant_service import INVALID_TENANT_NAME_MESSAGE
-from tests.unit.m8flow_backend.routes.test_tenant_registry_reads import _headers, _provision
+from .test_tenant_registry_reads import _headers, _provision
 
 ORG = "3f0d9a52-6c1b-4e8f-9a77-5b2c1d0e4fab"
 BODY = {"id": ORG, "slug": "abc-bank", "name": "ABC Bank"}

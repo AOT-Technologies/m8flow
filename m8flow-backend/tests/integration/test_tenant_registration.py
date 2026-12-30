@@ -19,7 +19,7 @@ from m8flow_backend.errors import ApiError
 from m8flow_backend.identity import ensure_tenant, tenant_registration
 from m8flow_backend.integrations.auth.base.errors import TenantNotFound
 from m8flow_backend.models.m8flow_tenant import M8flowTenantModel
-from tests.integration.support import tenant_session
+from .support import tenant_session
 
 pytestmark = pytest.mark.usefixtures("host_db")
 

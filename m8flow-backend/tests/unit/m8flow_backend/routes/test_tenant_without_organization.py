@@ -18,8 +18,8 @@ from m8flow_backend.models.tenant_invitation import M8flowTenantInvitationModel,
 from m8flow_backend.routes import keycloak_controller
 from m8flow_backend.services import tenant_invitation_service, tenant_role_service
 from m8flow_backend.workflow import task_assignment
-from tests.unit.m8flow_backend.routes.test_tenant_registry_reads import _headers, _provision
-from tests.unit.m8flow_backend.routes.test_tenant_role_controller import _MEMBER_GROUP_OPS
+from .test_tenant_registry_reads import _headers, _provision
+from .test_tenant_role_controller import _MEMBER_GROUP_OPS
 
 TENANT = "/v1.0/m8flow/tenants/t1"
 INVITATIONS = f"{TENANT}/invitations"
