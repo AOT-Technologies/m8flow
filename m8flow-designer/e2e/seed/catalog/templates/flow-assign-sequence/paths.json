@@ -1,0 +1,24 @@
+{
+  "$comment": "Routes through this process, used by e2e/seed/tools/validate_catalog.py to check the diagram on the engine (see any of the six use-case templates for the format). The task assignment spec (task-assignment.spec.ts) creates its own model from this template and runs it itself.",
+  "paths": [
+    {
+      "id": "FL-ASG-SEQ-01",
+      "title": "Both reviews done one after the other",
+      "answers": {
+        "Activity_first_review": {
+          "approval_note": "ok"
+        },
+        "Activity_second_review": {
+          "second_note": "ok"
+        }
+      },
+      "expect_tasks": [
+        "Activity_first_review",
+        "Activity_second_review"
+      ],
+      "expect_end": [
+        "EndEvent_1"
+      ]
+    }
+  ]
+}

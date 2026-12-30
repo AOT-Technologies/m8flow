@@ -246,6 +246,20 @@
         "m8flow-designer/src/pages/messages/**",
         "m8flow-designer/src/pages/mcp-connection/**"
       ]
+    },
+    {
+      "name": "task-assignment",
+      "title": "Task assignment: claim, assign, reassign, take over, release",
+      "priority": "P1",
+      "specs": [
+        "e2e/task-assignment.spec.ts"
+      ],
+      "paths": [
+        "m8flow-designer/src/pages/task-review/**",
+        "m8flow-backend/src/m8flow_backend/workflow/task_assignment.py",
+        "m8flow-designer/e2e/helpers/assignmentUsers.ts",
+        "m8flow-designer/e2e/task-assignment.spec.ts"
+      ]
     }
   ]
 }
