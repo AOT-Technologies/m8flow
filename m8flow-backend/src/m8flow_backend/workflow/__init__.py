@@ -518,6 +518,31 @@ def reconcile_process_model_timer_starts(
     if not tenant_lock_held:
         versions.lock_tenant(session, tenant_id)
 
+    if (
+        status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+        and active_definition_id is None
+        and versions.state(session, tenant_id, process_model_identifier) is None
+    ):
+        from m8flow_backend.catalog import decisions
+
+        if decisions.disk_model_needs_decision_sources(tenant_id, process_model_identifier):
+            # The single-DMN import below can't supply several decisions, and the
+            # resolver only serves releases. Import the model as it is on disk,
+            # as Start does, and deploy its baseline release: that schedules
+            # its timer and signal starts.
+            model = versions.import_legacy(session, tenant_id, process_model_identifier)
+            entry = (
+                versions.release(session, model, model.latest_version)
+                if model is not None and not model.deleted
+                else None
+            )
+            if entry is None:
+                raise ApiError("not_found", "Published process model release not found", 404)
+            # Same super-admin scope as import_definition gives the import below.
+            with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+                deploy_release(session, entry=entry, user_id=user_id, bootstrap=True)
+            return
+
     if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED and active_definition_id is None:
         files = catalog.list_model_files(
             tenant_id=tenant_id,

@@ -1410,3 +1410,134 @@ def test_startup_backfill_reconciles_active_tenants_and_preserves_existing_jobs(
             assert tenant_b_jobs[0].run_at == tenant_b_next_fire
         finally:
             g.db_session = None
+
+
+def _rules_dmn(decision_id: str, output: str) -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Defs_{decision_id}"
+ name="rules" namespace="https://example.test/dmn">
+  <decision id="{decision_id}" name="{decision_id}">
+    <decisionTable id="T_{decision_id}">
+      <input id="I_{decision_id}"><inputExpression id="E_{decision_id}" typeRef="integer"><text>1</text></inputExpression></input>
+      <output id="O_{decision_id}" name="{output}" typeRef="string" />
+      <rule id="R_{decision_id}"><inputEntry id="IE_{decision_id}"><text>1</text></inputEntry>
+        <outputEntry id="OE_{decision_id}"><text>"{decision_id}"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
+"""
+
+
+TIMER_TWO_DECISIONS_BPMN = TIMER_START_BPMN.replace(
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n'
+    ' xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"',
+).replace(
+    '<bpmn:sequenceFlow id="flow_start_task" sourceRef="Start_timer" targetRef="Task_review" />',
+    '<bpmn:sequenceFlow id="flow_start_route" sourceRef="Start_timer" targetRef="Decide_route" />'
+    '<bpmn:businessRuleTask id="Decide_route"><bpmn:extensionElements>'
+    "<spiffworkflow:calledDecisionId>route_decision</spiffworkflow:calledDecisionId>"
+    "</bpmn:extensionElements></bpmn:businessRuleTask>"
+    '<bpmn:sequenceFlow id="flow_route_risk" sourceRef="Decide_route" targetRef="Decide_risk" />'
+    '<bpmn:businessRuleTask id="Decide_risk"><bpmn:extensionElements>'
+    "<spiffworkflow:calledDecisionId>risk_decision</spiffworkflow:calledDecisionId>"
+    "</bpmn:extensionElements></bpmn:businessRuleTask>"
+    '<bpmn:sequenceFlow id="flow_risk_task" sourceRef="Decide_risk" targetRef="Task_review" />',
+).replace(
+    '<bpmn:userTask id="Task_review" name="Review timer occurrence" />',
+    '<bpmn:scriptTask id="Task_review" name="Finish"><bpmn:script>pass</bpmn:script></bpmn:scriptTask>',
+).replace("'R/PT5M'", "'R1/PT5M'")
+
+
+def test_startup_backfill_schedules_a_disk_only_model_with_two_dmn_files(
+    db_session, app, monkeypatch, tmp_path
+):
+    """A disk-only timer model that needs decision sources is deployed from a
+    baseline release, so its timer is scheduled and each run gets every decision."""
+    from flask import g
+    from m8flow_core import api
+    from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+
+    from m8flow_backend.catalog import decisions
+    from m8flow_backend.services.timer_start_reconciliation import (
+        backfill_active_tenants_timer_start_models,
+    )
+
+    if not decisions.supported():
+        pytest.skip("The installed m8flow-core has no decision sources")
+    decisions.clear_cache()
+    decisions.install_resolver_at_boot()
+    model_id = "timers/disk-two-dmn"
+    tenant_id = "timer-disk-two-dmn"
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path / "specs"))
+    tenant = ensure_tenant(db_session, tenant_id=tenant_id, slug=tenant_id)
+    user = ensure_user(
+        db_session,
+        username=f"timer-admin-{tenant_id}",
+        service="https://example.test/realms/m8flow",
+        service_id=f"timer-admin-{tenant_id}",
+        email=f"timer-admin-{tenant_id}@example.test",
+    )
+    ensure_membership(db_session, user, tenant)
+    catalog.add_process_model(
+        {
+            "id": model_id,
+            "display_name": "Disk timer with two DMN files",
+            "status": catalog.PROCESS_MODEL_STATUS_PUBLISHED,
+            "primary_file_name": "timer.bpmn",
+        },
+        tenant_id=tenant_id,
+    )
+    for name, body in {
+        "timer.bpmn": TIMER_TWO_DECISIONS_BPMN,
+        "route.dmn": _rules_dmn("route_decision", "route"),
+        "risk.dmn": _rules_dmn("risk_decision", "risk"),
+    }.items():
+        catalog.write_spec_file(
+            tenant_id=tenant_id, path=model_id, file_name=name, content=body.encode("utf-8")
+        )
+    # No import grant: the startup backfill's own policy must cover the import.
+    db_session.execute(
+        sa.delete(UserGroupAssignmentModel).where(UserGroupAssignmentModel.user_id == user.id)
+    )
+    db_session.commit()
+    assert versions.state(db_session, tenant_id, model_id) is None
+
+    try:
+        with app.app_context():
+            g.db_session = db_session
+            g.m8flow_owns_db_session = False
+            try:
+                result = backfill_active_tenants_timer_start_models(db_session)
+                db_session.expire_all()
+
+                key = f"{tenant_id}/{model_id}"
+                assert result.failures == {}
+                assert key in result.reconciled
+                model = versions.state(db_session, tenant_id, model_id)
+                assert (model.status, model.latest_version) == ("published", 1)
+                jobs = _timer_jobs(db_session, tenant_id, model_id)
+                assert len(jobs) == 1
+                definition = db_session.get(
+                    BpmnProcessDefinitionModel, jobs[0].bpmn_process_definition_id
+                )
+                assert definition.bpmn_version_control_type == "m8flow_release"
+
+                jobs[0].run_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                db_session.commit()
+                _poll_twice(db_session, tenant_id=tenant_id)
+                instance = db_session.scalars(
+                    sa.select(ProcessInstanceModel).where(
+                        ProcessInstanceModel.m8f_tenant_id == tenant_id
+                    )
+                ).one()
+                import json
+
+                assert instance.status == "complete"
+                data = json.loads(instance.workflow_state_json)["data"]
+                assert (data["route"], data["risk"]) == ("route_decision", "risk_decision")
+            finally:
+                g.db_session = None
+    finally:
+        decisions.clear_cache()
+        getattr(api, "set_default_decision_source_resolver")(None)
