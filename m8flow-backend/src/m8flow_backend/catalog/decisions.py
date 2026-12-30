@@ -190,6 +190,34 @@ def reject_duplicate_called_decisions(dmn_files: dict[str, str], bpmn_xml: str) 
             )
 
 
+def disk_model_needs_decision_sources(tenant_id: str, model_id: str) -> bool:
+    """Whether a model that exists only on disk needs decision sources to start.
+
+    Such a model starts with one DMN file and no sources, and the resolver only
+    serves releases. Start imports it into versioned state instead (see
+    ``workflow.start``), so it runs as a release. A model whose decisions are
+    ambiguous also counts: its release then fails with the publish message.
+    """
+    if not supported():
+        return False
+    from m8flow_backend.catalog import versioned, versions
+
+    legacy = versions.legacy_model(tenant_id, model_id)
+    if legacy is None:
+        return False
+    _meta, contents = legacy
+    primary = versions.primary_bpmn(contents, model_id)
+    if primary is None:
+        return False
+    try:
+        bpmn_xml = versioned.bpmn_xml(contents, primary)
+        return model_decision_sources(release_dmn_files(contents), bpmn_xml) is not None
+    except DecisionSourceError:
+        return True
+    except ApiError:
+        return False  # unreadable files: today's path reports them as before
+
+
 def _cache_key(
     tenant_id: str,
     model_id: str,
@@ -302,6 +330,7 @@ __all__ = [
     "clear_cache",
     "decision_ids",
     "decision_summaries",
+    "disk_model_needs_decision_sources",
     "install_resolver_at_boot",
     "model_decision_sources",
     "publish_decision_sources",

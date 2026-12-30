@@ -316,6 +316,64 @@ def test_first_decision_of_a_two_decision_file_runs(
     assert _instance_data(instance)["route"] == "route_decision"
 
 
+def _disk_model(tmp_path, tenant, model_id, files):
+    """A model that exists only on disk, never edited in the Designer."""
+    from m8flow_backend import catalog
+
+    model_dir = tmp_path / tenant.id / model_id
+    model_dir.mkdir(parents=True)
+    for name, body in files.items():
+        (model_dir / name).write_text(body, encoding="utf-8")
+    catalog._write_process_model_json(
+        tenant.id, model_id, {"primary_file_name": "decide.bpmn", "status": "published"}
+    )
+
+
+@needs_core_support
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"decide.bpmn": TWO_DECISIONS, "route.dmn": ROUTE_DMN, "risk.dmn": RISK_DMN},
+        {"decide.bpmn": bpmn("route_decision"), "rules.dmn": BOTH_DMN},
+    ],
+    ids=["two-files", "first-of-two-decisions"],
+)
+def test_a_disk_only_model_with_several_decisions_starts(
+    db_session, tmp_path, monkeypatch, registry, files
+):
+    from m8flow_backend.catalog import versions
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _disk_model(tmp_path, tenant, "orders/disk", files)
+
+    instance = _start(db_session, tenant, user, "orders/disk")
+
+    assert instance.status == "complete"
+    assert _instance_data(instance)["route"] == "route_decision"
+    model = versions.state(db_session, tenant.id, "orders/disk")
+    assert (model.status, model.latest_version) == ("published", 1)
+
+
+@needs_core_support
+def test_a_disk_only_single_dmn_model_keeps_the_disk_path(
+    db_session, tmp_path, monkeypatch, registry
+):
+    from m8flow_backend.catalog import versions
+
+    monkeypatch.setenv("M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR", str(tmp_path))
+    tenant, user = _seed_actor(db_session)
+    _disk_model(
+        tmp_path, tenant, "orders/disk-single",
+        {"decide.bpmn": bpmn("route_decision"), "route.dmn": ROUTE_DMN},
+    )
+
+    instance = _start(db_session, tenant, user, "orders/disk-single")
+
+    assert instance.status == "complete"
+    assert versions.state(db_session, tenant.id, "orders/disk-single") is None
+
+
 def test_duplicate_check_finds_a_decision_in_two_files() -> None:
     files = {"a.dmn": ROUTE_DMN, "b.dmn": dmn(("route_decision", "other"))}
     with pytest.raises(decisions.DecisionSourceError, match="more than one DMN file: a.dmn, b.dmn"):

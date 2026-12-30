@@ -1392,6 +1392,20 @@ def start(
     if not can_start_process_model(session, tenant_id=tenant_id, user_id=user_id, model_id=process_model_identifier):
         raise ApiError("permission_denied", "Not permitted to start this process model", 403)
 
+    if model is None:
+        from m8flow_backend.catalog import decisions
+
+        if decisions.disk_model_needs_decision_sources(tenant_id, process_model_identifier):
+            # The on-disk path gives core one DMN file and no decision sources,
+            # and the resolver only serves releases. Import the model as it is on
+            # disk, as its first edit would, so it starts from its baseline release.
+            versions.lock_tenant(session, tenant_id)
+            model = versions.import_legacy(session, tenant_id, process_model_identifier)
+            if model is None or model.deleted:
+                raise ApiError("not_found", "Process model not found", 404)
+            if model.status != "published":
+                raise ApiError("process_model_not_startable", f"Process model is {model.status} and cannot be started. Publish it first.", 409)
+
     start_options = {
         field: value
         for field, value in {
