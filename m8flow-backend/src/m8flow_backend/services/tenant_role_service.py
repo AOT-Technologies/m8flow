@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 
 from m8flow_backend.integrations.auth import get_auth_provider
-from m8flow_backend.integrations.auth.base.errors import TenantNotFound, UserNotFound
+from m8flow_backend.integrations.auth.base.errors import ProviderUnavailable, TenantNotFound, UserNotFound
 from m8flow_backend.integrations.auth.base.models import Group, TenantRef, User
 from m8flow_backend.integrations.auth.base.roles import VALID_TENANT_ROLE_NAMES
 from m8flow_backend.integrations.auth.core import AuthService
@@ -23,7 +23,7 @@ from m8flow_backend.auth.identity_helpers import (
     upsert_local_shared_realm_member,
 )
 from m8flow_backend.services.tenant_service import TenantService
-from m8flow_backend.errors import ApiError
+from m8flow_backend.errors import ApiError, organization_not_found_error
 from m8flow_backend.db import db
 from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
 from m8flow_backend import identity
@@ -83,15 +83,9 @@ def _organization_for_tenant(tenant_id: str) -> tuple[Any, str]:
     try:
         organization = _directory_admin().get_tenant(TenantRef(id=tenant_identifier, alias=tenant_alias))
     except TenantNotFound:
-        raise ApiError(
-            error_code="organization_not_found",
-            message=(
-                f"Organization for tenant '{tenant_identifier or tenant_id}'"
-                f"{f' (alias: {tenant.slug})' if getattr(tenant, 'slug', None) else ''}"
-                " could not be found in Keycloak."
-            ),
-            status_code=404,
-        ) from None
+        raise organization_not_found_error(tenant) from None
+    except ProviderUnavailable as exc:
+        raise ApiError("directory_unavailable", "The tenant directory is unavailable", 503) from exc
 
     organization_id = organization.ref.id
     if not isinstance(organization_id, str) or not organization_id.strip():

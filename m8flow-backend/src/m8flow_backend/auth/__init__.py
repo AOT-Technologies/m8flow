@@ -510,13 +510,15 @@ def sync_groups_from_token(
     if (
         not memberships
         and directory_knows_user
-        and identity.has_lane_groups(
+        and not str(claims.username or "").startswith("service-account-")
+        and identity.has_tenant_groups(
             session, user=user, tenant_id=tenant_repo.canonical_tenant_id(tenant_id) or tenant_id
         )
     ):
         # Leaving their only organization empties the user's token as well. Such
         # tokens skip the directory, so name the tenant to have it checked, but
-        # only while there is a lane to lose: service accounts never have one.
+        # only while there is a role or a lane to lose. Service accounts belong to
+        # no organization, so for them an empty answer doesn't mean they left.
         memberships = [Membership(tenant_ref=TenantRef(id=tenant_id))]
 
     active = _resolve.select(
@@ -548,7 +550,15 @@ def sync_groups_from_token(
         tenant_id=str(active.tenant_id),
         lane_group_identifiers=active.lane_group_identifiers,
     )
-    if groups_complete:
+    if active.membership is not None and active.membership.left:
+        # Tenant binding refuses the tenant: an old token can still name it.
+        request.environ["m8flow.left_tenant_id"] = str(active.tenant_id)
+        # Only for a user who left. For a member, a role missing here can still
+        # be real: the directory doesn't know what custom groups map to.
+        if identity.remove_tenant_groups(session, user=user, tenant_id=str(active.tenant_id)):
+            # Refusing the request rolls the session back.
+            session.commit()
+    elif groups_complete:
         identity.prune_lane_groups(
             session,
             user=user,

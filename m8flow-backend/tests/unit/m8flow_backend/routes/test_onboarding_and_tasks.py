@@ -425,7 +425,9 @@ def lane_member(client, db_session, monkeypatch, tmp_path):
         )
         start(tenant_id)
         assert tasks(tenant_id) == 1
-    return SimpleNamespace(provider=provider, tasks=tasks, start=start, user_id=editor.id)
+    return SimpleNamespace(
+        provider=provider, tasks=tasks, start=start, user_id=editor.id, headers={"Authorization": f"Bearer {token}"}
+    )
 
 
 @pytest.mark.parametrize("remaining", [["Designers"], []])
@@ -449,6 +451,15 @@ def test_an_unreachable_directory_never_removes_lane_access(lane_member, roles_c
     assert lane_member.tasks("t1") == 1
 
 
+def _groups_in(db_session, user_id: int, tenant_id: str) -> set[str]:
+    from m8flow_core.models.group import GroupModel
+    from m8flow_core.models.user_group_assignment import UserGroupAssignmentModel
+
+    db_session.rollback()
+    names = db_session.query(GroupModel.identifier).join(UserGroupAssignmentModel).filter_by(user_id=user_id)
+    return {name for (name,) in names if name.startswith(f"{tenant_id}:")}
+
+
 @pytest.mark.parametrize(
     ("token_tenants", "still_in"),
     [
@@ -458,16 +469,63 @@ def test_an_unreachable_directory_never_removes_lane_access(lane_member, roles_c
         pytest.param(["new-org"], ["new-org"], id="other organization has no tenant row yet"),
     ],
 )
-def test_leaving_the_organization_removes_lane_access(lane_member, token_tenants, still_in):
+def test_leaving_the_organization_removes_all_access(lane_member, client, db_session, token_tenants, still_in):
     provider = lane_member.provider
     provider.token_tenants = token_tenants
     provider.groups = {tenant: ["Submitters"] for tenant in still_in}
 
     provider.down = True
     assert lane_member.tasks("t1") == 1  # an outage proves nothing
+    assert "t1:editor" in _groups_in(db_session, lane_member.user_id, "t1")
 
     provider.down = False
-    assert lane_member.tasks("t1") == 0
+    for path in ("tasks", "onboarding", "process-models", "process-instances"):
+        response = client.get(f"/v1.0/{path}", headers=lane_member.headers)
+        assert (response.status_code, response.get_json()["error_code"]) == (400, "tenant_override_forbidden"), path
+        # The refused request is rolled back, but the removal must stay.
+        assert _groups_in(db_session, lane_member.user_id, "t1") == set()
+    assert "t2:editor" in _groups_in(db_session, lane_member.user_id, "t2")
+
+    # Rejoining gives the access back.
+    provider.token_tenants = ["t1"]
+    provider.groups = {"t1": ["Submitters"]}
+    assert lane_member.tasks("t1") == 1
+
+
+@pytest.mark.parametrize("header", [None, "t1"])
+def test_an_old_token_cannot_reopen_the_organization_without_the_cookie(lane_member, client, header):
+    lane_member.provider.active_tenant = None if header else "t1"
+    lane_member.provider.groups = {"t2": ["Submitters"]}
+    client.delete_cookie(SELECTED_TENANT_COOKIE_NAME)
+    headers = {**lane_member.headers, **({TENANT_SELECTION_HEADER_NAME: header} if header else {})}
+
+    assert client.get("/v1.0/onboarding", headers=headers).status_code == 400
+
+
+def test_a_service_account_keeps_the_role_it_was_given_in_m8flow(lane_member, client, db_session, monkeypatch):
+    """Service accounts belong to no organization, so an empty answer doesn't mean they left."""
+    provider = lane_member.provider
+    provider.token_tenants, provider.groups = [], {}
+    verify = provider.verify_token
+    monkeypatch.setattr(
+        provider, "verify_token", lambda token: replace(verify(token), username="service-account-reports")
+    )
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+
+    assert client.get("/v1.0/onboarding", headers=lane_member.headers).status_code == 200
+    assert "t1:editor" in _groups_in(db_session, lane_member.user_id, "t1")
+
+
+def test_a_role_from_a_custom_group_is_kept(lane_member, client, db_session, monkeypatch):
+    """The directory names the group, but only member management knows the role it maps to."""
+    from m8flow_backend.auth import adapters
+
+    membership = Membership(tenant_ref=TenantRef(id="t1", alias="t1"), groups=["Auditors"], roles_complete=True)
+    monkeypatch.setattr(adapters.ProviderDirectory, "list_memberships", lambda _self, username: [membership])
+
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t1")
+    assert client.get("/v1.0/onboarding", headers=lane_member.headers).status_code == 200
+    assert "t1:editor" in _groups_in(db_session, lane_member.user_id, "t1")
 
 
 def test_an_old_token_does_not_give_a_lane_back_while_the_directory_is_down(lane_member):
@@ -561,3 +619,33 @@ def test_viewer_and_submitter_reach_onboarding_in_each_organization(client, db_s
         assert onboarding.status_code == 200, tenant_id
         assert onboarding.get_json()["tenant_id"] == tenant_id
         assert client.get("/v1.0/tasks", headers=headers).status_code == 200, tenant_id
+
+
+@pytest.mark.parametrize("path", ["onboarding", "tasks", "process-models", "process-instances"])
+def test_the_cookie_cannot_open_a_tenant_the_user_never_joined(lane_member, client, db_session, path):
+    ensure_tenant(db_session, tenant_id="t9", slug="t9")
+    db_session.commit()
+    lane_member.provider.token_tenants = ["t2"]
+    lane_member.provider.active_tenant = "t2"
+    lane_member.provider.groups = {"t2": ["Submitters"]}
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t9")
+
+    response = client.get(f"/v1.0/{path}", headers=lane_member.headers)
+
+    assert response.status_code == 400
+    assert response.get_json()["error_code"] == "tenant_override_forbidden"
+
+
+def test_a_resource_named_like_the_sign_in_callback_is_not_exempt(lane_member, client, db_session):
+    ensure_tenant(db_session, tenant_id="t9", slug="t9")
+    db_session.commit()
+    lane_member.provider.active_tenant = "t2"
+    client.set_cookie(SELECTED_TENANT_COOKIE_NAME, "t9")
+
+    response = client.put(
+        "/v1.0/m8flow/process-models/requests:submit/fact-sources/login_return",
+        json={"connector": "http/GetRequest", "valuePath": "x", "intervalSeconds": 60},
+        headers=lane_member.headers,
+    )
+
+    assert (response.status_code, response.get_json()["error_code"]) == (400, "tenant_override_forbidden")

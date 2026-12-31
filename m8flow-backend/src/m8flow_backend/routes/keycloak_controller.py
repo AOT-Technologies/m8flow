@@ -16,7 +16,7 @@ from m8flow_backend.secrets.provisioning import TenantVaultProvisioningError
 from m8flow_backend.services.tenant_management_authorization import ensure_request_can_access_tenant
 from m8flow_backend.services.tenant_management_authorization import require_authorized_user
 from sqlalchemy.exc import IntegrityError
-from m8flow_backend.errors import ApiError
+from m8flow_backend.errors import ApiError, organization_not_found_error
 from m8flow_backend.authorization import allow_uri, user_has_permission
 from m8flow_backend.helpers.response_helper import handle_api_errors
 
@@ -461,7 +461,7 @@ def update_tenant_name(tenant_id: str, body: dict) -> tuple[dict, int]:
         logger.warning("Update tenant failed: %s", detail)
         return {"detail": detail}, 500
     except TenantNotFound:
-        return {"detail": "Tenant not found"}, 404
+        raise organization_not_found_error(tenant) from None
     except Exception as e:
         db.session.rollback()
         logger.exception("Error updating tenant name %s", tenant_id)

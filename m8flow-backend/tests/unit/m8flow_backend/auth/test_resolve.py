@@ -167,7 +167,7 @@ def test_enrich_active_membership_reports_a_tenant_the_user_has_left():
     result = enrich_active_membership(
         username="editor", tenant_id="org-a", membership=old, directory=_FakeDirectory(), tenant_repo=_FakeTenantRepo()
     )
-    assert result == Membership(tenant_ref=old.tenant_ref, roles_complete=True)
+    assert result == Membership(tenant_ref=old.tenant_ref, roles_complete=True, left=True)
 
 
 @pytest.mark.parametrize("directory", [_FakeDirectory(), _RaisingDirectory()])

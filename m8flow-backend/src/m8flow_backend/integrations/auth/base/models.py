@@ -81,6 +81,8 @@ class Membership:
     # as authoritative for RBAC unless the provider explicitly says so
     # (AGENTS.md multi-org rule).
     roles_complete: bool = False
+    # The directory answered that the user is not a member (any more).
+    left: bool = False
 
 
 @dataclass(frozen=True)

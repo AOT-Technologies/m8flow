@@ -196,4 +196,5 @@ def test_requests_follow_directory_lane_changes_under_row_level_security(monkeyp
         lanes.append(LANE)
         assert tasks() == 1
         organizations.clear()
-        assert tasks() == 0
+        left = client.get("/v1.0/tasks", headers={"Authorization": f"Bearer {token}"})
+        assert (left.status_code, left.json()["error_code"]) == (400, "tenant_override_forbidden")

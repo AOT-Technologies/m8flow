@@ -161,4 +161,4 @@ def enrich_active_membership(
     if found is not None:
         return found
     tenant_ref = TenantRef(id=tenant_id) if membership is None else membership.tenant_ref
-    return Membership(tenant_ref=tenant_ref, roles_complete=True)
+    return Membership(tenant_ref=tenant_ref, roles_complete=True, left=True)

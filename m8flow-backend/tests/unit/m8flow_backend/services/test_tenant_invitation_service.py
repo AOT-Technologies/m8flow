@@ -70,6 +70,12 @@ def _fake_auth_provider(monkeypatch):
             return IssuerRef(value="m8flow")
 
     monkeypatch.setattr(tenant_invitation_service, "get_auth_provider", lambda: _FakeProvider())
+    # The organization exists; test_tenant_without_organization covers the missing one.
+    monkeypatch.setattr(
+        tenant_invitation_service,
+        "_organization_for_tenant",
+        lambda tenant_id: (tenant_invitation_service.TenantService.get_tenant_by_id(tenant_id), tenant_id),
+    )
 
 
 def _seed_tenant(db_session, *, tenant_id: str = "t1") -> M8flowTenantModel:

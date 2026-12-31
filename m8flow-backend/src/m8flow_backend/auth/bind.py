@@ -95,17 +95,22 @@ _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES: tuple[str, ...] = (
     + _UNVERSIONED_TENANT_CONTEXT_EXEMPT_PATHS
 )
 
-def tenant_context_exempt_path_prefixes(wsgi_path_prefix: str | None) -> tuple[str, ...]:
-    """Build exempt paths for stripped and prefix-preserving ingress modes."""
+def _with_wsgi_prefix(paths: tuple[str, ...], wsgi_path_prefix: str | None) -> tuple[str, ...]:
     prefix = (wsgi_path_prefix or "").strip().rstrip("/")
     if prefix and not prefix.startswith("/"):
         prefix = f"/{prefix}"
     if not prefix:
-        return _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES
-    return _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES + tuple(
-        f"{prefix}{path}" for path in _BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES
-    )
+        return paths
+    return paths + tuple(f"{prefix}{path}" for path in paths)
 
+
+def tenant_context_exempt_path_prefixes(wsgi_path_prefix: str | None) -> tuple[str, ...]:
+    """Build exempt paths for stripped and prefix-preserving ingress modes."""
+    return _with_wsgi_prefix(_BASE_TENANT_CONTEXT_EXEMPT_PATH_PREFIXES, wsgi_path_prefix)
+
+
+# The whole path, never a suffix: callers can name a file or a fact "login_return".
+_LOGIN_RETURN_PATHS = _with_wsgi_prefix(paths_for_supported_versions(("/login_return",)), _WSGI_PATH_PREFIX)
 
 # See the path-prefix rule explained above `_WSGI_PATH_PREFIX`.
 TENANT_CONTEXT_EXEMPT_PATH_PREFIXES: tuple[str, ...] = tenant_context_exempt_path_prefixes(
@@ -471,13 +476,29 @@ def _path_is_exempt() -> bool:
     return path_matches_any_prefix(path, TENANT_CONTEXT_EXEMPT_PATH_PREFIXES)
 
 
+def _refuse_selected_tenant() -> None:
+    """Refuse a tenant the user is not in, except where they sign in, out or switch."""
+    # The sign-in callback replaces the session, so an old cookie must not stop it.
+    if _path_is_exempt() or request.path in _LOGIN_RETURN_PATHS:
+        return
+    raise ApiError(
+        "tenant_override_forbidden",
+        "You do not have access to the selected tenant. Sign out and sign in again to choose another one, "
+        "or ask your administrator for access.",
+        400,
+    )
+
+
 def resolve_request_tenant() -> None:
     """Bind the active tenant for this request, or fail closed.
 
     Order: super-admin tenantId override or exempt; selected-tenant cookie
     when it matches shared-realm membership; JWT tenant claim;
     x-m8flow-tenant-id when the user belongs; cookie fallback; fail closed
-    for authenticated non-exempt paths.
+    for authenticated non-exempt paths. A cookie naming a tenant the user does
+    not belong to is refused, never replaced by another tenant: routes read the
+    cookie again (``require_tenant_id``), so binding a different one would let
+    them serve the cookie's tenant.
     """
     if is_super_admin_request():
         override = tenant_override_for_super_admin(is_super_admin=True)
@@ -499,6 +520,12 @@ def resolve_request_tenant() -> None:
         return
 
     jwt_tenant = _jwt_tenant(claims, payload)
+    user = getattr(g, "user", None)
+    cookie_allowed = bool(cookie) and (
+        _user_belongs(cookie) or (jwt_tenant is not None and _canonical(cookie) == _canonical(jwt_tenant))
+    )
+    if cookie and user is not None and not cookie_allowed:
+        _refuse_selected_tenant()
     if jwt_tenant:
         bind_request_tenant(jwt_tenant)
         return
@@ -506,7 +533,6 @@ def resolve_request_tenant() -> None:
     # Anonymous callers: do not treat a leftover tenant cookie/header as a
     # membership override failure (400). Exempt paths stay open; protected
     # routes fail at auth (401) instead.
-    user = getattr(g, "user", None)
     if user is None:
         if _path_is_exempt():
             mark_tenant_exempt()
@@ -524,14 +550,7 @@ def resolve_request_tenant() -> None:
         bind_request_tenant(header)
         return
 
-    if cookie:
-        if not _user_belongs(cookie):
-            raise ApiError(
-                "tenant_override_forbidden",
-                f"Tenant override forbidden via {SELECTED_TENANT_COOKIE_NAME}; "
-                "the authenticated user does not belong to that tenant.",
-                400,
-            )
+    if cookie and cookie_allowed:
         bind_request_tenant(cookie)
         return
 
@@ -662,6 +681,8 @@ def _reconcile_lane_tasks() -> None:
     # select another one, whose groups must be current as well.
     if request.environ.get("m8flow.synced_tenant_id") != tenant_id:
         sync_groups_from_token(session, user=user, decoded={}, tenant_id=tenant_id)
+    if request.environ.get("m8flow.left_tenant_id") == tenant_id:
+        _refuse_selected_tenant()
 
     # Reconcile on every request, not only when membership changed: core resolves
     # lane owners once, when the task materializes, and skips members it can't
