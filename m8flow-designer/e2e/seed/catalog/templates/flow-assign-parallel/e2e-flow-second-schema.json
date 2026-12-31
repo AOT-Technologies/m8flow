@@ -1,0 +1,14 @@
+{
+  "title": "Second review",
+  "description": "E2E test form (test data only).",
+  "type": "object",
+  "required": [
+    "second_note"
+  ],
+  "properties": {
+    "second_note": {
+      "type": "string",
+      "title": "Second note"
+    }
+  }
+}

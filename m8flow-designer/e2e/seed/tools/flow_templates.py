@@ -269,9 +269,65 @@ def wfh_self_service():
     return "flow-wfh-self-service", "E2E WFH Self Service", d, None, forms
 
 
+# ---------------------------------------------------------------------------------------------
+# Task assignment (task-assignment.spec.ts)
+# ---------------------------------------------------------------------------------------------
+NAMED_LANE = "E2E Assign Named"
+NAMED_OWNER = "e2e-asg-a"  # a user the task assignment tests create (helpers/assignmentUsers.ts)
+SECOND_FORM = {"e2e-flow-second": _form("Second review", {"second_note": text("Second note")}, ["second_note"])}
+
+
+def assign_sequence():
+    """Two review steps in a row for the same group (Approvers)."""
+    d = Diagram("Process_flow_assign_sequence", "E2E Assign Two Reviews In A Row", [(A, 1)],
+                documentation="A request is reviewed twice by the approvers: a first review, then a second one.")
+    d.start("StartEvent_1", "Request raised", 0, A)
+    d.user("Activity_first_review", "E2E First Review", 1, A, form="e2e-flow-review", ui=False)
+    d.user("Activity_second_review", "E2E Second Review", 2, A, form="e2e-flow-second", ui=False)
+    d.end("EndEvent_1", "Done", 3, A)
+    d.flow("StartEvent_1", "Activity_first_review", fid="Flow_1")
+    d.flow("Activity_first_review", "Activity_second_review", fid="Flow_2")
+    d.flow("Activity_second_review", "EndEvent_1", fid="Flow_3")
+    return "flow-assign-sequence", "E2E Assign Two Reviews In A Row", d, None, {**REVIEW_FORM, **SECOND_FORM}
+
+
+def assign_parallel():
+    """Two review steps at the same time for the same group (Approvers)."""
+    d = Diagram("Process_flow_assign_parallel", "E2E Assign Two Reviews At Once", [(A, 2)],
+                documentation="Two parts of a request are reviewed at the same time by the approvers.")
+    d.start("StartEvent_1", "Request raised", 0, A)
+    d.gateway("Gateway_split", "Both parts", 1, A, kind="parallel")
+    d.user("Activity_part_one", "E2E Review Part One", 2, A, form="e2e-flow-review", ui=False)
+    d.user("Activity_part_two", "E2E Review Part Two", 2, A, row=1, form="e2e-flow-second", ui=False)
+    d.gateway("Gateway_join", None, 3, A, kind="parallel")
+    d.end("EndEvent_1", "Done", 4, A)
+    d.flow("StartEvent_1", "Gateway_split", fid="Flow_1")
+    d.flow("Gateway_split", "Activity_part_one", fid="Flow_2")
+    d.flow("Gateway_split", "Activity_part_two", fid="Flow_3")
+    d.flow("Activity_part_one", "Gateway_join", fid="Flow_4")
+    d.flow("Activity_part_two", "Gateway_join", fid="Flow_5")
+    d.flow("Gateway_join", "EndEvent_1", fid="Flow_6")
+    return "flow-assign-parallel", "E2E Assign Two Reviews At Once", d, None, {**REVIEW_FORM, **SECOND_FORM}
+
+
+def assign_named():
+    """The task is given to one named user (lane_owners), in a lane that matches no group."""
+    d = Diagram("Process_flow_assign_named", "E2E Assign Named Reviewer", [(NAMED_LANE, 1)],
+                documentation="A request is sent to one named reviewer instead of a group.")
+    d.start("StartEvent_1", "Request raised", 0, NAMED_LANE)
+    d.script("Activity_name_owner", "Name the reviewer", 1, NAMED_LANE,
+             code=f"lane_owners = {{{NAMED_LANE!r}: [{NAMED_OWNER!r}]}}")
+    d.user("Activity_approve_request", "E2E Approve Request", 2, NAMED_LANE, form="e2e-flow-review", ui=False)
+    d.end("EndEvent_1", "Done", 3, NAMED_LANE)
+    d.flow("StartEvent_1", "Activity_name_owner", fid="Flow_0")
+    d.flow("Activity_name_owner", "Activity_approve_request", fid="Flow_1")
+    d.flow("Activity_approve_request", "EndEvent_1", fid="Flow_2")
+    return "flow-assign-named", "E2E Assign Named Reviewer", d, None, REVIEW_FORM
+
+
 FLOW_TEMPLATES = [single_approval, lanes, request_form, missing_form, decision_buttons, two_step_approval,
                   amount_routing, parallel_approval, failing_step, submit_then_approve, call_first,
-                  approve_then_call, wfh_self_service]
+                  approve_then_call, wfh_self_service, assign_sequence, assign_parallel, assign_named]
 
 
 # ---------------------------------------------------------------------------------------------

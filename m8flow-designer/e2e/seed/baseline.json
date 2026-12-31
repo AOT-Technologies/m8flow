@@ -234,6 +234,24 @@
         "name": "E2E Approval With BPMN Tests",
         "category": "E2E Flow",
         "why": "A one-step approval with a BPMN test file (test_e2e-approval.json): one case passes, one fails on purpose."
+      },
+      {
+        "key": "flow-assign-sequence",
+        "name": "E2E Assign Two Reviews In A Row",
+        "category": "E2E Flow",
+        "why": "Two review steps in a row for the same group: the second task starts unassigned (task assignment tests)."
+      },
+      {
+        "key": "flow-assign-parallel",
+        "name": "E2E Assign Two Reviews At Once",
+        "category": "E2E Flow",
+        "why": "Two review steps at the same time for the same group: claiming one does not claim the other (task assignment tests)."
+      },
+      {
+        "key": "flow-assign-named",
+        "name": "E2E Assign Named Reviewer",
+        "category": "E2E Flow",
+        "why": "The task goes to one named user (e2e-asg-a) instead of a group (task assignment tests)."
       }
     ]
   },

@@ -157,13 +157,10 @@ async function seedUsers(browser: Browser, baseline: Baseline): Promise<string[]
             `Is the user in the Keycloak realm import and a member of the tenant? ${String(error).slice(0, 300)}`,
         );
       }
-      // The tests expect every test user in one tenant: they sign in straight to Home.
+      // A user may belong to other tenants too (normal in a shared environment): the sign-in helpers
+      // pick the test tenant on the "Select a Tenant" page and carry on.
       if (pickerShown) {
-        throw new Error(
-          `[seed] ${role} (${user.username}) belongs to more than one tenant (the tenant picker appeared at sign-in). ` +
-            `The tests need each test user in "${baseline.tenant}" only: remove them from the other tenant(s) ` +
-            '(super admin > Tenants > the tenant > Members), then run again.',
-        );
+        detail(`user ${role} (${user.username}) belongs to more than one tenant: continued in "${baseline.tenant}"`);
       }
       const result = await backendFetch(page, '/v1.0/onboarding');
       if (result.status !== 200) {
