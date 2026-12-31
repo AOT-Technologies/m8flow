@@ -70,7 +70,48 @@ function findDefinitionsRoot(businessObject: any): any {
 /** Minimal shape BpmnCanvas needs from a process model's file list — kept
  * this narrow (not api.ts's ProcessModelDetailFile) so this file stays
  * decoupled from the host page's API types. */
-export type BpmnCanvasFile = { name: string; decision_id?: string | null };
+export type BpmnCanvasFile = {
+  name: string;
+  decision_id?: string | null;
+  /** .dmn only: every decision in the file; `decision_id` is the first. */
+  decisions?: { id: string; name: string }[] | null;
+};
+
+/** Select Decision Table options. Without `listAllDecisions` (the backend's
+ * m8flow-core has no decision sources) this is exactly the old list: one option
+ * per .dmn file, valued with its first decision. With it, every decision of
+ * every .dmn file is offered, labelled `file.dmn · decision name`. */
+export function decisionTableOptions(
+  files: BpmnCanvasFile[],
+  listAllDecisions = false,
+): { label: string; value: string }[] {
+  const dmnFiles = files.filter((f) => /\.dmn$/i.test(f.name));
+  if (!listAllDecisions) {
+    return dmnFiles
+      .filter((f) => f.decision_id)
+      .map((f) => ({ label: f.name, value: f.decision_id as string }));
+  }
+  return dmnFiles.flatMap((f) => {
+    const decisions = f.decisions?.length
+      ? f.decisions
+      : f.decision_id
+        ? [{ id: f.decision_id, name: '' }]
+        : [];
+    return decisions.map((d) => ({
+      label: `${f.name} · ${d.name || d.id}`,
+      value: d.id,
+    }));
+  });
+}
+
+/** The .dmn file holding `decisionId`: its first decision, or any decision it
+ * lists. A file name saved by older designers is returned as is. */
+export function dmnFileForDecision(files: BpmnCanvasFile[], decisionId: string): string {
+  const file =
+    files.find((f) => f.decision_id === decisionId) ??
+    files.find((f) => f.decisions?.some((d) => d.id === decisionId));
+  return file?.name ?? decisionId;
+}
 
 export type BpmnCanvasProps = {
   xml: string;
@@ -86,6 +127,11 @@ export type BpmnCanvasProps = {
    * (`spiff.json_schema_files.requested`), filtered to `*-schema.json` the
    * same way m8flow-frontend's TemplateFileDiagramPage does. */
   files?: BpmnCanvasFile[];
+  /** List every decision of every .dmn file in Select Decision Table, not
+   * just each file's first one. From the `decision_registry_enabled`
+   * capability, true when the backend's m8flow-core supports it; false keeps
+   * today's list. */
+  listAllDecisions?: boolean;
   /** Reads/writes a file by name in this same process model, for the JSON
    * Schema field's "Launch Editor" round trip (`spiff.file.edit`). Launch
    * Editor no-ops without read+write+create (no model context to persist
@@ -158,6 +204,7 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     readOnly = false,
     onDirtyChange,
     files,
+    listAllDecisions,
     onReadFile,
     onWriteFile,
     onCreateFile,
@@ -225,6 +272,7 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
   // live values without re-mounting the whole modeler on every prop change.
   const propsRef = useRef({
     files,
+    listAllDecisions,
     onReadFile,
     onWriteFile,
     onCreateFile,
@@ -242,6 +290,7 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
   useEffect(() => {
     propsRef.current = {
       files,
+      listAllDecisions,
       onReadFile,
       onWriteFile,
       onCreateFile,
@@ -467,10 +516,10 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     // from the model's file list — a file name there fails Start with
     // "No DMN Diagram available".
     instance.on('spiff.dmn_files.requested', (event: any) => {
-      const modelFiles = propsRef.current.files ?? [];
-      const options = modelFiles
-        .filter((f) => /\.dmn$/i.test(f.name) && f.decision_id)
-        .map((f) => ({ label: f.name, value: f.decision_id }));
+      const options = decisionTableOptions(
+        propsRef.current.files ?? [],
+        propsRef.current.listAllDecisions,
+      );
       event.eventBus.fire('spiff.dmn_files.returned', { options });
     });
 
@@ -485,7 +534,7 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     instance.on('spiff.dmn.edit', (event: any) => {
       const value: string | undefined = event.value || undefined;
       if (!value) return;
-      const fileName = propsRef.current.files?.find((f) => f.decision_id === value)?.name ?? value;
+      const fileName = dmnFileForDecision(propsRef.current.files ?? [], value);
       propsRef.current.onLaunchDmnEditor?.(fileName);
     });
 

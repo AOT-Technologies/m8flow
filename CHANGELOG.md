@@ -44,6 +44,10 @@ after you upgrade.
 
 * Fresh Keycloak realm imports now include a `reviewer` group and a sample reviewer account assigned to it. Existing realms and shared-realm organization memberships are not migrated automatically; see [Identity provider prerequisites](docs/auth-provider/prerequisites.md#realms) before provisioning or upgrading realm-per-tenant deployments. The bundled realm accounts are for development/demo use and must not retain their sample credentials in exposed environments.
 
+### Added
+
+* The backend uses `m8flow-core` 1.1.0b19. A process model can use several DMN files, and several decisions in one DMN file; there is no setting to turn it on. See [the beta 19 upgrade instructions](docs/how-to/upgrade.md#upgrade-to-m8flow-core-110b19). Models that call only the first decision of one DMN file, or have no DMN file, run exactly as before. Publishing fails with a clear message when a Business Rule Task calls a decision that no DMN file of the model defines, or that two files define. The Designer's **Select Decision Table** lists every decision as `file.dmn · decision name`.
+
 ### Fixed
 
 * Upgrading a 2.1.1 or earlier database no longer crashes the backend on startup with `relation "task_search_configuration" does not exist`. It happened when a tenant had an unfinished process instance from before the signal registry and a published model that uses signals. The migration that registers signal starts now does its work after all the other migrations. Upgrade such a database straight to `head`: stopping at a revision in between is refused with a clear message.

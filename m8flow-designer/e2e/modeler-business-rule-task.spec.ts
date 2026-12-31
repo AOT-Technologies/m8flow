@@ -26,6 +26,8 @@ import { urlPathEndsWith } from './helpers/urls';
  */
 const BPMN_FILE = 'travel-request.bpmn';
 const DMN_FILE = 'travel-policy.dmn';
+// The decision in that file; the list saves this id, whatever the label shows.
+const DECISION_ID = 'travel_policy';
 const BUSINESS_RULE_TASK_ID = 'decide_route';
 
 // Works on its own copy of the seeded "E2E Travel Request" model (deleted after the tests).
@@ -44,8 +46,9 @@ test.describe('Process Modeler: Business Rule Task (decision tables)', () => {
   }) => {
     const group = await openPropertiesPanelGroup(page, 'business_rule_properties');
     const select = group.getByLabel('Select Decision Table');
-    const optionLabels = await select.locator('option').allTextContents();
-    expect(optionLabels).toContain(DMN_FILE);
+    const option = select.locator(`option[value="${DECISION_ID}"]`);
+    // "file.dmn · decision name" when m8flow-core supports decision sources, else "file.dmn".
+    await expect(option).toHaveText(/^travel-policy\.dmn( · Travel approval policy)?$/);
     console.log('Decision table list shows the decision table from this process.');
   });
 
@@ -53,7 +56,7 @@ test.describe('Process Modeler: Business Rule Task (decision tables)', () => {
     page,
   }) => {
     const group = await openPropertiesPanelGroup(page, 'business_rule_properties');
-    await group.getByLabel('Select Decision Table').selectOption(DMN_FILE);
+    await group.getByLabel('Select Decision Table').selectOption(DECISION_ID);
     await group.getByRole('button', { name: 'Launch Editor' }).click();
 
     await expect(page).toHaveURL(urlPathEndsWith(`modeler/${DMN_FILE}`));

@@ -443,7 +443,11 @@ def import_definition(
     process_xml_digest: str | None = None,
     version_reference: str | None = None,
     membership_already_scoped: bool = False,
+    decision_sources: dict[str, Any] | None = None,
 ) -> Any:
+    # Only passed when present, so an m8flow-core without decision sources
+    # still receives exactly the command it always did.
+    extra = {"decision_sources": decision_sources} if decision_sources is not None else {}
     try:
         with (
             nullcontext() if membership_already_scoped
@@ -462,6 +466,7 @@ def import_definition(
                     process_xml_digest=process_xml_digest,
                     bpmn_version_control_type="m8flow_release" if version_reference else None,
                     bpmn_version_control_identifier=version_reference,
+                    **extra,
                 ),
             )
     except BpmnCoreError as exc:
@@ -512,6 +517,36 @@ def reconcile_process_model_timer_starts(
     # the first one's committed timer job before deciding to import BPMN.
     if not tenant_lock_held:
         versions.lock_tenant(session, tenant_id)
+
+    if (
+        status == catalog.PROCESS_MODEL_STATUS_PUBLISHED
+        and active_definition_id is None
+        and versions.state(session, tenant_id, process_model_identifier) is None
+    ):
+        from m8flow_backend.catalog import decisions
+
+        if decisions.disk_model_needs_decision_sources(tenant_id, process_model_identifier):
+            # The single-DMN import below can't supply several decisions, and the
+            # resolver only serves releases. Import the model as it is on disk,
+            # as Start does, and deploy its baseline release: that schedules
+            # its timer and signal starts.
+            model = versions.import_legacy(session, tenant_id, process_model_identifier)
+            entry = (
+                versions.release(session, model, model.latest_version)
+                if model is not None and not model.deleted
+                else None
+            )
+            if entry is None:
+                raise ApiError("not_found", "Published process model release not found", 404)
+            # Same super-admin scope as import_definition gives the import below.
+            with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
+                deploy_release(session, entry=entry, user_id=user_id, bootstrap=True)
+            return
+
+    if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED and active_definition_id is None:
+        active_definition_id = _release_timer_definition_id(
+            session, tenant_id=tenant_id, process_model_identifier=process_model_identifier, user_id=user_id,
+        )
 
     if status == catalog.PROCESS_MODEL_STATUS_PUBLISHED and active_definition_id is None:
         files = catalog.list_model_files(
@@ -656,6 +691,82 @@ def reconcile_process_model_timer_starts(
     )
 
 
+def _release_timer_definition_id(
+    session: Session, *, tenant_id: str, process_model_identifier: str, user_id: int,
+) -> int | None:
+    """The definition that should own the timer start of a model's published release.
+
+    ``None`` when the model has no published release, so the caller reads it
+    from disk as before. Otherwise the release's primary BPMN, its DMN and its
+    decision sources are used exactly as publish deploys them, never the
+    working copy (which can be an unpublished draft) or the disk folder (which
+    has no DMN for a model published from the Designer). The deployed
+    definition is reused when it already has a timer job, so its next-fire time
+    is kept; otherwise it is imported again, which schedules the timer.
+    """
+    from m8flow_backend.catalog import decisions, versioned, versions
+
+    model = versions.state(session, tenant_id, process_model_identifier)
+    if model is None or model.deleted or model.latest_version is None:
+        return None
+    entry = versions.release(session, model, model.latest_version)
+    if entry is None:
+        return None
+    primary = versions.primary_bpmn(entry.contents, process_model_identifier)
+    if primary is None:
+        raise ApiError(
+            "process_model_primary_file_not_set",
+            "The published process model has no BPMN file.",
+            400,
+        )
+    digest = versions.definition_digest(entry, primary)
+    bpmn_xml = versioned.bpmn_xml(entry.contents, primary)
+    dmn_xml = versioned.dmn_xml(entry.contents, bpmn_xml)
+    # The release's own definition, then any of the model's definitions with the
+    # same sources (for example imported under an older digest), newest first.
+    rows = session.scalars(
+        select(BpmnProcessDefinitionModel)
+        .where(
+            BpmnProcessDefinitionModel.m8f_tenant_id == tenant_id,
+            or_(
+                BpmnProcessDefinitionModel.process_xml_digest == digest,
+                BpmnProcessDefinitionModel.properties_json[
+                    PROCESS_MODEL_IDENTIFIER_PROPERTY_KEY
+                ].as_string() == process_model_identifier,
+            ),
+        )
+        .order_by(BpmnProcessDefinitionModel.id.desc())
+    ).all()
+    deployed = [row for row in rows if row.process_xml_digest == digest] + [
+        row for row in rows
+        if row.process_xml_digest != digest and _same_definition_sources(row, bpmn_xml, dmn_xml)
+    ]
+    for row in deployed:
+        if session.scalar(
+            select(SchedulerJobModel.id)
+            .where(
+                SchedulerJobModel.m8f_tenant_id == tenant_id,
+                SchedulerJobModel.bpmn_process_definition_id == row.id,
+                SchedulerJobModel.job_type.in_(_TIMER_START_JOB_TYPES),
+            )
+            .limit(1)
+        ) is not None:
+            return row.id
+    definition = import_definition(
+        session,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        bpmn_identifier=process_model_identifier,
+        source_bpmn_xml=bpmn_xml,
+        source_dmn_xml=dmn_xml,
+        bpmn_name=primary,
+        process_xml_digest=digest,
+        version_reference=versions.definition_reference(entry),
+        decision_sources=decisions.publish_decision_sources(entry, bpmn_xml),
+    )
+    return definition.id
+
+
 def _published_signal_start_definition_ids(
     session: Session, *, tenant_id: str, model_id: str, legacy_definition_id: int,
 ) -> set[int]:
@@ -752,7 +863,7 @@ def _timer_start_jobs(session: Session, *, tenant_id: str, definition_ids: set[i
 def deploy_release(
     session: Session, *, entry, user_id: int, resume: bool = False, bootstrap: bool = False,
 ) -> None:
-    from m8flow_backend.catalog import versions, versioned
+    from m8flow_backend.catalog import decisions, versions, versioned
 
     tenant_id, model_id = entry.m8f_tenant_id, entry.model_id
     reference = versions.definition_reference(entry)
@@ -785,6 +896,9 @@ def deploy_release(
                     source_bpmn_xml=xml, source_dmn_xml=dmn, bpmn_name=name,
                     process_xml_digest=digest, version_reference=reference,
                     membership_already_scoped=True,
+                    decision_sources=decisions.publish_decision_sources(
+                        entry, xml, new_publish=not bootstrap and not resume
+                    ),
                 )
         except Exception as exc:
             if type(exc).__module__.split(".", 1)[0] == "SpiffWorkflow":
@@ -1181,7 +1295,7 @@ def _call_activity_resolver(
     from m8flow_core.models.bpmn_process_definition import BpmnProcessDefinitionModel
     from m8flow_core.services.call_activities import CallActivityDefinition
     from m8flow_backend import catalog
-    from m8flow_backend.catalog import versioned, versions
+    from m8flow_backend.catalog import decisions, versioned, versions
 
     published_by_tenant: dict[str, tuple[set[str], dict[str, list[Any]]]] = {}
 
@@ -1220,6 +1334,7 @@ def _call_activity_resolver(
                 process_model_identifier=entry.model_id, source_bpmn_xml=xml,
                 source_dmn_xml=versioned.dmn_xml(entry.contents, xml),
                 release_reference=versions.definition_reference(entry), file_name=name,
+                release_entry=entry,
             )
 
         def model_status(model_identifier: str) -> str:
@@ -1332,10 +1447,22 @@ def _call_activity_resolver(
                     ))
                 else:
                     record.releases = {**record.releases, context.called_element: release}
+        # Built only here, where core runs the child: the instance diagram also
+        # resolves children and needs no decisions.
+        child_sources = None
+        release_entry = getattr(definition, "release_entry", None)
+        if release_entry is not None:
+            try:
+                child_sources = decisions.release_decision_sources(release_entry, definition.source_bpmn_xml)
+            except decisions.DecisionSourceError as exc:
+                raise CallActivityResolutionError(
+                    f"Called process {context.called_element!r} can't run: {exc}"
+                ) from exc
         return CallActivityDefinition(
             process_id=context.called_element,
             bpmn_xml=definition.source_bpmn_xml,
             dmn_xml=definition.source_dmn_xml,
+            **({"decision_sources": child_sources} if child_sources is not None else {}),
         )
 
     return resolve_definition if definitions else resolve
@@ -1380,6 +1507,20 @@ def start(
     # the instance. Check the same grant as the permission probe before that write.
     if not can_start_process_model(session, tenant_id=tenant_id, user_id=user_id, model_id=process_model_identifier):
         raise ApiError("permission_denied", "Not permitted to start this process model", 403)
+
+    if model is None:
+        from m8flow_backend.catalog import decisions
+
+        if decisions.disk_model_needs_decision_sources(tenant_id, process_model_identifier):
+            # The on-disk path gives core one DMN file and no decision sources,
+            # and the resolver only serves releases. Import the model as it is on
+            # disk, as its first edit would, so it starts from its baseline release.
+            versions.lock_tenant(session, tenant_id)
+            model = versions.import_legacy(session, tenant_id, process_model_identifier)
+            if model is None or model.deleted:
+                raise ApiError("not_found", "Process model not found", 404)
+            if model.status != "published":
+                raise ApiError("process_model_not_startable", f"Process model is {model.status} and cannot be started. Publish it first.", 409)
 
     start_options = {
         field: value

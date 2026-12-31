@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from m8flow_backend import catalog, workflow
 from m8flow_backend.catalog import versions
+from m8flow_backend.catalog.dmn_decisions import decision_summaries
 from m8flow_backend.errors import ApiError
 from m8flow_backend.models.process_model_template import ProcessModelTemplateModel
 from m8flow_backend.models.process_model_version import ProcessModelState
@@ -169,10 +170,13 @@ def file_row(model: ProcessModelState, name: str) -> dict[str, Any]:
         "primary": name == versions.primary_bpmn(model.working, model.model_id),
     }
     if name.lower().endswith(".dmn"):
+        text = raw.decode("utf-8", errors="replace")
         try:
-            row["decision_id"] = catalog._dmn_decision_id(raw.decode("utf-8", errors="replace"))
+            row["decision_id"] = catalog._dmn_decision_id(text)
         except DefusedXmlException:
             row["decision_id"] = None
+        # Every decision in the file; ``decision_id`` stays the first one.
+        row["decisions"] = decision_summaries(text)
     return row
 
 

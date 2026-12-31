@@ -22,6 +22,9 @@ from m8flow_backend.config import nats_enabled, nats_trigger_signing_salt
 from m8flow_backend.db import attach_host_timestamp_listeners, create_all, get_session_factory
 from m8flow_backend.observability.request_context import install_request_id_middleware
 from m8flow_backend.workflow.data_stores import install_data_store_provider
+from m8flow_backend.catalog.decisions import (
+    install_resolver_at_boot as install_decision_resolver_at_boot,
+)
 from m8flow_backend.secrets import install_registry_at_boot
 from m8flow_backend.connectors.proxy_auth import install_connector_proxy_client_auth
 from m8flow_backend.workflow.service_task_params import (
@@ -137,6 +140,7 @@ def create_app() -> FlaskApp:
     install_default_policy()
     install_connector_proxy_client_auth()
     install_registry_at_boot()
+    install_decision_resolver_at_boot()
     install_data_store_provider()
     install_service_task_literal_fallback()
     attach_host_timestamp_listeners()
