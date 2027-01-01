@@ -84,6 +84,8 @@
     "empty": "Versioita ei ole vielä.",
     "loadFailed": "Versiohistoriaa ei voitu ladata.",
     "publishChanges": "Julkaise muutokset",
+    "libraryUpdate": "Kirjastopäivitys saatavilla",
+    "libraryUpdateHint": "Jaetusta DMN:stä on julkaistu uudempi versio. Julkaise tämä prosessi uudelleen ottaaksesi sen käyttöön.",
     "restore": "Palauta luonnokseksi",
     "discard": "Hylkää muutokset",
     "restoreTitle": "Palautetaanko V{{version}} luonnokseksi?",

@@ -18,6 +18,8 @@ import { SessionContext, type SessionContextValue } from './SessionContext';
 import { buildPermissionCheckRequest, hasPermission } from './permissionCheckTargets';
 
 const NO_OPERATION_PERMISSIONS = {
+  canReadDmnLibrary: false,
+  canManageDmnLibrary: false,
   canCreateProcessModels: false,
   canDeleteProcessModels: false,
   canCreateProcessGroups: false,
@@ -179,6 +181,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCanReadNatsApiKeys(hasPermission(permissions, 'readNatsApiKeys'));
           setCanManageNatsApiKeys(hasPermission(permissions, 'createNatsApiKeys'));
           setOperationPermissions({
+            canReadDmnLibrary: hasPermission(permissions, 'readDmnLibrary'),
+            canManageDmnLibrary: hasPermission(permissions, 'manageDmnLibrary'),
             canCreateProcessModels: Boolean(permissions['/process-models']?.POST),
             canDeleteProcessModels: Boolean(permissions['/process-models/capability-check']?.DELETE),
             canCreateProcessGroups: Boolean(permissions['/process-groups']?.POST),

@@ -27,8 +27,9 @@ _SPEC_FILES = ("api-v1.yml", "api-v2.yml")
 # the additive process model fact, conditional start and fact source endpoints;
 # additive process-instance cancel operation and event-row ``reason`` field, and
 # the ``has_failed_cancel`` field on instance details and list rows and its list filter;
-# and the nullable error on process instance tasks.
-_LEGACY_V1_CONTRACT_SHA256 = "d42d1de95c11c8a07494474728f627a95ddd9b433fd8b2a83a0b2987fcdc5f0c"
+# the nullable error on process instance tasks; the additive DMN library endpoints;
+# and the additive ``library_update_available`` field on process model versions.
+_LEGACY_V1_CONTRACT_SHA256 = "97315dc67d12ff7655db16903f18fa07a18f0b58d208f9e4e78bf6eb975984ad"
 _NON_CONTRACT_FIELDS = {"description", "summary", "externalDocs"}
 
 

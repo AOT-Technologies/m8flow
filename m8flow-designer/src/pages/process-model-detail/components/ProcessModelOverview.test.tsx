@@ -590,6 +590,24 @@ describe('ProcessModelOverview', () => {
     await waitFor(() => expect(onChangeStatus).toHaveBeenCalledWith('published'));
   });
 
+  it('offers Publish on an unchanged published model when a library decision has a newer version', () => {
+    const show = (library_update_available: boolean) => (
+      <MemoryRouter>
+        <ProcessModelOverview
+          canReadFiles onPublish={vi.fn()}
+          detail={{ ...DETAIL, published_version: 1, working_revision: 'r', has_unpublished_changes: false, library_update_available }}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(show(false));
+    expect(screen.queryByText('Library update available')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /publish/i })).not.toBeInTheDocument();
+
+    rerender(show(true));
+    expect(screen.getByText('Library update available')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Publish/ })).toBeInTheDocument();
+  });
+
   it('offers Pause and Unpublish from the header menu on a published model', async () => {
     const user = userEvent.setup();
     const onChangeStatus = vi.fn().mockResolvedValue(undefined);

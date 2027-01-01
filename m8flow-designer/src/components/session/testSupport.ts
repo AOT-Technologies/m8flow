@@ -42,6 +42,8 @@ export type SessionFixtureContext = {
   canReadCeleryMonitoring?: boolean;
   canManageCelery?: boolean;
   canReadTemplates?: boolean;
+  canReadDmnLibrary?: boolean;
+  canManageDmnLibrary?: boolean;
   canManageConnectorProfiles?: boolean;
   canManageTenant?: boolean;
   canAccessTenantManagement?: boolean;
@@ -137,6 +139,8 @@ export function capabilitiesFromContext(ctx: SessionFixtureContext): CapabilityF
     canReadCeleryMonitoring: Boolean(ctx.canReadCeleryMonitoring),
     canManageCelery: Boolean(ctx.canManageCelery),
     canReadTemplates: Boolean(ctx.canReadTemplates),
+    canReadDmnLibrary: Boolean(ctx.canReadDmnLibrary),
+    canManageDmnLibrary: Boolean(ctx.canManageDmnLibrary),
     canManageConnectorProfiles: Boolean(ctx.canManageConnectorProfiles ?? ctx.canCreateConnectorProfiles ?? ctx.canUpdateConnectorProfiles ?? ctx.canDeleteConnectorProfiles),
     canManageTenant: Boolean(ctx.canManageTenant),
     canAccessTenantManagement: Boolean(ctx.canAccessTenantManagement ?? ctx.canManageTenant),

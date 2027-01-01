@@ -35,6 +35,7 @@ export function AppShell() {
     canReadNatsMonitoring,
     canReadCeleryMonitoring,
     canReadTemplates,
+    canReadDmnLibrary,
     canAccessTenantManagement,
     canReadProcesses,
     canReadProcessInstances,
@@ -90,6 +91,8 @@ export function AppShell() {
           ? canReadSecrets
         : pathname.startsWith('/templates')
           ? canReadTemplates
+        : pathname.startsWith('/dmn-library')
+          ? canReadDmnLibrary
           : pathname.startsWith('/process-instances')
             ? canReadProcessInstances
             : pathname.startsWith('/processes')
@@ -130,8 +133,9 @@ export function AppShell() {
         userLabel={userLabel}
         showNamedValues={canReadNamedValues}
         showConnectors={canReadConnectors}
-        showSetup={canReadNamedValues || canReadConnectors || canReadTemplates || canReadNatsApiKeys}
+        showSetup={canReadNamedValues || canReadConnectors || canReadTemplates || canReadDmnLibrary || canReadNatsApiKeys}
         showTemplates={canReadTemplates}
+        showDmnLibrary={canReadDmnLibrary}
         showApiKeys={canReadNatsApiKeys}
         showMcpConnection={canReadMcpConnection}
         showMcpTools={canReadMcpTools}

@@ -238,3 +238,25 @@ def test_task_search_projection_and_configuration_enforce_postgres_rls(admin_eng
 
     with admin_engine.connect() as connection:
         assert connection.scalars(sa.select(projection.c.process_instance_id)).all() == [instance_b]
+
+
+def test_rls_keeps_the_dmn_library_inside_its_tenant():
+    from m8flow_backend.catalog import dmn_library
+    from m8flow_backend.models.dmn_library import DmnLibraryEntry, DmnLibraryVersion
+
+    tenant_a, tenant_b = new_tenant_id("dmn-a"), new_tenant_id("dmn-b")
+    for tenant_id in (tenant_a, tenant_b):
+        with tenant_session(tenant_id) as session:
+            provision_member(session, tenant_id=tenant_id, role="editor")
+            entry = dmn_library.create(session, tenant_id, "discounts")
+            dmn_library.publish(session, entry, username="editor")
+
+    for model in (DmnLibraryEntry, DmnLibraryVersion):
+        # Unfiltered read and write: only RLS stands between the tenants here.
+        with tenant_session(tenant_a) as session:
+            assert session.scalars(sa.select(model.m8f_tenant_id)).all() == [tenant_a]
+            assert session.execute(sa.delete(model).where(model.m8f_tenant_id == tenant_b)).rowcount == 0
+        with tenant_session(None) as session:
+            assert session.scalars(sa.select(model.m8f_tenant_id)).all() == []
+        with tenant_session(tenant_b) as session:
+            assert session.scalars(sa.select(model.m8f_tenant_id)).all() == [tenant_b]

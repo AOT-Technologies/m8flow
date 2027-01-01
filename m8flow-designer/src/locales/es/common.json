@@ -85,6 +85,8 @@
     "empty": "Aún no hay versiones.",
     "loadFailed": "No se pudo cargar el historial de versiones.",
     "publishChanges": "Publicar cambios",
+    "libraryUpdate": "Actualización de biblioteca disponible",
+    "libraryUpdateHint": "Hay una versión más reciente publicada de un DMN compartido. Vuelva a publicar este proceso para usarla.",
     "restore": "Restaurar como borrador",
     "discard": "Descartar cambios",
     "restoreTitle": "¿Restaurar V{{version}} como borrador?",

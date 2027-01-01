@@ -6555,6 +6555,184 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /dmn-library:
+    get:
+      summary: List the tenant's shared DMN files
+      operationId: m8flow_backend.routes.dmn_library_controller.list_dmns
+      tags: [DMN library]
+      responses:
+        "200":
+          description: Shared DMN files. A super-admin with no tenant selected gets every tenant's.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DmnLibraryEntry"
+        "403":
+          description: Not permitted to view the DMN library
+    post:
+      summary: Add a shared DMN file as a draft
+      description: Without `dmn_xml`, the draft starts with one empty decision table.
+      operationId: m8flow_backend.routes.dmn_library_controller.create_dmn
+      tags: [DMN library]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  description: Lowercase letters, digits and hyphens, at most 100. It can't be changed later.
+                <<: &dmn_library_draft_fields
+                  display_name:
+                    type: string
+                    maxLength: 255
+                  description:
+                    type: string
+                  dmn_xml:
+                    type: string
+      responses:
+        "201": &dmn_library_detail_response
+          description: The DMN file, its draft and its published versions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DmnLibraryDetail"
+        "400":
+          description: Invalid key or DMN XML
+        "403": &dmn_library_forbidden
+          description: Not permitted to change the DMN library
+        "409":
+          description: The key is already in use
+
+  /dmn-library/{key}:
+    parameters: &dmn_library_key
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Read a shared DMN file, its draft and its version history
+      operationId: m8flow_backend.routes.dmn_library_controller.get_dmn
+      tags: [DMN library]
+      responses:
+        "200": *dmn_library_detail_response
+        "404": &dmn_library_not_found
+          description: No such DMN file or version in this tenant
+    put:
+      summary: Save the draft. Omitted fields keep their value
+      operationId: m8flow_backend.routes.dmn_library_controller.update_dmn
+      tags: [DMN library]
+      parameters:
+        - $ref: "#/components/parameters/WorkingRevision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: *dmn_library_draft_fields
+      responses:
+        "200": *dmn_library_detail_response
+        "400":
+          description: Invalid DMN XML
+        "403": *dmn_library_forbidden
+        "404": *dmn_library_not_found
+        "409": &dmn_library_stale
+          description: Stale revision
+        "428": &dmn_library_revision_required
+          description: Working revision required
+    delete:
+      summary: Delete a shared DMN file
+      description: >-
+        Refused while the draft or current release of a process model uses it.
+        Published versions are kept. Adding the same key again continues their numbers.
+      operationId: m8flow_backend.routes.dmn_library_controller.delete_dmn
+      tags: [DMN library]
+      responses:
+        "200":
+          description: Deleted
+        "403": *dmn_library_forbidden
+        "404": *dmn_library_not_found
+        "409":
+          description: A process model uses this DMN
+
+  /dmn-library/{key}/publish:
+    parameters: *dmn_library_key
+    post:
+      summary: Publish the draft as a new version
+      description: >-
+        A published version never changes. Publishing an unchanged draft keeps
+        the current version. Every decision must be a plain decision table.
+      operationId: m8flow_backend.routes.dmn_library_controller.publish_dmn
+      tags: [DMN library]
+      parameters:
+        - $ref: "#/components/parameters/WorkingRevision"
+      responses:
+        "200": *dmn_library_detail_response
+        "403": *dmn_library_forbidden
+        "404": *dmn_library_not_found
+        "409": *dmn_library_stale
+        "422":
+          description: A decision can't be run, for example because it depends on another decision
+        "428": *dmn_library_revision_required
+
+  /dmn-library/{key}/restore:
+    parameters: *dmn_library_key
+    post:
+      summary: Copy a published version into the draft
+      operationId: m8flow_backend.routes.dmn_library_controller.restore_dmn
+      tags: [DMN library]
+      parameters:
+        - $ref: "#/components/parameters/WorkingRevision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: &dmn_library_version_number
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+      responses:
+        "200": *dmn_library_detail_response
+        "403": *dmn_library_forbidden
+        "404": *dmn_library_not_found
+        "409": *dmn_library_stale
+        "428": *dmn_library_revision_required
+
+  /dmn-library/{key}/versions/{version}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema: *dmn_library_version_number
+    get:
+      summary: Read one published version
+      operationId: m8flow_backend.routes.dmn_library_controller.get_dmn_version
+      tags: [DMN library]
+      responses:
+        "200":
+          description: The published version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DmnLibraryVersion"
+        "404": *dmn_library_not_found
+
   /named-values:
     get:
       operationId: m8flow_backend.routes.named_values_controller.named_value_list
@@ -7294,6 +7472,90 @@ components:
             type: boolean
             description: The participant has a none start event.
 
+    DmnLibraryEntry:
+      type: object
+      properties: &dmn_library_entry_fields
+        key:
+          type: string
+        tenant_id:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        latest_version:
+          type: integer
+          nullable: true
+          description: Most recent published version
+        published_decisions: &dmn_library_decisions
+          type: array
+          description: Decisions of the most recent published version
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+        has_unpublished_changes:
+          type: boolean
+        working_revision:
+          type: string
+          description: Opaque revision for If-Match on writes
+        updated_at:
+          type: string
+          format: date-time
+
+    DmnLibraryDetail:
+      type: object
+      properties:
+        <<: *dmn_library_entry_fields
+        dmn_xml:
+          type: string
+          description: The draft
+        decisions: *dmn_library_decisions
+        used_by:
+          type: array
+          description: Process models whose draft or current release calls a decision of this DMN
+          items:
+            type: object
+            properties:
+              process_model_id:
+                type: string
+              display_name:
+                type: string
+              draft_versions:
+                type: array
+                description: Versions the draft asks for, as a number or `latest`
+                items:
+                  type: string
+              published_versions:
+                type: array
+                description: Versions saved in the current release
+                items:
+                  type: integer
+        versions:
+          type: array
+          description: Newest first
+          items:
+            type: object
+            properties: &dmn_library_version_fields
+              version:
+                type: integer
+              published_at:
+                type: string
+                format: date-time
+              published_by:
+                type: string
+
+    DmnLibraryVersion:
+      type: object
+      properties:
+        <<: *dmn_library_version_fields
+        dmn_xml:
+          type: string
+        decisions: *dmn_library_decisions
+
     ProcessModelVersionFields:
       type: object
       properties: &process_model_version_fields
@@ -7309,6 +7571,9 @@ components:
           nullable: true
         has_unpublished_changes:
           type: boolean
+        library_update_available:
+          type: boolean
+          description: Publishing again would move a "Latest" library decision to a newer version
         working_revision:
           type: string
           nullable: true

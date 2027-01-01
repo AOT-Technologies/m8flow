@@ -36,6 +36,8 @@ access, and **No** means no access.
 | Work and complete tasks | Read | Yes | Yes | No | Yes | Yes | Read |
 | Manage templates | No | Yes | Yes | No | No | No | No |
 | View templates | Read | Read | Read | No | No | No | Read |
+| Manage the DMN library | Yes | Yes | Yes | No | No | No | No |
+| View the DMN library | Read | Read | Read | No | No | No | Read |
 | Manage secrets | Yes | Yes | No | Yes | No | No | No |
 | View secret keys | Read | Read | No | Read | No | No | Read |
 | Manage connector profiles | Yes | Yes | No | Yes | No | No | No |

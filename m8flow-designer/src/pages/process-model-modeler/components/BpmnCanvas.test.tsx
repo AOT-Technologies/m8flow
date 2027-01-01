@@ -23,6 +23,7 @@ const stack = new FakeCommandStack();
 const listeners = new Map<string, Array<(event: unknown) => void>>();
 const constructed: Array<Record<string, unknown>> = [];
 const fakeEventBus = { fire: vi.fn() };
+let selection: unknown[] = [];
 let zoomControlsService: { refit: () => void } | undefined = { refit: () => {} };
 
 // bpmn-js itself needs a real canvas; only the seams BpmnCanvas touches are
@@ -37,6 +38,7 @@ vi.mock('m8flow-bpmn/lib/Modeler', () => ({
       if (name === 'canvas') return { zoom: () => {} };
       if (name === 'm8flowZoomControls') return zoomControlsService;
       if (name === 'eventBus') return fakeEventBus;
+      if (name === 'selection') return { get: () => selection };
       return undefined;
     }
     on(event: string, handler: (event: unknown) => void) {
@@ -57,7 +59,7 @@ vi.mock('m8flow-bpmn/lib/features/connectorProfileCatalog', () => ({
 import i18n from '@/i18n';
 import { diagramTranslateModule } from '@/lib/diagramI18n';
 
-import { BpmnCanvas, decisionTableOptions, dmnFileForDecision } from './BpmnCanvas';
+import { BpmnCanvas, decisionTableOptions, dmnFileForDecision, libraryDecisionOptions } from './BpmnCanvas';
 
 function fireCommandStackChanged() {
   act(() => {
@@ -275,6 +277,51 @@ describe('BpmnCanvas decision table', () => {
     emit('spiff.dmn.edit', { value: 'Decision_check_approval_route' });
 
     expect(onLaunchDmnEditor).toHaveBeenCalledWith('check-approval-route.dmn');
+  });
+
+  const library = [{
+    key: 'discounts', tenant_id: 't1', display_name: 'Discounts', description: '', latest_version: 2,
+    published_decisions: [{ id: 'discount', name: 'Discount' }], has_unpublished_changes: false,
+    working_revision: 'r', updated_at: '',
+  }];
+
+  it("offers the tenant's shared decisions after the model's own, and keeps the chosen version", async () => {
+    selection = [{ businessObject: { extensionElements: { get: () => [
+      { $type: 'spiffworkflow:CalledDecisionId', value: 'library:discounts:discount@1' },
+    ] } } }];
+    render(<BpmnCanvas xml="<definitions />" files={files} dmnLibrary={library} />);
+    await waitFor(() => expect(listeners.get('spiff.dmn_files.requested')).toBeDefined());
+    const eventBus = { fire: vi.fn() };
+
+    emit('spiff.dmn_files.requested', { eventBus });
+    selection = [];
+
+    expect(eventBus.fire).toHaveBeenCalledWith('spiff.dmn_files.returned', { options: [
+      { label: 'check-approval-route.dmn', value: 'Decision_check_approval_route' },
+      { label: 'Library: Discounts · Discount', value: 'library:discounts:discount@1' },
+    ] });
+  });
+
+  it('chooses the latest version by default and never hides a saved reference', () => {
+    expect(libraryDecisionOptions(library).map((option) => option.value)).toEqual(['library:discounts:discount@latest']);
+    expect(libraryDecisionOptions(library, 'library:gone:risk@4')[1]).toEqual({
+      label: 'Library: gone · risk', value: 'library:gone:risk@4',
+    });
+    expect(libraryDecisionOptions([], 'Decision_check_approval_route')).toEqual([]);
+    expect(libraryDecisionOptions([{ ...library[0], display_name: 'discount' }])[0].label).toBe('Library: discount');
+  });
+
+  it('opens a shared decision in the library, not as a model file', async () => {
+    const onLaunchDmnEditor = vi.fn();
+    const onLaunchLibraryDmn = vi.fn();
+    render(<BpmnCanvas xml="<definitions />" files={files} onLaunchDmnEditor={onLaunchDmnEditor}
+      onLaunchLibraryDmn={onLaunchLibraryDmn} />);
+    await waitFor(() => expect(listeners.get('spiff.dmn.edit')).toBeDefined());
+
+    emit('spiff.dmn.edit', { value: 'library:discounts:discount@latest' });
+
+    expect(onLaunchLibraryDmn).toHaveBeenCalledWith('discounts');
+    expect(onLaunchDmnEditor).not.toHaveBeenCalled();
   });
 
   const multi = [

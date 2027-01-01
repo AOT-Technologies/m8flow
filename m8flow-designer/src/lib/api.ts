@@ -411,6 +411,8 @@ export type ProcessModelVersionState = {
   published_version?: number | null;
   draft_version?: number | null;
   has_unpublished_changes?: boolean;
+  /** Publishing again would move a "Latest" library decision to a newer version. */
+  library_update_available?: boolean;
   working_revision?: string | null;
 };
 

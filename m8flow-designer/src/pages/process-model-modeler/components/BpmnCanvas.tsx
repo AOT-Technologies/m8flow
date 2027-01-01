@@ -21,6 +21,7 @@ import {
   CALL_ACTIVITY_PROCESS_IO_REQUESTED,
   CALL_ACTIVITY_PROCESS_IO_RETURNED,
 } from 'm8flow-bpmn/lib/features/callActivityDataMappingEvents';
+import { LIBRARY_DMN_LATEST_REQUESTED, parseLibraryReference } from 'm8flow-bpmn/lib/features/libraryReference';
 import type { CallActivityProcessIo } from 'm8flow-bpmn/lib/features/callActivityDataMappingModel';
 
 import {
@@ -40,6 +41,7 @@ import {
 } from '../scriptUnitTests';
 import i18n from '@/i18n';
 import type { ScriptUnitTestRunResult } from '@/lib/api';
+import type { DmnLibraryItem } from '@/lib/dmnLibraryApi';
 import { diagramTranslateModule, followDiagramLanguage } from '@/lib/diagramI18n';
 
 // Lazy — the "Launch Editor" popup pulls in Monaco (a large, independent
@@ -104,6 +106,42 @@ export function decisionTableOptions(
   });
 }
 
+/** `Library: DMN · decision`, or only the DMN when both have the same name. */
+const libraryDecisionLabel = (dmn: string, decision: string) => (
+  dmn.trim().toLowerCase() === decision.trim().toLowerCase()
+    ? i18n.t('dmnLibrary.optionSameName', { dmn })
+    : i18n.t('dmnLibrary.option', { dmn, decision })
+);
+
+/** Options for the tenant's shared DMN files, set to the latest version. The
+ * selected task's own reference keeps its version, and is listed even when the
+ * library no longer has it, so the field never looks empty. */
+export function libraryDecisionOptions(
+  library: DmnLibraryItem[],
+  current?: string,
+): { label: string; value: string }[] {
+  const selected = parseLibraryReference(current);
+  const options = library.flatMap((dmn) => dmn.published_decisions.map((decision) => {
+    const reference = `library:${dmn.key}:${decision.id}`;
+    return {
+      label: libraryDecisionLabel(dmn.display_name, decision.name || decision.id),
+      value: selected?.decision === reference ? (current as string) : `${reference}@latest`,
+    };
+  }));
+  if (selected && !options.some((option) => option.value === current)) {
+    options.push({
+      label: libraryDecisionLabel(selected.key, selected.decisionId),
+      value: current as string,
+    });
+  }
+  return options;
+}
+
+function calledDecision(element: any): string | undefined {
+  return element?.businessObject?.extensionElements?.get('values')
+    .find((item: any) => item.$type?.toLowerCase() === 'spiffworkflow:calleddecisionid')?.value;
+}
+
 /** The .dmn file holding `decisionId`: its first decision, or any decision it
  * lists. A file name saved by older designers is returned as is. */
 export function dmnFileForDecision(files: BpmnCanvasFile[], decisionId: string): string {
@@ -132,6 +170,10 @@ export type BpmnCanvasProps = {
    * capability, true when the backend's m8flow-core supports it; false keeps
    * today's list. */
   listAllDecisions?: boolean;
+  /** The tenant's shared DMN files, offered in Select Decision Table. */
+  dmnLibrary?: DmnLibraryItem[];
+  /** Launch Editor for a shared DMN. Omit without permission to view it. */
+  onLaunchLibraryDmn?: (key: string) => void;
   /** Reads/writes a file by name in this same process model, for the JSON
    * Schema field's "Launch Editor" round trip (`spiff.file.edit`). Launch
    * Editor no-ops without read+write+create (no model context to persist
@@ -205,6 +247,8 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     onDirtyChange,
     files,
     listAllDecisions,
+    dmnLibrary,
+    onLaunchLibraryDmn,
     onReadFile,
     onWriteFile,
     onCreateFile,
@@ -273,6 +317,8 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
   const propsRef = useRef({
     files,
     listAllDecisions,
+    dmnLibrary,
+    onLaunchLibraryDmn,
     onReadFile,
     onWriteFile,
     onCreateFile,
@@ -291,6 +337,8 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     propsRef.current = {
       files,
       listAllDecisions,
+      dmnLibrary,
+      onLaunchLibraryDmn,
       onReadFile,
       onWriteFile,
       onCreateFile,
@@ -306,6 +354,11 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
       onRunScriptUnitTest,
     };
   });
+
+  // The library arrives after the diagram: redraw an open panel so its options show.
+  useEffect(() => {
+    if (modeler && dmnLibrary?.length) modeler.get('eventBus').fire('propertiesPanel.providersChanged');
+  }, [modeler, dmnLibrary]);
 
   useImperativeHandle(ref, () => ({
     saveXML: async () => {
@@ -516,12 +569,16 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     // from the model's file list — a file name there fails Start with
     // "No DMN Diagram available".
     instance.on('spiff.dmn_files.requested', (event: any) => {
-      const options = decisionTableOptions(
-        propsRef.current.files ?? [],
-        propsRef.current.listAllDecisions,
-      );
+      const selected = calledDecision(instance.get('selection').get()[0]);
+      const options = [
+        ...decisionTableOptions(propsRef.current.files ?? [], propsRef.current.listAllDecisions),
+        ...libraryDecisionOptions(propsRef.current.dmnLibrary ?? [], selected),
+      ];
       event.eventBus.fire('spiff.dmn_files.returned', { options });
     });
+
+    instance.on(LIBRARY_DMN_LATEST_REQUESTED, (event: any) =>
+      propsRef.current.dmnLibrary?.find((dmn) => dmn.key === event.key)?.latest_version);
 
     // "Launch Editor" next to Select Decision Table — navigates to the
     // chosen .dmn file's own modeler page (DmnCanvas), reusing
@@ -534,6 +591,11 @@ export const BpmnCanvas = forwardRef<DiagramCanvasHandle, BpmnCanvasProps>(funct
     instance.on('spiff.dmn.edit', (event: any) => {
       const value: string | undefined = event.value || undefined;
       if (!value) return;
+      const shared = parseLibraryReference(value);
+      if (shared) {
+        propsRef.current.onLaunchLibraryDmn?.(shared.key);
+        return;
+      }
       const fileName = dmnFileForDecision(propsRef.current.files ?? [], value);
       propsRef.current.onLaunchDmnEditor?.(fileName);
     });

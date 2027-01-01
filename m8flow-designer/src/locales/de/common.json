@@ -84,6 +84,8 @@
     "empty": "Noch keine Versionen vorhanden.",
     "loadFailed": "Der Versionsverlauf konnte nicht geladen werden.",
     "publishChanges": "Änderungen veröffentlichen",
+    "libraryUpdate": "Bibliotheksaktualisierung verfügbar",
+    "libraryUpdateHint": "Eine neuere Version einer gemeinsamen DMN ist veröffentlicht. Veröffentlichen Sie diesen Prozess erneut, um sie zu verwenden.",
     "restore": "Als Entwurf wiederherstellen",
     "discard": "Änderungen verwerfen",
     "restoreTitle": "V{{version}} als Entwurf wiederherstellen?",

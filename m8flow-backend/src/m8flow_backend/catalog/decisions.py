@@ -30,7 +30,12 @@ from typing import Any
 
 from m8flow_core import api
 
-from m8flow_backend.catalog.dmn_decisions import decision_ids, decision_summaries
+from m8flow_backend.catalog import dmn_references
+from m8flow_backend.catalog.dmn_decisions import (
+    called_decision_ids,
+    decision_ids,
+    decision_summaries,
+)
 from m8flow_backend.errors import ApiError
 
 LOGGER = logging.getLogger(__name__)
@@ -84,7 +89,11 @@ def release_dmn_files(contents: dict[str, Any]) -> dict[str, str]:
 
 
 def model_decision_sources(
-    dmn_files: dict[str, str], bpmn_xml: str, *, new_publish: bool = False
+    dmn_files: dict[str, str],
+    bpmn_xml: str,
+    *,
+    new_publish: bool = False,
+    library: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Decision sources for ``bpmn_xml``, or ``None`` when today's path covers it.
 
@@ -100,13 +109,17 @@ def model_decision_sources(
     decision. Such a release keeps today's path when the decisions it does
     find are covered by it. ``new_publish`` drops that allowance, so a new
     publish must define every called decision in its own DMN files.
+
+    ``library`` holds the library documents saved in the release. A BPMN that
+    calls a library decision always needs sources.
     """
     from m8flow_backend import catalog
 
-    called = catalog._called_decision_ids(bpmn_xml)
+    called = called_decision_ids(bpmn_xml)
     if not called:
         return None
-    if not dmn_files:
+    from_library = {text for text in called if text.startswith(dmn_references.PREFIX)}
+    if not dmn_files and not from_library:
         # No DMN at all: core's no-op engine path, exactly as with the flag off.
         # Sources here would turn releases published before the flag into hard
         # failures at start and during tenant-wide signal sync.
@@ -115,7 +128,7 @@ def model_decision_sources(
     for name in sorted(dmn_files):
         for decision_id in dict.fromkeys(decision_ids(dmn_files[name])):
             files_by_decision.setdefault(decision_id, []).append(name)
-    covered = called if new_publish else called & files_by_decision.keys()
+    covered = called if new_publish or from_library else called & files_by_decision.keys()
     selected = catalog.select_dmn_xml(dmn_files, bpmn_xml)
     if (
         selected is not None
@@ -137,6 +150,18 @@ def model_decision_sources(
                 decision_id, dmn_files[names[0]], file_name=names[0], origin="model"
             )
         # A called decision with no file is left out: core reports it by name.
+    for text in sorted(from_library):
+        reference = dmn_references.parse(text)
+        document = reference and dmn_references.document_for(reference, library or {})
+        if document:  # else left out too, for a model that was never published
+            sources[text] = decision_source(
+                text,
+                document,
+                file_name=f"{reference.key}.dmn",
+                origin="library",
+                scope_key=reference.key,
+                library_version=reference.version,
+            )
     return sources
 
 
@@ -147,9 +172,7 @@ def reject_duplicate_called_decisions(dmn_files: dict[str, str], bpmn_xml: str) 
     and that path silently uses the first match. Checked at publish only, so a
     release published before this check still starts.
     """
-    from m8flow_backend import catalog
-
-    for decision_id in sorted(catalog._called_decision_ids(bpmn_xml)):
+    for decision_id in sorted(called_decision_ids(bpmn_xml)):
         names = [
             name
             for name in sorted(dmn_files)
@@ -202,14 +225,14 @@ def _cache_key(
     reference: str,
     bpmn_xml: str,
     dmn_files: dict[str, str],
+    library: dict[str, str],
     *,
     new_publish: bool = False,
 ) -> tuple[str, str, str, str, bool]:
     digest = sha256(bpmn_xml.encode("utf-8"))
-    for name in sorted(dmn_files):
-        digest.update(
-            b"\0" + name.encode("utf-8") + b"\0" + dmn_files[name].encode("utf-8")
-        )
+    # A library document is named key@version, which no DMN file can be.
+    for name, text in sorted({**dmn_files, **library}.items()):
+        digest.update(b"\0" + name.encode("utf-8") + b"\0" + text.encode("utf-8"))
     return (tenant_id, model_id, reference, digest.hexdigest(), new_publish)
 
 
@@ -241,16 +264,21 @@ def release_decision_sources(
     from m8flow_backend.catalog import versions
 
     dmn_files = release_dmn_files(entry.contents)
+    library = entry.contents.get(dmn_references.CONTENTS_KEY, {})
     key = _cache_key(
         entry.m8f_tenant_id,
         entry.model_id,
         versions.definition_reference(entry),
         bpmn_xml,
         dmn_files,
+        library,
         new_publish=new_publish,
     )
     return _cached(
-        key, lambda: model_decision_sources(dmn_files, bpmn_xml, new_publish=new_publish)
+        key,
+        lambda: model_decision_sources(
+            dmn_files, bpmn_xml, new_publish=new_publish, library=library
+        ),
     )
 
 
@@ -300,14 +328,18 @@ def resolve_decision_sources(context: Any) -> dict[str, Any] | None:
         # Not cached: the release may simply not be visible in this session yet.
         return None
     dmn_files = release_dmn_files(entry.contents)
+    library = entry.contents.get(dmn_references.CONTENTS_KEY, {})
     key = _cache_key(
         context.tenant_id,
         context.process_model_identifier,
         context.bpmn_version_control_identifier,
         context.bpmn_xml,
         dmn_files,
+        library,
     )
-    return _cached(key, lambda: model_decision_sources(dmn_files, context.bpmn_xml))
+    return _cached(
+        key, lambda: model_decision_sources(dmn_files, context.bpmn_xml, library=library)
+    )
 
 
 __all__ = [

@@ -43,7 +43,8 @@ GLOBAL_GROUP = "super-admin"
 # Version 10 adds the tenant-admin message correlation grant.
 # Version 11 lets tenant admins manage task assignments (task.override).
 # Version 12 adds the process.cancel lifecycle grant (tenant-admin, editor).
-TENANT_PERMISSION_SEED_VERSION = 12
+# Version 13 adds the DMN library view and manage grants.
+TENANT_PERMISSION_SEED_VERSION = 13
 
 # Permission-target URI macros used in config/permissions/m8flow.yml, expanded
 # to the same wildcard targets m8flow-core seeds. Kept in sync with the

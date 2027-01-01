@@ -84,6 +84,8 @@
     "empty": "暂时没有版本。",
     "loadFailed": "无法加载版本历史。",
     "publishChanges": "发布更改",
+    "libraryUpdate": "库有可用更新",
+    "libraryUpdateHint": "共享 DMN 的新版本已发布。请重新发布此流程以使用该版本。",
     "restore": "恢复为草稿",
     "discard": "放弃更改",
     "restoreTitle": "将 V{{version}} 恢复为草稿？",

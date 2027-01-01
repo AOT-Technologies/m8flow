@@ -85,6 +85,8 @@
     "empty": "Aucune version pour le moment.",
     "loadFailed": "Impossible de charger l’historique des versions.",
     "publishChanges": "Publier les modifications",
+    "libraryUpdate": "Mise à jour de la bibliothèque disponible",
+    "libraryUpdateHint": "Une version plus récente d’un DMN partagé est publiée. Publiez à nouveau ce processus pour l’utiliser.",
     "restore": "Restaurer en tant que brouillon",
     "discard": "Abandonner les modifications",
     "restoreTitle": "Restaurer V{{version}} en tant que brouillon ?",

@@ -10,6 +10,7 @@ import type enApiKeys from './en-US/apiKeys.json';
 import type enCelery from './en-US/celery.json';
 import type enConfiguration from './en-US/configuration.json';
 import type enConnectors from './en-US/connectors.json';
+import type enDmnLibrary from './en-US/dmnLibrary.json';
 import type enMcpConnection from './en-US/mcpConnection.json';
 import type enMcpTools from './en-US/mcpTools.json';
 import type enMessages from './en-US/messages.json';
@@ -39,6 +40,7 @@ export type Translation = typeof en & {
   celery: typeof enCelery;
   configuration: typeof enConfiguration;
   connectors: typeof enConnectors;
+  dmnLibrary: typeof enDmnLibrary;
   mcpConnection: typeof enMcpConnection;
   mcpTools: typeof enMcpTools;
   messages: typeof enMessages;

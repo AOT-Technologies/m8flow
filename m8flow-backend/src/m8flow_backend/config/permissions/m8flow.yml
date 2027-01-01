@@ -401,6 +401,15 @@ permissions:
     groups: ["tenant-admin", "integrator", "super-admin"]
     actions: [all]
     uri: /secrets/*
+  # Shared DMN files. Viewing and managing are separate grants.
+  read-dmn-library:
+    groups: ["tenant-admin", "editor", "viewer", "super-admin"]
+    actions: [read]
+    uri: /m8flow/dmn-library*
+  manage-dmn-library:
+    groups: ["tenant-admin", "editor", "super-admin"]
+    actions: [create, update, delete]
+    uri: /m8flow/dmn-library*
   manage-templates:
     groups: ["tenant-admin", "editor"]
     actions: [all]

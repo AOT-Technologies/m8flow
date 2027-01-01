@@ -274,6 +274,7 @@ export default function ProcessModelDetailPage() {
                     draft_version: result.draft_version,
                     published_version: result.published_version,
                     has_unpublished_changes: result.has_unpublished_changes,
+                    library_update_available: result.library_update_available,
                   }));
                 }
                 return result;
