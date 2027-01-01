@@ -94,12 +94,13 @@ def _alembic_config(database_uri: str, monkeypatch: pytest.MonkeyPatch) -> Confi
 def _assert_business_key_schema(inspector):
     column = next(item for item in inspector.get_columns("process_instance") if item["name"] == "business_key")
     assert column["nullable"] and column["type"].length == 255
-    index = next(
-        item for item in inspector.get_indexes("process_instance")
-        if item["name"] == "uq_process_instance_active_business_key"
-    )
+    indexes = {item["name"]: item for item in inspector.get_indexes("process_instance")}
+    index = indexes["uq_process_instance_active_business_key"]
     assert index["unique"]
     assert index["column_names"] == ["m8f_tenant_id", "process_model_identifier", "business_key"]
+    lookup = indexes["ix_process_instance_business_key"]
+    assert not lookup["unique"]
+    assert lookup["column_names"] == ["m8f_tenant_id", "business_key"]
 
 
 def test_upgrade_head_on_empty_sqlite_builds_full_schema(tmp_path, monkeypatch):
@@ -768,7 +769,7 @@ def test_business_key_migration_tolerates_partial_schema(present):
         sa.Column("process_model_identifier", sa.String(255)),
         sa.Column("status", sa.String(50)),
     )
-    index = "uq_process_instance_active_business_key"
+    indexes = {"uq_process_instance_active_business_key", "ix_process_instance_business_key"}
     row = {"m8f_tenant_id": "tenant", "process_model_identifier": "finance/invoice"}
     insert_key = sa.text(
         "INSERT INTO process_instance (m8f_tenant_id, process_model_identifier, status, business_key) "
@@ -782,7 +783,8 @@ def test_business_key_migration_tolerates_partial_schema(present):
         if present != "neither":
             revision.upgrade()
         if present == "column":
-            operations.drop_index(index, table_name=table.name)
+            for index in indexes:
+                operations.drop_index(index, table_name=table.name)
 
         revision.upgrade()
         _assert_business_key_schema(sa.inspect(connection))
@@ -798,7 +800,7 @@ def test_business_key_migration_tolerates_partial_schema(present):
         revision.downgrade()
         inspector = sa.inspect(connection)
         assert "business_key" not in {item["name"] for item in inspector.get_columns(table.name)}
-        assert index not in {item["name"] for item in inspector.get_indexes(table.name)}
+        assert indexes.isdisjoint(item["name"] for item in inspector.get_indexes(table.name))
         revision.downgrade()
         assert connection.scalar(sa.select(sa.func.count()).select_from(table)) == 6
 

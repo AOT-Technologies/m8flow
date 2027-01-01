@@ -38,6 +38,8 @@ KNOWN_DIFFERENCES = {
     ("remove_index", "process_instance_event", ("m8f_tenant_id", "process_instance_id", "task_guid")),
     # Host migration adds the tenant-scoped process run statistics index.
     ("remove_index", "process_instance", ("m8f_tenant_id", "process_model_identifier", "started_at")),
+    # Host migration adds the index behind the host's search by business key.
+    ("remove_index", "process_instance", ("m8f_tenant_id", "business_key")),
     # Host and core name the same unique process GUID constraint differently.
     ("remove_constraint", "bpmn_process", ("guid",)),
     ("add_constraint", "bpmn_process", ("guid",)),
