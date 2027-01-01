@@ -85,32 +85,36 @@ def complete(tenant_id, user_id, work_item_id):
         )
 
 
+def make_timer_due(tenant_id, instance_id):
+    with tenant_session(tenant_id) as session:
+        instance = session.get(ProcessInstanceModel, instance_id)
+        # Advance the stored timer deterministically without sleeping.
+        job = session.scalar(
+            select(SchedulerJobModel).where(
+                SchedulerJobModel.process_instance_id == instance_id,
+            )
+        )
+        process = instance.bpmn_process
+        row = session.get(JsonDataModel, (tenant_id, process.json_data_hash))
+        payload = dict(row.data)
+        state = json.loads(payload[WORKFLOW_STATE_JSON_DATA_KEY])
+        timer_guid = job.payload_json["timer_tasks"][0]["task_guid"]
+        state["tasks"][timer_guid]["internal_data"]["event_value"] = (
+            "2000-01-01T00:00:00+00:00"
+        )
+        payload[WORKFLOW_STATE_JSON_DATA_KEY] = json.dumps(state)
+        process.json_data_hash = JsonDataModel.create_or_update_from_payload(
+            session, tenant_id, payload
+        )
+        job.run_at = datetime(2000, 1, 1, tzinfo=UTC)
+
+
 def exercise_gateway(runtime, winner):
     tenant_id, user_id, instance_id = runtime
     assert set(pending(tenant_id, user_id)) == {"emit"}
     emitter = pending(tenant_id, user_id)["emit"]
     if winner == "timer":
-        with tenant_session(tenant_id) as session:
-            instance = session.get(ProcessInstanceModel, instance_id)
-            # Advance the stored timer deterministically without sleeping.
-            job = session.scalar(
-                select(SchedulerJobModel).where(
-                    SchedulerJobModel.process_instance_id == instance_id,
-                )
-            )
-            process = instance.bpmn_process
-            row = session.get(JsonDataModel, (tenant_id, process.json_data_hash))
-            payload = dict(row.data)
-            state = json.loads(payload[WORKFLOW_STATE_JSON_DATA_KEY])
-            timer_guid = job.payload_json["timer_tasks"][0]["task_guid"]
-            state["tasks"][timer_guid]["internal_data"]["event_value"] = (
-                "2000-01-01T00:00:00+00:00"
-            )
-            payload[WORKFLOW_STATE_JSON_DATA_KEY] = json.dumps(state)
-            process.json_data_hash = JsonDataModel.create_or_update_from_payload(
-                session, tenant_id, payload
-            )
-            job.run_at = datetime(2000, 1, 1, tzinfo=UTC)
+        make_timer_due(tenant_id, instance_id)
         assert scheduler.poll_due_jobs() == 1
         assert set(pending(tenant_id, user_id)) == {"emit", "timer_won"}
     complete(tenant_id, user_id, emitter)

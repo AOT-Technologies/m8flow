@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import importlib.metadata
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,10 @@ from m8flow_backend import catalog
 from m8flow_backend.catalog import _reject_unsupported_constructs
 from m8flow_backend.errors import ApiError
 from m8flow_backend.workflow.data_stores import DatabaseDataStoreProvider
+
+EVENT_GATEWAY_SAMPLE = (
+    Path(__file__).resolve().parents[2] / "fixtures/event_gateway/row63-event-gateway-message-timer.bpmn"
+)
 
 
 @pytest.mark.parametrize("qualified", [False, True])
@@ -28,6 +33,65 @@ def test_signal_catch_after_event_gateway_is_accepted(qualified):
         '</process></definitions>'
     )
     _reject_unsupported_constructs(xml)
+
+
+def test_external_message_catch_after_event_gateway_is_accepted():
+    _reject_unsupported_constructs(EVENT_GATEWAY_SAMPLE.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(("attributes", "kind"), [
+    ('instantiate="true"', "an instantiating"),
+    ('instantiate=" 1 "', "an instantiating"),
+    ('eventGatewayType="Parallel"', "a parallel"),
+    ('instantiate="true" eventGatewayType="Parallel"', "a parallel"),
+])
+def test_unsupported_event_gateway_types_are_named_on_save(attributes, kind):
+    sample = EVENT_GATEWAY_SAMPLE.read_text(encoding="utf-8")
+    xml = sample.replace("<bpmn:eventBasedGateway ", f"<bpmn:eventBasedGateway {attributes} ")
+    assert xml != sample
+    with pytest.raises(ApiError, match=f"is {kind} event-based gateway, which is not supported") as error:
+        _reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+
+
+def test_event_gateway_type_is_reported_before_message_problems():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<message id="order" name="order"/><process id="process" isExecutable="true">'
+        '<eventBasedGateway id="wait" instantiate="true"/><intermediateCatchEvent id="catch">'
+        '<messageEventDefinition messageRef="order"/></intermediateCatchEvent>'
+        '<sequenceFlow id="flow" sourceRef="wait" targetRef="catch"/></process></definitions>'
+    )
+    with pytest.raises(ApiError, match="'wait' is an instantiating event-based gateway"):
+        _reject_unsupported_constructs(xml)
+
+
+@pytest.mark.parametrize("attributes", ['instantiate="false"', 'instantiate="0"', 'eventGatewayType="Exclusive"'])
+def test_explicitly_exclusive_event_gateway_is_accepted(attributes):
+    _reject_unsupported_constructs(
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<process id="process"><eventBasedGateway id="wait" {attributes}/></process></definitions>'
+    )
+
+
+@pytest.mark.parametrize("attributes", ['instantiate="true"', 'eventGatewayType="Parallel"'])
+def test_event_gateway_type_rule_leaves_existing_releases_alone(attributes):
+    _reject_unsupported_constructs(
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<process id="process"><eventBasedGateway id="wait" {attributes}/></process></definitions>',
+        authoring=False,
+    )
+
+
+def test_receive_task_after_event_gateway_is_rejected():
+    xml = EVENT_GATEWAY_SAMPLE.read_text(encoding="utf-8")
+    start = xml.index('<bpmn:intermediateCatchEvent id="Catch_payment"')
+    end = xml.index("</bpmn:intermediateCatchEvent>", start) + len("</bpmn:intermediateCatchEvent>")
+    receive = '<bpmn:receiveTask id="Catch_payment" messageRef="Message_row63" />'
+    with pytest.raises(ApiError, match="cannot target a Receive Task") as error:
+        _reject_unsupported_constructs(xml[:start] + receive + xml[end:])
+    assert error.value.error_code == "unsupported_bpmn"
 
 
 @pytest.mark.parametrize(
@@ -156,17 +220,9 @@ def _gateway_model(gateway: str) -> str:
     )
 
 
-def test_complex_gateway_is_rejected_with_its_construct_name():
-    # Core has no task spec for it and would fail only when an instance starts.
-    with pytest.raises(ApiError) as error:
-        _reject_unsupported_constructs(_gateway_model("complexGateway"))
-
-    assert error.value.error_code == "unsupported_bpmn"
-    assert error.value.status_code == 400
-    assert error.value.message == "Unsupported BPMN construct: complexGateway"
-
-
-@pytest.mark.parametrize("gateway", ["exclusiveGateway", "inclusiveGateway", "parallelGateway", "eventBasedGateway"])
+@pytest.mark.parametrize("gateway", [
+    "exclusiveGateway", "inclusiveGateway", "parallelGateway", "complexGateway", "eventBasedGateway",
+])
 def test_supported_gateways_are_not_rejected(gateway):
     _reject_unsupported_constructs(_gateway_model(gateway))
 

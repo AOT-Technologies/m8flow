@@ -30,6 +30,7 @@ import '@bpmn-io/properties-panel/assets/properties-panel.css';
 import './assets/modeler.css';
 
 import { canvasI18nModule } from './features/canvasI18n';
+import { complexGatewayPropertiesModule } from './features/complexGatewayProperties';
 import { dataStorePropertiesModule } from './features/dataStoreProperties';
 import { customPaletteModule } from './features/customPalette';
 import { customRendererModule } from './features/customRenderer';
@@ -78,6 +79,7 @@ Modeler.prototype._m8flowModules = [
   spiffworkflow,
   dataStorePropertiesModule,
   errorPropertiesModule,
+  complexGatewayPropertiesModule,
   // Rewrites spiffworkflow's pre/post-script context pad entries; ordering
   // is by provider priority (400 < spiff's 500), not module position.
   scriptContextPadModule,

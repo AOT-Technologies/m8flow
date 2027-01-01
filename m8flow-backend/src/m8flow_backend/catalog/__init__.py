@@ -40,11 +40,7 @@ from m8flow_backend.catalog import versioned, versions
 
 LOGGER = logging.getLogger(__name__)
 
-UNSUPPORTED_CONSTRUCTS = (
-    "compensateEventDefinition",
-    # Core has no task spec for it; it would fail only when an instance starts.
-    "complexGateway",
-)
+UNSUPPORTED_CONSTRUCTS = ("compensateEventDefinition",)
 
 # Modeling-only BPMN views (spec 9.4, chapter 11) that no executable process runs:
 # element name -> (category, what to do instead).
@@ -1450,6 +1446,7 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                     f"does not execute. {hint}",
                     400,
                 )
+        _validate_event_gateway_types(root)
 
     if next(root.iter(BPMN + "dataStore"), None) is not None or next(root.iter(BPMN + "dataStoreReference"), None) is not None:
         try:
@@ -1568,6 +1565,23 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
             raise ApiError("unsupported_bpmn", str(exc), 400) from exc
 
     return root
+
+
+def _validate_event_gateway_types(root: Element) -> None:
+    """Name the gateway type on save; core would refuse it only on publish."""
+    for gateway in root.iter(BPMN + "eventBasedGateway"):
+        if gateway.get("eventGatewayType") == "Parallel":
+            kind = "a parallel"
+        elif _xml_boolean_is_true(gateway.get("instantiate")):
+            kind = "an instantiating"
+        else:
+            continue
+        raise ApiError(
+            "unsupported_bpmn",
+            f"Event-based gateway {gateway.get('id')!r} is {kind} event-based gateway, which is not supported. "
+            "Use an exclusive event-based gateway after a start event.",
+            400,
+        )
 
 
 def _validate_event_gateway_timers(xml: str, root: Element) -> None:

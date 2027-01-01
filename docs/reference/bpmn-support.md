@@ -15,7 +15,6 @@ file contains one of the following constructs, the save fails with the
 | Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
-| Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the correlation and routing requirements below, or an inline compensation handler as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
@@ -34,9 +33,29 @@ The engine runs the following elements:
 | Events | Start event, end event, intermediate catch and throw events, boundary events |
 | Event definitions | Timer, signal, escalation, error, link |
 | Tasks | Task, user task, manual task, script task, service task, business rule task, sequential and parallel multi-instance activities |
-| Gateways | Exclusive, parallel, inclusive, exclusive event-based |
+| Gateways | Exclusive, parallel, inclusive, complex, exclusive event-based |
 | Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
+
+### Complex gateways
+
+A complex gateway joins parallel branches and continues once its activation
+condition is true, for example after two of three reviews. In the designer,
+change a gateway to **Complex gateway** and enter the **Activation condition** in
+the properties panel.
+
+- The condition is a Python expression over the data of the branches that have
+  arrived. `activationCount` is the number of those branches, so
+  `activationCount >= 2` continues after any two. If the condition reads a value
+  that a branch submits, set it first, for example to `None`, in a script before
+  the split.
+- The process continues once. The other branches stay open, and so do their user
+  tasks. The instance completes only after they are done, and their answers are
+  kept.
+- If every branch has arrived and the condition is still false, the instance goes
+  into the error state.
+- You can save a draft without a condition, but publishing it fails when the
+  gateway joins several branches.
 
 ### Timer start cycles
 
@@ -81,7 +100,7 @@ Signal Starts. The scheduler still attempts deliveries queued before that change
 and starts instances from the release captured when the signal was thrown.
 Existing running instances keep their own subscriptions. Signals never cross tenants.
 
-### Signal races after event-based gateways
+### Event races after event-based gateways
 
 Each event-based gateway supports at most one timer catch branch; saving a model
 with multiple timer branches on the same gateway is rejected with
@@ -92,7 +111,25 @@ An exclusive event-based gateway can wait for a signal and a timer, or a signal
 and a modeled cross-pool message. The first event consumed by the runtime wins.
 The losing branch cannot execute: signal listeners are retired and gateway timer
 jobs are removed. A queued signal is consumed when delivered, rather than when
-published. External message correlation after these gateways remains unsupported.
+published.
+
+In a model with one executable process, an exclusive event-based gateway can also
+wait for an external message, next to a timer, a signal, or another message.
+Model the message branch as an intermediate message catch event with a
+correlation key, and send the message with
+[`POST /v1.0/m8flow/messages/correlate`](http-api.md#external-bpmn-message-delivery).
+A message that arrives after another event has won returns HTTP 404. If two
+branches wait for the same message name and key, delivery returns HTTP 409. These
+models are still rejected on save with `unsupported_bpmn`:
+
+- a Receive Task directly after the gateway
+- a message catch after the gateway in a model with several executable pools,
+  unless a message flow from another pool targets it
+
+Instantiating event-based gateways (`instantiate="true"`, the gateway starts the
+process) and parallel ones (`eventGatewayType="Parallel"`, all events are needed)
+are not supported. Saving, importing or publishing one is rejected with
+`unsupported_bpmn` and a message naming the gateway and its type.
 
 If timer processing is delayed, a signal published after the timer deadline can
 still win when delivered before the runtime consumes the timer. An overdue

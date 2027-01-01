@@ -5,8 +5,8 @@
 /**
  * Pad/palette agreement for dropped BPMN constructs.
  *
- * Catalog `_reject_unsupported_constructs` rejects message events,
- * compensation start events and complex gateways. Call activity,
+ * Catalog `_reject_unsupported_constructs` rejects message events and
+ * compensation start events. Call activity,
  * multi-instance and event subprocesses are supported, so their morphs and
  * the multi-instance toggles stay in the pad. An event subprocess is only
  * accepted with some start events; `droppedConstructPanel` explains which.
@@ -31,7 +31,6 @@ export const DROPPED_REPLACE_ACTIONS = [
   'replace-with-non-interrupting-message-boundary',
   'replace-with-non-interrupting-message-start',
   'replace-with-compensation-start',
-  'replace-with-complex-gateway',
 ] as const;
 
 export function omitDroppedReplaceEntries<T extends Record<string, unknown>>(

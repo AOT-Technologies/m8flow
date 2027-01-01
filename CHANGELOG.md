@@ -22,6 +22,8 @@ after you upgrade.
 
 ### Added
 
+* An exclusive event-based gateway can wait for an external message, next to a timer, a signal or another message. The first event decides the path and the others are cancelled. Saving such a model used to fail with `unsupported_bpmn`. Send the message with `POST /v1.0/m8flow/messages/correlate`; see [event races](docs/reference/bpmn-support.md#event-races-after-event-based-gateways). Gateways that start the process (instantiating) or wait for all events (parallel) are still refused on save, now with a message naming the gateway type.
+
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
 
 * Formsflow can search and count Task Review work through the V2 API. `POST /v2.0/m8flow/task-review/search` filters by process, task, lane group, title, assignee, state and dates, plus declared process and task variables, and returns variable columns. Each row also identifies its process model, task GUID, assignee name and lane group. `POST /v2.0/m8flow/task-review/count` counts up to 50 filters in one request without returning tasks. Both stay within the caller's candidate scope. Core beta 14 supports variable criteria for tenants listed in `M8FLOW_TASK_VARIABLE_SEARCH_TENANTS` after migration and backfill; see [Search M8Flow tasks from Formsflow](docs/how-to/search-tasks-from-formsflow.md).
@@ -29,6 +31,8 @@ after you upgrade.
 * Processes can handle errors from service and script tasks. A connector proxy that doesn't answer in time raises `ConnectorTimeout`, which an error event can catch. Error event sub-processes can be added in Designer, and they also catch errors from scripts and connectors. The properties panel has the error's name, code and variable. See [Handle errors in a process](docs/how-to/handle-errors.md) and its [sample models](docs/examples/error-handling/README.md).
 
 * Clicking a failed task on the process instance diagram, or the event that caught its error, shows the error code, message, failed task and time. The response body is included only for users who may see task data, with the secret values m8flow knows removed.
+
+* Complex gateways can be saved, published and run. They continue once their activation condition is true, for example after two of three parallel reviews; the remaining reviews stay open until they are done. The designer offers the gateway and has a field for the condition. These models used to be refused on save. See [Complex gateways](docs/reference/bpmn-support.md#complex-gateways).
 
 ### Changed
 

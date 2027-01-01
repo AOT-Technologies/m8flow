@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"  id="Def_row66" targetNamespace="http://bpmn.io/schema/bpmn" exporter="M8Flow BPMN 2.0 sample generator" exporterVersion="1.0">
+  <bpmn:process id="bpmn2_row66_complex_gateway" name="Row 66 - Complex gateway (2 of 3)" isExecutable="true">
+    <bpmn:documentation>Excel row #66 | DOC-28 | Complex gateway (N of M)
+How to test: Start. Complete any 2 of the 3 reviews.
+Expected: Model saves and starts (no 'No support implemented for this task type'). After the 2nd review 'Proceed with contract' runs (proceeded = True) without waiting for the 3rd.</bpmn:documentation>
+    <bpmn:startEvent id="StartEvent_1" name="Start" />
+    <bpmn:scriptTask id="Task_init" name="Open review"><bpmn:script>legal_decision = None
+finance_decision = None
+technical_decision = None</bpmn:script></bpmn:scriptTask>
+    <bpmn:parallelGateway id="Gateway_split" />
+    <bpmn:userTask id="Task_legal" name="Legal review"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row66-legal-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row66-legal-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+    <bpmn:userTask id="Task_finance" name="Finance review"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row66-finance-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row66-finance-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+    <bpmn:userTask id="Task_technical" name="Technical review"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row66-technical-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row66-technical-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+    <bpmn:complexGateway id="Gateway_complex" name="Any 2 of 3"><bpmn:activationCondition xsi:type="bpmn:tFormalExpression">len([d for d in (legal_decision, finance_decision, technical_decision) if d]) &gt;= 2</bpmn:activationCondition></bpmn:complexGateway>
+    <bpmn:scriptTask id="Task_proceed" name="Proceed with contract"><bpmn:script>proceeded = True</bpmn:script></bpmn:scriptTask>
+    <bpmn:endEvent id="EndEvent_1" name="Done" />
+    <bpmn:sequenceFlow id="Flow_Gateway_split_Task_legal" sourceRef="Gateway_split" targetRef="Task_legal" />
+    <bpmn:sequenceFlow id="Flow_Gateway_split_Task_finance" sourceRef="Gateway_split" targetRef="Task_finance" />
+    <bpmn:sequenceFlow id="Flow_Gateway_split_Task_technical" sourceRef="Gateway_split" targetRef="Task_technical" />
+    <bpmn:sequenceFlow id="Flow_Task_legal_Gateway_complex" sourceRef="Task_legal" targetRef="Gateway_complex" />
+    <bpmn:sequenceFlow id="Flow_Task_finance_Gateway_complex" sourceRef="Task_finance" targetRef="Gateway_complex" />
+    <bpmn:sequenceFlow id="Flow_Task_technical_Gateway_complex" sourceRef="Task_technical" targetRef="Gateway_complex" />
+    <bpmn:sequenceFlow id="Flow_StartEvent_1_Task_init" sourceRef="StartEvent_1" targetRef="Task_init" />
+    <bpmn:sequenceFlow id="Flow_Task_init_Gateway_split" sourceRef="Task_init" targetRef="Gateway_split" />
+    <bpmn:sequenceFlow id="Flow_Gateway_complex_Task_proceed" sourceRef="Gateway_complex" targetRef="Task_proceed" />
+    <bpmn:sequenceFlow id="Flow_Task_proceed_EndEvent_1" sourceRef="Task_proceed" targetRef="EndEvent_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Def_row66">
+    <bpmndi:BPMNPlane id="BPMNPlane_Def_row66" bpmnElement="bpmn2_row66_complex_gateway">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1"><dc:Bounds x="202" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_init_di" bpmnElement="Task_init"><dc:Bounds x="340" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_split_di" bpmnElement="Gateway_split"><dc:Bounds x="535" y="255" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_legal_di" bpmnElement="Task_legal"><dc:Bounds x="680" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_finance_di" bpmnElement="Task_finance"><dc:Bounds x="680" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_technical_di" bpmnElement="Task_technical"><dc:Bounds x="680" y="380" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_complex_di" bpmnElement="Gateway_complex"><dc:Bounds x="875" y="255" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_proceed_di" bpmnElement="Task_proceed"><dc:Bounds x="1020" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_1_di" bpmnElement="EndEvent_1"><dc:Bounds x="1222" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Gateway_split_Task_legal_di" bpmnElement="Flow_Gateway_split_Task_legal"><di:waypoint x="560" y="255" /><di:waypoint x="560" y="140" /><di:waypoint x="680" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_split_Task_finance_di" bpmnElement="Flow_Gateway_split_Task_finance"><di:waypoint x="585" y="280" /><di:waypoint x="680" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_split_Task_technical_di" bpmnElement="Flow_Gateway_split_Task_technical"><di:waypoint x="560" y="305" /><di:waypoint x="560" y="420" /><di:waypoint x="680" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_legal_Gateway_complex_di" bpmnElement="Flow_Task_legal_Gateway_complex"><di:waypoint x="780" y="140" /><di:waypoint x="900" y="140" /><di:waypoint x="900" y="255" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_finance_Gateway_complex_di" bpmnElement="Flow_Task_finance_Gateway_complex"><di:waypoint x="780" y="280" /><di:waypoint x="875" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_technical_Gateway_complex_di" bpmnElement="Flow_Task_technical_Gateway_complex"><di:waypoint x="780" y="420" /><di:waypoint x="900" y="420" /><di:waypoint x="900" y="305" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_StartEvent_1_Task_init_di" bpmnElement="Flow_StartEvent_1_Task_init"><di:waypoint x="238" y="280" /><di:waypoint x="340" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_init_Gateway_split_di" bpmnElement="Flow_Task_init_Gateway_split"><di:waypoint x="440" y="280" /><di:waypoint x="535" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Gateway_complex_Task_proceed_di" bpmnElement="Flow_Gateway_complex_Task_proceed"><di:waypoint x="925" y="280" /><di:waypoint x="1020" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_proceed_EndEvent_1_di" bpmnElement="Flow_Task_proceed_EndEvent_1"><di:waypoint x="1120" y="280" /><di:waypoint x="1222" y="280" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
