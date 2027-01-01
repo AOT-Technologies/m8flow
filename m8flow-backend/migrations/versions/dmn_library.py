@@ -31,6 +31,8 @@ def _enable_rls(table: str) -> None:
     if op.get_bind().dialect.name != "postgresql":
         return
     op.execute(sa.DDL(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
+    # Also when the app connects as the role that owns the tables.
+    op.execute(sa.DDL(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
     op.execute(sa.DDL(f"DROP POLICY IF EXISTS {table}_tenant_isolation ON {table}"))
     op.execute(
         sa.DDL(

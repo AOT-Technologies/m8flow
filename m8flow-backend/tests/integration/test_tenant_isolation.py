@@ -240,7 +240,7 @@ def test_task_search_projection_and_configuration_enforce_postgres_rls(admin_eng
         assert connection.scalars(sa.select(projection.c.process_instance_id)).all() == [instance_b]
 
 
-def test_rls_keeps_the_dmn_library_inside_its_tenant():
+def test_rls_keeps_the_dmn_library_inside_its_tenant(migrated_database, admin_engine):
     from m8flow_backend.catalog import dmn_library
     from m8flow_backend.models.dmn_library import DmnLibraryEntry, DmnLibraryVersion
 
@@ -260,3 +260,12 @@ def test_rls_keeps_the_dmn_library_inside_its_tenant():
             assert session.scalars(sa.select(model.m8f_tenant_id)).all() == []
         with tenant_session(tenant_b) as session:
             assert session.scalars(sa.select(model.m8f_tenant_id)).all() == [tenant_b]
+
+    # A deployment may run the app as the role that owns the tables. Rolled back.
+    role = sa.make_url(migrated_database.runtime_uri).username
+    for model in (DmnLibraryEntry, DmnLibraryVersion):
+        with admin_engine.connect() as connection:
+            connection.execute(sa.text(f'ALTER TABLE {model.__tablename__} OWNER TO "{role}"'))
+            connection.execute(sa.text(f'SET LOCAL ROLE "{role}"'))
+            connection.execute(sa.text("SELECT set_config('app.current_tenant', :tenant, true)"), {"tenant": tenant_a})
+            assert connection.scalars(sa.select(model.m8f_tenant_id)).all() == [tenant_a]
