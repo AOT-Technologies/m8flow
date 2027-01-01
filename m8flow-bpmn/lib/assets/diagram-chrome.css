@@ -13,6 +13,13 @@
  */
 
 /**
+ * Every rule here starts at bpmn-js's own .bjs-container. A single-page host
+ * keeps this stylesheet loaded after the user moves on to the DMN editor, which
+ * uses the same .djs-* classes: without the prefix its palette icons turn into
+ * black squares, and its stylesheet restyles the BPMN palette in return.
+ */
+
+/**
  * Canvas background (mockup: `Process Modeler.dc.html` line ~109) — a
  * sunken page-gray surface with a 22px dot grid, using the app's own
  * --background/--border tokens rather than the mockup's raw
@@ -26,7 +33,7 @@
  * exists to match, and the map's node-styling scope is BPMN-only too —
  * revisit together if a DMN mockup ever appears.
  */
-.djs-container {
+.bjs-container .djs-container {
   background-color: var(--color-background);
   background-image: radial-gradient(var(--color-border) 1.1px, transparent 1.1px);
   background-size: 22px 22px;
@@ -41,7 +48,7 @@
  * color in this file) rather than the mockup's raw --aot-sky-blue, so
  * every "this is the active accent" moment in the canvas agrees.
  */
-.djs-parent {
+.bjs-container .djs-parent {
   --element-selected-outline-stroke-color: var(--color-info);
 }
 
@@ -55,7 +62,7 @@
  * not hardcoded mockup colors. Entry count follows the old bpmn-js palette
  * including data stores (see customPalette.ts), not the mockup's original 8.
  */
-.djs-palette {
+.bjs-container .djs-palette {
   top: 20px;
   left: 20px;
   background: var(--color-card);
@@ -77,7 +84,7 @@
   width: 84px !important;
 }
 
-.djs-palette .djs-palette-entries {
+.bjs-container .djs-palette .djs-palette-entries {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 2px;
@@ -88,11 +95,11 @@
    (not individual icons) would become the grid's cells. display: contents
    removes the wrapper from layout while its .entry children still
    participate directly in the grid above, regardless of group count. */
-.djs-palette .group {
+.bjs-container .djs-palette .group {
   display: contents;
 }
 
-.djs-palette .separator {
+.bjs-container .djs-palette .separator {
   display: none;
 }
 
@@ -100,13 +107,13 @@
    Hide every dropped create action
    here as well as omitting them from customPalette.ts — IoPalette is a
    separate DI service, so CSS is the cheap extra lock. */
-.djs-palette .entry[data-action='create.data-input'],
-.djs-palette .entry[data-action='create.data-output'] {
+.bjs-container .djs-palette .entry[data-action='create.data-input'],
+.bjs-container .djs-palette .entry[data-action='create.data-output'] {
   display: none;
 }
 
-.djs-palette .entry,
-.djs-palette .djs-palette-toggle {
+.bjs-container .djs-palette .entry,
+.bjs-container .djs-palette .djs-palette-toggle {
   /* !important: bpmn-js's own default palette CSS targets the same
      `.djs-palette .entry` selector at equal specificity (46x46px) — which
      stylesheet wins depends on injection order, not guaranteed stable
@@ -123,7 +130,7 @@
 
 /* Minimize (paletteMinimize.ts). Closed, diagram-js shows only its own
    .djs-palette-toggle, drawn here as a "shapes" icon that reopens it. */
-.djs-palette .m8flow-bpmn-palette-minimize {
+.bjs-container .djs-palette .m8flow-bpmn-palette-minimize {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -138,21 +145,21 @@
   cursor: pointer;
 }
 
-.djs-palette .m8flow-bpmn-palette-minimize:hover,
-.djs-palette .djs-palette-toggle:hover {
+.bjs-container .djs-palette .m8flow-bpmn-palette-minimize:hover,
+.bjs-container .djs-palette .djs-palette-toggle:hover {
   background: color-mix(in srgb, var(--color-info) 12%, transparent);
   color: var(--color-info);
 }
 
-.djs-palette:not(.open) .m8flow-bpmn-palette-minimize {
+.bjs-container .djs-palette:not(.open) .m8flow-bpmn-palette-minimize {
   display: none;
 }
 
-.djs-palette:not(.open) {
+.bjs-container .djs-palette:not(.open) {
   width: auto !important;
 }
 
-.djs-palette .djs-palette-toggle:before {
+.bjs-container .djs-palette .djs-palette-toggle:before {
   content: '';
   display: block;
   width: 100%;
@@ -162,12 +169,12 @@
   background-color: currentColor;
 }
 
-.djs-palette .entry:hover {
+.bjs-container .djs-palette .entry:hover {
   background: color-mix(in srgb, var(--color-info) 12%, transparent);
   color: var(--color-info);
 }
 
-.djs-palette .highlighted-entry {
+.bjs-container .djs-palette .highlighted-entry {
   background: color-mix(in srgb, var(--color-info) 12%, transparent);
   color: var(--color-info) !important;
 }
@@ -187,7 +194,7 @@
  * own `::before` layer keeps the highlight box and the icon fill
  * independent, exactly like the original font-glyph layering.
  */
-.djs-palette .entry:before {
+.bjs-container .djs-palette .entry:before {
   content: '' !important;
   display: block;
   width: 100%;
@@ -203,72 +210,72 @@
   background-color: currentColor;
 }
 
-.djs-palette .entry[data-action='hand-tool']:before {
+.bjs-container .djs-palette .entry[data-action='hand-tool']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12V6a2 2 0 014 0M12 6a2 2 0 014 0v3M16 9a2 2 0 014 0v6a7 7 0 01-7 7h-1a7 7 0 01-6-3.5L4 14.7a1.6 1.6 0 012.6-1.8L8 14'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12V6a2 2 0 014 0M12 6a2 2 0 014 0v3M16 9a2 2 0 014 0v6a7 7 0 01-7 7h-1a7 7 0 01-6-3.5L4 14.7a1.6 1.6 0 012.6-1.8L8 14'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='lasso-tool']:before {
+.bjs-container .djs-palette .entry[data-action='lasso-tool']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' stroke-dasharray='2 2'%3E%3Crect x='4' y='4' width='16' height='16' rx='2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' stroke-dasharray='2 2'%3E%3Crect x='4' y='4' width='16' height='16' rx='2'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='global-connect-tool']:before {
+.bjs-container .djs-palette .entry[data-action='global-connect-tool']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 7L7 17'/%3E%3Ccircle cx='6' cy='18' r='2.2'/%3E%3Ccircle cx='18' cy='6' r='2.2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 7L7 17'/%3E%3Ccircle cx='6' cy='18' r='2.2'/%3E%3Ccircle cx='18' cy='6' r='2.2'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.task']:before {
+.bjs-container .djs-palette .entry[data-action='create.task']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='6' width='16' height='12' rx='2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='6' width='16' height='12' rx='2'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.start-event']:before {
+.bjs-container .djs-palette .entry[data-action='create.start-event']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.end-event']:before {
+.bjs-container .djs-palette .entry[data-action='create.end-event']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6'%3E%3Ccircle cx='12' cy='12' r='7.5'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6'%3E%3Ccircle cx='12' cy='12' r='7.5'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.exclusive-gateway']:before {
+.bjs-container .djs-palette .entry[data-action='create.exclusive-gateway']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='7' y='7' width='10' height='10' rx='1' transform='rotate(45 12 12)'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='7' y='7' width='10' height='10' rx='1' transform='rotate(45 12 12)'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.data-object']:before {
+.bjs-container .djs-palette .entry[data-action='create.data-object']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l3 3v15H6z'/%3E%3Cpath d='M15 3v3h3'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l3 3v15H6z'/%3E%3Cpath d='M15 3v3h3'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.data-store']:before {
+.bjs-container .djs-palette .entry[data-action='create.data-store']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='6' rx='7' ry='3'/%3E%3Cpath d='M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='6' rx='7' ry='3'/%3E%3Cpath d='M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='space-tool']:before {
+.bjs-container .djs-palette .entry[data-action='space-tool']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12H3M5 9l-3 3 3 3'/%3E%3Cpath d='M16 12h5M19 9l3 3-3 3'/%3E%3Cpath d='M10 5v14' stroke-dasharray='2 2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12H3M5 9l-3 3 3 3'/%3E%3Cpath d='M16 12h5M19 9l3 3-3 3'/%3E%3Cpath d='M10 5v14' stroke-dasharray='2 2'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.intermediate-event']:before {
+.bjs-container .djs-palette .entry[data-action='create.intermediate-event']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='5.3'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='5.3'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.subprocess-expanded']:before {
+.bjs-container .djs-palette .entry[data-action='create.subprocess-expanded']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Ccircle cx='8' cy='12' r='2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Ccircle cx='8' cy='12' r='2'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.participant-expanded']:before {
+.bjs-container .djs-palette .entry[data-action='create.participant-expanded']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='5' width='18' height='14' rx='1'/%3E%3Cpath d='M8 5v14'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='5' width='18' height='14' rx='1'/%3E%3Cpath d='M8 5v14'/%3E%3C/svg%3E");
 }
 
-.djs-palette .entry[data-action='create.group']:before {
+.bjs-container .djs-palette .entry[data-action='create.group']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='4' y='5' width='16' height='14' rx='2' stroke-dasharray='2.5 2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='4' y='5' width='16' height='14' rx='2' stroke-dasharray='2.5 2'/%3E%3C/svg%3E");
 }
@@ -280,7 +287,7 @@
  * `repeat(auto-fit, …)`), capped at 4 columns — not `auto-fill`, which
  * would keep empty tracks and a fixed full width.
  */
-.djs-context-pad {
+.bjs-container .djs-context-pad {
   /* 1.1x the palette's 32px grid; retune via --m8flow-context-pad-scale.
      Palette stays unscaled. 1px border is a hairline — not scaled. */
   --m8flow-context-pad-scale: 1.1;
@@ -303,7 +310,8 @@
   display: none;
 }
 
-.djs-context-pad.open {
+/* :where() adds no weight, so a host rule that hides the pad (read-only) still wins. */
+:where(.bjs-container) .djs-context-pad.open {
   /* !important: same source-order fragility as the palette's own width
      override— diagram-js's base CSS also targets
      `.djs-context-pad.open` (for its own `display: block`). */
@@ -315,11 +323,11 @@
 /* Same wrapper-neutralizing trick as the palette: diagram-js groups entries
    into one <div class="group"> per `group:` key (here: model/edit/connect)
    — display: contents keeps the 8 individual icons as the grid's cells. */
-.djs-context-pad .group {
+.bjs-container .djs-context-pad .group {
   display: contents;
 }
 
-.djs-context-pad .entry {
+.bjs-container .djs-context-pad .entry {
   width: var(--m8flow-context-pad-entry) !important;
   height: var(--m8flow-context-pad-entry) !important;
   line-height: var(--m8flow-context-pad-entry) !important;
@@ -333,7 +341,7 @@
   box-shadow: none;
 }
 
-.djs-context-pad .entry:hover {
+.bjs-container .djs-context-pad .entry:hover {
   background: color-mix(in srgb, var(--color-info) 12%, transparent);
   color: var(--color-info);
 }
@@ -353,19 +361,19 @@
  * drawn an icon for yet keeps its original stock glyph (unstyled, but
  * never a blank block) instead of silently breaking.
  */
-.djs-context-pad .entry[data-action='append.end-event']:before,
-.djs-context-pad .entry[data-action='append.gateway']:before,
-.djs-context-pad .entry[data-action='append.append-task']:before,
-.djs-context-pad .entry[data-action='connect']:before,
-.djs-context-pad .entry[data-action='append.intermediate-event']:before,
-.djs-context-pad .entry[data-action='append.text-annotation']:before,
-.djs-context-pad .entry[data-action='replace']:before,
-.djs-context-pad .entry[data-action='delete']:before,
-.djs-context-pad .entry[data-action='lane-insert-above']:before,
-.djs-context-pad .entry[data-action='lane-insert-below']:before,
-.djs-context-pad .entry[data-action='lane-divide-two']:before,
-.djs-context-pad .entry[data-action='trigger-preScript']:before,
-.djs-context-pad .entry[data-action='trigger-postScript']:before {
+.bjs-container .djs-context-pad .entry[data-action='append.end-event']:before,
+.bjs-container .djs-context-pad .entry[data-action='append.gateway']:before,
+.bjs-container .djs-context-pad .entry[data-action='append.append-task']:before,
+.bjs-container .djs-context-pad .entry[data-action='connect']:before,
+.bjs-container .djs-context-pad .entry[data-action='append.intermediate-event']:before,
+.bjs-container .djs-context-pad .entry[data-action='append.text-annotation']:before,
+.bjs-container .djs-context-pad .entry[data-action='replace']:before,
+.bjs-container .djs-context-pad .entry[data-action='delete']:before,
+.bjs-container .djs-context-pad .entry[data-action='lane-insert-above']:before,
+.bjs-container .djs-context-pad .entry[data-action='lane-insert-below']:before,
+.bjs-container .djs-context-pad .entry[data-action='lane-divide-two']:before,
+.bjs-container .djs-context-pad .entry[data-action='trigger-preScript']:before,
+.bjs-container .djs-context-pad .entry[data-action='trigger-postScript']:before {
   content: '' !important;
   display: block;
   width: 100%;
@@ -385,22 +393,22 @@
    the exact same glyphs as their palette counterparts— same
    shape, same meaning, just invoked from an element's context pad instead
    of the canvas-wide palette. */
-.djs-context-pad .entry[data-action='append.end-event']:before {
+.bjs-container .djs-context-pad .entry[data-action='append.end-event']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6'%3E%3Ccircle cx='12' cy='12' r='7.5'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6'%3E%3Ccircle cx='12' cy='12' r='7.5'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='append.gateway']:before {
+.bjs-container .djs-context-pad .entry[data-action='append.gateway']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='7' y='7' width='10' height='10' rx='1' transform='rotate(45 12 12)'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='7' y='7' width='10' height='10' rx='1' transform='rotate(45 12 12)'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='append.append-task']:before {
+.bjs-container .djs-context-pad .entry[data-action='append.append-task']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='6' width='16' height='12' rx='2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='6' width='16' height='12' rx='2'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='connect']:before {
+.bjs-container .djs-context-pad .entry[data-action='connect']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 7L7 17'/%3E%3Ccircle cx='6' cy='18' r='2.2'/%3E%3Ccircle cx='18' cy='6' r='2.2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 7L7 17'/%3E%3Ccircle cx='6' cy='18' r='2.2'/%3E%3Ccircle cx='18' cy='6' r='2.2'/%3E%3C/svg%3E");
 }
@@ -409,22 +417,22 @@
    intermediate event, a bracket+lines text annotation, a wrench (change
    element type), and a trash can (delete) — drawn in the same 24x24,
    ~1.8px rounded-stroke line-art style as the original icon set. */
-.djs-context-pad .entry[data-action='append.intermediate-event']:before {
+.bjs-container .djs-context-pad .entry[data-action='append.intermediate-event']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='5.3'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='5.3'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='append.text-annotation']:before {
+.bjs-container .djs-context-pad .entry[data-action='append.text-annotation']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H7a1 1 0 00-1 1v14a1 1 0 001 1h2'/%3E%3Cpath d='M11 8h7M11 12h7M11 16h4'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H7a1 1 0 00-1 1v14a1 1 0 001 1h2'/%3E%3Cpath d='M11 8h7M11 12h7M11 16h4'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='replace']:before {
+.bjs-container .djs-context-pad .entry[data-action='replace']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.4-3.4a4 4 0 01-4.8 4.8L7 19a2 2 0 01-2.8-2.8L11.5 9a4 4 0 014.8-4.8l-1.6 1.6z'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.4-3.4a4 4 0 01-4.8 4.8L7 19a2 2 0 01-2.8-2.8L11.5 9a4 4 0 014.8-4.8l-1.6 1.6z'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='delete']:before {
+.bjs-container .djs-context-pad .entry[data-action='delete']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M19 6l-.867 12.142A2 2 0 0116.138 20H7.862a2 2 0 01-1.995-1.858L5 6'/%3E%3Cpath d='M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M19 6l-.867 12.142A2 2 0 0116.138 20H7.862a2 2 0 01-1.995-1.858L5 6'/%3E%3Cpath d='M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2'/%3E%3C/svg%3E");
 }
@@ -435,17 +443,17 @@
    see the bug-fix comment above). Same 24x24, ~1.8px rounded-stroke
    line-art style: an arrow to a bar for insert-above/-below, a
    dashed-divided rectangle for divide-into-two. */
-.djs-context-pad .entry[data-action='lane-insert-above']:before {
+.bjs-container .djs-context-pad .entry[data-action='lane-insert-above']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21V10'/%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3Cpath d='M4 4h16'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21V10'/%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3Cpath d='M4 4h16'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='lane-insert-below']:before {
+.bjs-container .djs-context-pad .entry[data-action='lane-insert-below']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v11'/%3E%3Cpath d='M18 9l-6 6-6-6'/%3E%3Cpath d='M4 20h16'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v11'/%3E%3Cpath d='M18 9l-6 6-6-6'/%3E%3Cpath d='M4 20h16'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='lane-divide-two']:before {
+.bjs-container .djs-context-pad .entry[data-action='lane-divide-two']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='14' rx='1'/%3E%3Cpath d='M4 12h16' stroke-dasharray='2 2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='14' rx='1'/%3E%3Cpath d='M4 12h16' stroke-dasharray='2 2'/%3E%3C/svg%3E");
 }
@@ -455,12 +463,12 @@
    before the task, arrow on the right = runs after. They read apart without
    hovering. Same 24x24, 1.8px rounded-stroke style as the set above; every
    path stays inside x/y 1..23, so nothing overflows the glyph box. */
-.djs-context-pad .entry[data-action='trigger-preScript']:before {
+.bjs-container .djs-context-pad .entry[data-action='trigger-preScript']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h7'/%3E%3Cpath d='M6 9l3 3-3 3'/%3E%3Cpath d='M15 7l-3 5 3 5'/%3E%3Cpath d='M19 7l3 5-3 5'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h7'/%3E%3Cpath d='M6 9l3 3-3 3'/%3E%3Cpath d='M15 7l-3 5 3 5'/%3E%3Cpath d='M19 7l3 5-3 5'/%3E%3C/svg%3E");
 }
 
-.djs-context-pad .entry[data-action='trigger-postScript']:before {
+.bjs-container .djs-context-pad .entry[data-action='trigger-postScript']:before {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l-3 5 3 5'/%3E%3Cpath d='M9 7l3 5-3 5'/%3E%3Cpath d='M15 12h7'/%3E%3Cpath d='M19 9l3 3-3 3'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l-3 5 3 5'/%3E%3Cpath d='M9 7l3 5-3 5'/%3E%3Cpath d='M15 12h7'/%3E%3Cpath d='M19 9l3 3-3 3'/%3E%3C/svg%3E");
 }
@@ -470,11 +478,11 @@
    .bio-properties-panel-dot). Inset inside the entry's own box, clear of
    the glyph (glyph starts ~14px from the top), so it never overflows at any
    browser zoom. */
-.djs-context-pad .entry.m8flow-script-configured {
+.bjs-container .djs-context-pad .entry.m8flow-script-configured {
   position: relative;
 }
 
-.djs-context-pad .entry.m8flow-script-configured:after {
+.bjs-container .djs-context-pad .entry.m8flow-script-configured:after {
   content: '';
   position: absolute;
   top: calc(5px * var(--m8flow-context-pad-scale));
