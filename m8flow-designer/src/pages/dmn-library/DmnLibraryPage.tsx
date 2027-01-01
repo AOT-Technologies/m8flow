@@ -164,7 +164,8 @@ function DmnLibraryGallery() {
         <p className="mb-4 text-sm text-destructive" role="alert">{loadError ?? actionError}</p>
       ) : null}
 
-      <ListScrollArea ready={rows !== null}>
+      {/* As tall as its cards, so the page scrolls as it does on Templates. */}
+      <ListScrollArea ready={rows !== null} className="shrink-0 basis-auto">
         {!rows && !loadError ? (
           <p role="status" className="py-8 text-sm text-muted-foreground">{t('dmnLibrary.loading')}</p>
         ) : null}
