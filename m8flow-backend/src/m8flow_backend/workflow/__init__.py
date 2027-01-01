@@ -1478,6 +1478,7 @@ def start(
     submission_metadata: dict[str, Any] | None = None,
     bpmn_process_id: str | None = None,
     collaboration_correlation_key: str | None = None,
+    business_key: str | None = None,
 ) -> ProcessInstanceModel:
     """Start an instance from the current published release.
 
@@ -1577,6 +1578,7 @@ def start(
                     call_activity_resolver=_call_activity_resolver(
                         session, resolved_releases=called_releases,
                     ),
+                    business_key=business_key,
                     **start_options,
                 ),
             )
@@ -2215,10 +2217,13 @@ def _task_error(task_state: Any, *, with_response_body: bool = False) -> dict[st
 
 
 def _saved_task_states(instance: ProcessInstanceModel | None) -> dict[str, dict[str, Any]]:
-    """Each task's workflow-snapshot entry, for an instance in Error. A failed
-    background run saves the snapshot but not the task rows. No other status
-    needs it: core refuses to terminate, cancel or suspend a failed instance."""
-    if instance is None or instance.status != ProcessInstanceStatus.error.value:
+    """Each task's workflow-snapshot entry, for an instance in Error or terminated.
+    A failed background run saves the snapshot but not the task rows. No other
+    status needs it: core refuses to cancel or suspend a failed instance."""
+    if instance is None or instance.status not in (
+        ProcessInstanceStatus.error.value,
+        ProcessInstanceStatus.terminated.value,
+    ):
         return {}
     return {row[0]: row[5] for row in _task_rows_from_workflow_state(instance.workflow_state_json)}
 
@@ -2664,6 +2669,8 @@ def terminate_instance(
     process_instance_id: int,
     user_id: int,
 ) -> ProcessInstanceModel:
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel, ProcessLifecycleEventType
+
     try:
         with _acting_tenant_membership(session, tenant_id=tenant_id, user_id=user_id):
             instance = api.execute_command(
@@ -2677,6 +2684,16 @@ def terminate_instance(
     except BpmnCoreError as exc:
         raise map_bpmn_error(exc) from exc
     record_process_instance_terminal(tenant_id, outcome="terminated")
+    started = session.scalar(
+        select(ProcessInstanceEventModel.id).where(
+            ProcessInstanceEventModel.m8f_tenant_id == tenant_id,
+            ProcessInstanceEventModel.process_instance_id == process_instance_id,
+            ProcessInstanceEventModel.event_type == ProcessLifecycleEventType.process_instance_created.value,
+        ).limit(1)
+    )
+    if started is None:
+        # A failed first start was never counted as active: undo the decrease above.
+        record_process_instance_active_delta(tenant_id, 1)
     _emit_process_instance_terminal_log(
         session, tenant_id=tenant_id, process_instance_id=instance.id
     )
@@ -3460,6 +3477,7 @@ def list_instances_for_designer(
     user_id: int | None = None,
     completed_today: bool = False,
     has_failed_cancel: bool | None = None,
+    business_key: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Process Instances page (m8flow-designer). Real filters/pagination —
     NOT a wrapper around `list_instances`/`ListProcessInstancesQuery`
@@ -3473,9 +3491,9 @@ def list_instances_for_designer(
     ``completed_today`` keeps instances completed since UTC midnight. Both mirror
     the Home stat cards that link here.
 
-    `search` matches process_model_display_name/process_model_identifier
-    (case-insensitive substring) — no free-text task/summary search, same
-    scope as the Templates gallery's own `search` param.
+    `search` matches process_model_display_name/process_model_identifier/
+    business_key (case-insensitive substring) — no free-text task/summary
+    search. `business_key` keeps only instances with exactly that key.
 
     `started_by` filters by the initiator username. The display label
     "M8flow scheduler" is also accepted as an alias for the timer system
@@ -3522,12 +3540,15 @@ def list_instances_for_designer(
             )
             stmt = stmt.where(UserModel.username == filter_username)
         stmt = _scope_instances(stmt, viewer_id=viewer_id, scope=scope)
+        if business_key is not None:
+            stmt = stmt.where(ProcessInstanceModel.business_key == business_key)
         if search:
             like = f"%{search}%"
             stmt = stmt.where(
                 or_(
                     ProcessInstanceModel.process_model_display_name.ilike(like),
                     ProcessInstanceModel.process_model_identifier.ilike(like),
+                    ProcessInstanceModel.business_key.icontains(search, autoescape=True),
                 )
             )
         return stmt
@@ -3554,6 +3575,7 @@ def list_instances_for_designer(
                 "tenant_id": instance.m8f_tenant_id,
                 "process_model_identifier": instance.process_model_identifier,
                 "process_model_display_name": _display_name_for_row(instance, display_names),
+                "businessKey": instance.business_key,
                 "status": instance.status,
                 "has_failed_cancel": bool(failed_cancel),
                 "started_by": _started_by_display_name(username),
@@ -4070,6 +4092,7 @@ def get_instance_detail_for_designer(
         "tenant_id": instance.m8f_tenant_id,
         "process_model_identifier": instance.process_model_identifier,
         "process_model_display_name": _display_name_for_row(instance, {}),
+        "businessKey": instance.business_key,
         "status": instance.status,
         "started_by": _started_by_display_name(username),
         "started_at": _iso_datetime(instance.started_at),

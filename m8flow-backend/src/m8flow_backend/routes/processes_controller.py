@@ -21,6 +21,7 @@ from m8flow_backend.auth import (
 from m8flow_backend.authorization import instance_initiator_scope, user_has_permission
 from m8flow_backend.authorization.decorators import require_permission
 from m8flow_backend.errors import ApiError
+from m8flow_backend.helpers.business_key import business_key_from_request
 from m8flow_backend.helpers.response_helper import handle_api_errors, success_response
 
 _FILE_MIMETYPES = {
@@ -851,6 +852,7 @@ def start_process_instance(modified_process_model_identifier: str, body: dict | 
         submission_metadata=workflow.start_variables(options.get("variables")),
         bpmn_process_id=options.get("bpmn_process_id"),
         collaboration_correlation_key=options.get("collaboration_correlation_key"),
+        business_key=business_key_from_request(options),
     )
     session.flush()
     correlation_key = getattr(instance, "collaboration_correlation_key", None)
@@ -860,6 +862,7 @@ def start_process_instance(modified_process_model_identifier: str, body: dict | 
             "status": instance.status,
             "process_model_identifier": process_model_identifier,
             **({"collaboration_correlation_key": correlation_key} if correlation_key is not None else {}),
+            **({"businessKey": instance.business_key} if instance.business_key is not None else {}),
         },
         201,
     )

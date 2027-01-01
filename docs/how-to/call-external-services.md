@@ -88,6 +88,33 @@ Replace `<key>` with the secret's key, for example `CRM_API_TOKEN`.
 For example, an `Authorization` header value of
 `Bearer M8FLOW_SECRET:CRM_API_TOKEN` sends the stored token at run time.
 
+## Avoid charging twice after a failure
+
+A service task can fail after the other system has done the work, for example
+when the reply is lost. If you then terminate the instance and start the process
+again, the request goes out a second time. Many payment services accept an
+`Idempotency-Key` header and do the work only once for each value. Build that
+value from the instance's [business key](../reference/http-api.md#business-keys),
+so that it's the same every time you start that work:
+
+1. Start the process with a business key, such as the order number. Use only
+   ASCII characters, because the key goes into an HTTP header.
+2. On the service task's **Parameters** tab, set `headers` to
+   `{"Idempotency-Key": business_key + "-ChargeCard"}`, where `ChargeCard` is the
+   ID of the task. Each task that charges needs its own value. If you already set
+   headers, add this one to them.
+
+If the task runs once for each item in a loop, put the item in the value too,
+for example `business_key + "-ChargeCard-" + str(item_id)`. Otherwise the
+payment service treats the second item as a repeat of the first.
+
+The payment service treats every later charge with the same business key as a
+repeat, also after an instance has completed. Use a new key when you mean to
+charge again.
+
+An instance started without a business key has `business_key` set to `None`, and
+the expression above fails the task.
+
 ## What happens at run time
 
 When an instance reaches the task, the host fills empty parameters from the

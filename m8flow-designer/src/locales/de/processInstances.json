@@ -5,6 +5,7 @@
   "loadTasksError": "Aufgaben konnten nicht geladen werden",
   "fields": {
     "id": "ID",
+    "businessKey": "Geschäftsschlüssel",
     "started": "Gestartet",
     "startedBy": "Gestartet von",
     "task": "Aufgabe",
@@ -27,7 +28,7 @@
     "notStarted": "Nicht gestartet"
   },
   "list": {
-    "searchPlaceholder": "Nach Prozessmodell suchen",
+    "searchPlaceholder": "Nach Modell oder Geschäftsschlüssel suchen",
     "searchLabel": "Prozessinstanzen suchen",
     "resultCount_one": "{{count}} Instanz",
     "resultCount_other": "{{count}} Instanzen",

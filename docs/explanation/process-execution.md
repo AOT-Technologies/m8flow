@@ -110,7 +110,10 @@ You can change the course of a live instance in four ways:
 - **Suspend** pauses the instance. Its tasks can't be completed until it
   resumes.
 - **Resume** continues a suspended instance.
-- **Terminate** ends the instance for good. It can't continue afterwards.
+- **Terminate** ends the instance for good. It can't continue afterwards. You
+  can also terminate an instance in `error`, which frees its
+  [business key](../reference/http-api.md#business-keys). Undo steps that a
+  failed cancel has left don't run any more.
 - **Cancel** undoes the instance's completed work, then ends it as
   `cancelled`. The compensation handlers of completed activities run, newest
   first. While a handler waits for a person or a timer, the instance is

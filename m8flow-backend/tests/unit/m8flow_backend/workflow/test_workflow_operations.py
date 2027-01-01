@@ -990,6 +990,40 @@ def test_failed_start_recovery_marks_only_its_own_instance(db_session):
     )
 
 
+@pytest.mark.parametrize(
+    ("status", "started", "change"),
+    [("waiting", True, -1), ("error", True, -1), ("error", False, 0), ("not_started", False, 0)],
+)
+def test_terminating_lowers_the_active_metric_only_after_a_successful_start(
+    db_session, monkeypatch, status, started, change
+):
+    """Only a start that succeeded counted its instance as active, even if it failed later."""
+    from m8flow_core.models.process_instance import ProcessInstanceModel
+    from m8flow_core.models.process_instance_event import ProcessInstanceEventModel, ProcessLifecycleEventType
+
+    tenant, user = _seed_actor(db_session)
+    now = datetime.now(UTC)
+    instance = ProcessInstanceModel(
+        m8f_tenant_id=tenant.id, process_model_identifier="examples/any", process_model_display_name="Any",
+        process_initiator_id=user.id, status=status, created_at=now, updated_at=now,
+    )
+    db_session.add(instance)
+    if started:
+        db_session.flush()
+        db_session.add(ProcessInstanceEventModel(
+            m8f_tenant_id=tenant.id, process_instance_id=instance.id, user_id=user.id, occurred_at=now,
+            event_type=ProcessLifecycleEventType.process_instance_created.value,
+        ))
+    db_session.commit()
+    active = []
+    monkeypatch.setattr(workflow, "record_process_instance_active_delta", lambda _tenant, delta: active.append(delta))
+    monkeypatch.setattr(workflow, "record_process_instance_terminal", lambda _tenant, *, outcome: active.append(-1))
+
+    workflow.terminate_instance(db_session, tenant_id=tenant.id, process_instance_id=instance.id, user_id=user.id)
+
+    assert sum(active) == change
+
+
 def test_super_admin_start_failure_in_another_tenant_reaches_error(db_session, tmp_path, monkeypatch):
     """A super-admin starts in a tenant they don't belong to through a temporary
     membership. The host attaches the failure message to core's committed Error

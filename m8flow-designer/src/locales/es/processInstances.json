@@ -5,6 +5,7 @@
   "loadTasksError": "No se pudieron cargar las tareas",
   "fields": {
     "id": "ID",
+    "businessKey": "Clave de negocio",
     "started": "Inicio",
     "startedBy": "Iniciado por",
     "task": "Tarea",
@@ -27,7 +28,7 @@
     "notStarted": "No iniciada"
   },
   "list": {
-    "searchPlaceholder": "Buscar por modelo de proceso",
+    "searchPlaceholder": "Buscar por modelo o clave de negocio",
     "searchLabel": "Buscar instancias de proceso",
     "resultCount_one": "{{count}} instancia",
     "resultCount_many": "{{count}} instancias",

@@ -91,6 +91,18 @@ def _alembic_config(database_uri: str, monkeypatch: pytest.MonkeyPatch) -> Confi
     return cfg
 
 
+def _assert_business_key_schema(inspector):
+    column = next(item for item in inspector.get_columns("process_instance") if item["name"] == "business_key")
+    assert column["nullable"] and column["type"].length == 255
+    indexes = {item["name"]: item for item in inspector.get_indexes("process_instance")}
+    index = indexes["uq_process_instance_active_business_key"]
+    assert index["unique"]
+    assert index["column_names"] == ["m8f_tenant_id", "process_model_identifier", "business_key"]
+    lookup = indexes["ix_process_instance_business_key"]
+    assert not lookup["unique"]
+    assert lookup["column_names"] == ["m8f_tenant_id", "business_key"]
+
+
 def test_upgrade_head_on_empty_sqlite_builds_full_schema(tmp_path, monkeypatch):
     db_path = tmp_path / "fresh.db"
     cfg = _alembic_config(f"sqlite:///{db_path}", monkeypatch)
@@ -111,6 +123,7 @@ def test_upgrade_head_on_empty_sqlite_builds_full_schema(tmp_path, monkeypatch):
     assert "ix_process_instance_collaboration_lookup" in {
         index["name"] for index in inspector.get_indexes("process_instance")
     }
+    _assert_business_key_schema(inspector)
     for table_name in _JOURNAL_TABLES:
         journal_fks = [
             item
@@ -741,6 +754,55 @@ def test_collaboration_migration_downgrade_tolerates_missing_schema(missing):
         assert column in {item["name"] for item in inspector.get_columns(table.name)}
         lookup_index = next(item for item in inspector.get_indexes(table.name) if item["name"] == index)
         assert lookup_index["column_names"] == ["m8f_tenant_id", "bpmn_process_definition_id", "bpmn_version_id", column]
+
+
+@pytest.mark.parametrize("present", ["neither", "column", "both"])
+def test_business_key_migration_tolerates_partial_schema(present):
+    revision = ScriptDirectory(str(_MIGRATIONS_DIR)).get_revision("process_instance_business_key").module
+    engine = sa.create_engine("sqlite://")
+    metadata = sa.MetaData()
+    table = sa.Table(
+        "process_instance",
+        metadata,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("m8f_tenant_id", sa.String(255)),
+        sa.Column("process_model_identifier", sa.String(255)),
+        sa.Column("status", sa.String(50)),
+    )
+    indexes = {"uq_process_instance_active_business_key", "ix_process_instance_business_key"}
+    row = {"m8f_tenant_id": "tenant", "process_model_identifier": "finance/invoice"}
+    insert_key = sa.text(
+        "INSERT INTO process_instance (m8f_tenant_id, process_model_identifier, status, business_key) "
+        "VALUES ('tenant', 'finance/invoice', :status, 'ORD-1')"
+    )
+
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)) as operations:
+        # Define the pre-revision schema independently of the installed core wheel.
+        metadata.create_all(connection)
+        connection.execute(table.insert(), [{**row, "status": "running"}, {**row, "status": "running"}])
+        if present != "neither":
+            revision.upgrade()
+        if present == "column":
+            for index in indexes:
+                operations.drop_index(index, table_name=table.name)
+
+        revision.upgrade()
+        _assert_business_key_schema(sa.inspect(connection))
+        assert connection.scalars(sa.text("SELECT business_key FROM process_instance")).all() == [None, None]
+        for status in ("complete", "terminated", "cancelled", "error"):
+            connection.execute(insert_key, {"status": status})
+        with pytest.raises(sa.exc.IntegrityError), connection.begin_nested():
+            connection.execute(insert_key, {"status": "running"})
+        for change in ("'ORD-2'", "NULL"):
+            with pytest.raises(sa.exc.IntegrityError, match="cannot be changed"), connection.begin_nested():
+                connection.execute(sa.text(f"UPDATE process_instance SET business_key = {change} WHERE id = 3"))
+
+        revision.downgrade()
+        inspector = sa.inspect(connection)
+        assert "business_key" not in {item["name"] for item in inspector.get_columns(table.name)}
+        assert indexes.isdisjoint(item["name"] for item in inspector.get_indexes(table.name))
+        revision.downgrade()
+        assert connection.scalar(sa.select(sa.func.count()).select_from(table)) == 6
 
 
 def test_alembic_root_downgrade_preserves_tables_added_by_newer_models(

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="business_key_order_payment_definitions" targetNamespace="urn:m8flow:examples:business-key">
+  <bpmn:process id="business_key_order_payment" name="Order payment" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:serviceTask id="ChargeCard" name="Charge card">
+      <bpmn:extensionElements>
+        <spiffworkflow:serviceTaskOperator id="http/PostRequestV2" resultVariable="payment">
+          <spiffworkflow:parameters>
+            <spiffworkflow:parameter id="url" type="str" value='"https://httpbin.org/post"' />
+            <spiffworkflow:parameter id="headers" type="any" value='{"Idempotency-Key": business_key + "-ChargeCard"}' />
+            <spiffworkflow:parameter id="data" type="any" value='{"amount": 500}' />
+          </spiffworkflow:parameters>
+        </spiffworkflow:serviceTaskOperator>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="CheckPayment" name="Check payment" />
+    <bpmn:endEvent id="OrderDone" name="Order done" />
+    <bpmn:sequenceFlow id="OrderReceived_to_ChargeCard" sourceRef="OrderReceived" targetRef="ChargeCard" />
+    <bpmn:sequenceFlow id="ChargeCard_to_CheckPayment" sourceRef="ChargeCard" targetRef="CheckPayment" />
+    <bpmn:sequenceFlow id="CheckPayment_to_OrderDone" sourceRef="CheckPayment" targetRef="OrderDone" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="business_key_order_payment_diagram">
+    <bpmndi:BPMNPlane id="business_key_order_payment_plane" bpmnElement="business_key_order_payment">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ChargeCard_di" bpmnElement="ChargeCard"><dc:Bounds x="280" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckPayment_di" bpmnElement="CheckPayment"><dc:Bounds x="430" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderDone_di" bpmnElement="OrderDone"><dc:Bounds x="612" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_ChargeCard_di" bpmnElement="OrderReceived_to_ChargeCard"><di:waypoint x="198" y="160" /><di:waypoint x="280" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ChargeCard_to_CheckPayment_di" bpmnElement="ChargeCard_to_CheckPayment"><di:waypoint x="380" y="160" /><di:waypoint x="430" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckPayment_to_OrderDone_di" bpmnElement="CheckPayment_to_OrderDone"><di:waypoint x="530" y="160" /><di:waypoint x="612" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

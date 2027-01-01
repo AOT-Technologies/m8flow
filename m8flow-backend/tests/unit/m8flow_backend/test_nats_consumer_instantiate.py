@@ -202,8 +202,11 @@ class _Message:
 
 
 class _Nats:
-    async def publish(self, *_args, **_kwargs):
-        pass
+    def __init__(self):
+        self.replies = []
+
+    async def publish(self, subject, body):
+        self.replies.append((subject, json.loads(body)))
 
 
 def test_a_forged_message_cannot_rewrite_another_tenants_history(consumer, db_session):
@@ -320,10 +323,10 @@ def test_two_different_people_sharing_a_username_are_refused_as_ambiguous(consum
         consumer.instantiate_process("t-acme", "group-a/flow-a", "dup", {}, None)
 
 
-def _trigger_event(app, *, owner="admin", issued_at=None, **fields):
+def _trigger_event(app, *, owner="admin", issued_at=None, signed=None, **fields):
     """A trigger for t-acme's group-a/flow-a as the backend publishes it: signed, naming a
-    fresh key owned by `owner`, issued now unless `issued_at` says otherwise. `fields` are
-    applied after signing."""
+    fresh key owned by `owner`, issued now unless `issued_at` says otherwise. `signed` fields
+    are part of the signature; `fields` are applied after signing."""
     from m8flow_backend.services.nats_token_service import NatsTokenService
 
     with app.test_request_context("/"):
@@ -338,6 +341,7 @@ def _trigger_event(app, *, owner="admin", issued_at=None, **fields):
         "payload": {},
         "reply_to": None,
         "issued_at": int(time.time()) if issued_at is None else issued_at,
+        **(signed or {}),
     }
     event["signature"] = NatsTokenService.sign_trigger(event)
     return {**event, **fields}
@@ -369,6 +373,91 @@ def test_a_trigger_starts_as_the_key_owner(consumer, app, db_session, tmp_path, 
     ).one()
     assert recorded == "admin"
     assert msg.acked
+
+
+def _keyed_trigger(consumer, app, event_id, business_key="ORD-1001"):
+    """Process one trigger with a business key; returns the message and the reply to the backend."""
+    signed = {"id": event_id, "business_key": business_key, "reply_to": f"_INBOX.m8flow.{event_id}"}
+    msg = _Message("m8flow.events.acme.trigger", _trigger_event(app, signed=signed), seq=1)
+    nats = _Nats()
+    asyncio.run(consumer.process_message(msg, None, nats))
+    [(subject, reply)] = nats.replies
+    assert subject == signed["reply_to"]
+    return msg, reply
+
+
+def _audit_row(db_session, event_id):
+    from m8flow_backend.models.nats_event_audit import NatsEventAuditModel
+
+    db_session.expire_all()
+    row = db_session.scalars(select(NatsEventAuditModel).where(NatsEventAuditModel.event_id == event_id)).one()
+    return row.outcome, row.process_instance_id
+
+
+def test_two_triggers_with_one_business_key_start_one_instance(consumer, app, db_session, tmp_path):
+    from m8flow_backend import workflow
+    from m8flow_backend.services.nats_event_audit_service import NatsEventAuditService
+
+    _seed(db_session, tmp_path)
+    _msg, first = _keyed_trigger(consumer, app, "evt-1")
+    assert first["businessKey"] == "ORD-1001"
+    assert _audit_row(db_session, "evt-1") == ("instantiated", first["id"])
+
+    # The backend records the event as queued before publishing; the duplicate must close that row.
+    NatsEventAuditService.record_queued(tenant_id="t-acme", event_id="evt-2")
+    second_msg, second = _keyed_trigger(consumer, app, "evt-2")
+    assert second_msg.acked
+    assert second == {
+        "duplicate": True,
+        "message": "An active instance of group-a:flow-a already has business key ORD-1001",
+        "processInstanceId": first["id"],
+        "status": first["status"],
+    }
+    assert _audit_row(db_session, "evt-2") == ("duplicate", first["id"])
+    assert db_session.execute(text("SELECT COUNT(*) FROM process_instance")).scalar_one() == 1
+
+    owner = db_session.execute(text("SELECT id FROM user WHERE username = 'admin'")).scalar_one()
+    workflow.terminate_instance(db_session, tenant_id="t-acme", process_instance_id=first["id"], user_id=owner)
+    db_session.commit()
+    _msg, third = _keyed_trigger(consumer, app, "evt-3")
+    assert third["id"] != first["id"]
+
+
+def test_a_retry_after_an_unanswered_trigger_finds_the_first_instance(consumer, app, db_session, tmp_path):
+    """The backend stopped waiting (202), so nothing read the first reply."""
+    _seed(db_session, tmp_path)
+
+    class _GoneNats:
+        async def publish(self, *_args):
+            raise ConnectionError("no one listens")
+
+    signed = {"business_key": "ORD-1001", "reply_to": "_INBOX.m8flow.gone"}
+    asyncio.run(
+        consumer.process_message(
+            _Message("m8flow.events.acme.trigger", _trigger_event(app, signed=signed), seq=1), None, _GoneNats()
+        )
+    )
+    instance_id = db_session.execute(text("SELECT id FROM process_instance")).scalar_one()
+
+    _msg, retry = _keyed_trigger(consumer, app, "evt-retry")
+    assert (retry["duplicate"], retry["processInstanceId"]) == (True, instance_id)
+
+
+def test_a_failed_trigger_keeps_its_business_key(consumer, app, db_session, tmp_path):
+    """The failed instance can still be retried or terminated, so a second trigger must not start another."""
+    from m8flow_core.models.user import UserModel
+
+    _seed(db_session, tmp_path)
+    owner = db_session.scalars(select(UserModel).where(UserModel.username == "admin")).one()
+    failing = _BPMN.with_name("failing_script_start.bpmn").read_text(encoding="utf-8")
+    catalog.save(db_session, path="group-a/flow-a", xml=failing, tenant_id="t-acme", user_id=owner.id)
+    db_session.commit()
+
+    _msg, first = _keyed_trigger(consumer, app, "evt-1")
+    assert first["error"] is True
+    _msg, second = _keyed_trigger(consumer, app, "evt-2")
+    assert second["duplicate"] is True
+    assert db_session.execute(text("SELECT id FROM process_instance")).scalars().all() == [second["processInstanceId"]]
 
 
 def test_a_key_whose_owner_no_longer_resolves_is_rejected_not_redirected(consumer, app, db_session, tmp_path):

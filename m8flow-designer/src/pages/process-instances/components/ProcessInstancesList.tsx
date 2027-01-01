@@ -161,10 +161,12 @@ export function ProcessInstancesList({
     ...owners.map((owner) => ({ value: owner, label: owner })),
   ];
 
-  // All-tenants adds the Tenant column, so it tightens the other columns and only shows
+  const showBusinessKey = instances.some((i) => i.businessKey);
+  // The Tenant and Business key columns need room, so they tighten the other columns and only show
   // Involvement when a row on this page has a Started/Assigned tag (an empty column would just
-  // push the table past common screen widths). The single-tenant view keeps its original layout.
-  const showInvolvement = !showTenant || instances.some((i) => i.started_by_me || i.assigned_to_me);
+  // push the table past common screen widths). Without them the list keeps its original layout.
+  const compact = showTenant || showBusinessKey;
+  const showInvolvement = !compact || instances.some((i) => i.started_by_me || i.assigned_to_me);
 
   const columns: DataTableColumn<ProcessInstanceListItem>[] = [
     ...(showTenant
@@ -193,10 +195,21 @@ export function ProcessInstancesList({
     {
       key: 'model',
       header: t('processInstances.list.columns.processModel'),
-      width: showTenant ? 'minmax(160px,2fr)' : 'minmax(200px,2fr)',
+      width: compact ? 'minmax(160px,2fr)' : 'minmax(200px,2fr)',
       className: 'min-w-0 truncate text-[14px] font-medium text-foreground',
       render: (instance) => <TruncatedText text={instance.process_model_display_name} />,
     },
+    ...(showBusinessKey
+      ? [
+          {
+            key: 'businessKey',
+            header: t('processInstances.fields.businessKey'),
+            width: 'minmax(100px,1fr)',
+            className: 'truncate font-mono text-[13px] text-muted-foreground',
+            render: (instance: ProcessInstanceListItem) => <TruncatedText text={instance.businessKey} />,
+          } as DataTableColumn<ProcessInstanceListItem>,
+        ]
+      : []),
     {
       key: 'status',
       header: t('common.status'),
@@ -207,14 +220,14 @@ export function ProcessInstancesList({
     {
       key: 'started',
       header: t('processInstances.fields.started'),
-      width: showTenant ? '110px' : '120px',
+      width: compact ? '110px' : '120px',
       className: 'text-[13px] text-muted-foreground',
       render: (instance) => formatRelativeTime(instance.started_at),
     },
     {
       key: 'startedBy',
       header: t('processInstances.fields.startedBy'),
-      width: showTenant ? 'minmax(110px,1fr)' : '130px',
+      width: compact ? 'minmax(110px,1fr)' : '130px',
       className: 'truncate text-[13px] text-muted-foreground',
       render: (instance) => <TruncatedText text={instance.started_by} />,
     },
@@ -244,7 +257,7 @@ export function ProcessInstancesList({
     {
       key: 'duration',
       header: t('processInstances.list.columns.duration'),
-      width: showTenant ? '90px' : '100px',
+      width: compact ? '90px' : '100px',
       className: 'text-right font-mono text-[13px] text-muted-foreground',
       render: (instance) =>
         instance.started_at != null && instance.ended_at != null

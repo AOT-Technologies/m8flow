@@ -27,7 +27,8 @@ task ownership, and candidate assignments when the reviewer has the inbox read g
 
 The response has `results` and `pagination.total`. Each row has the work item
 `id`, `task_guid`, `process_model_identifier`, `task_name` (the BPMN task ID),
-`assignee_id` with the `assignee` name, and `lane_group` (`{id, name}` or null).
+`assignee_id` with the `assignee` name, `lane_group` (`{id, name}` or null), and
+`businessKey`, the key its process instance was started with, or null.
 Formsflow resolves a row's form from `process_model_identifier` and `task_name`.
 Variable values are keyed by scope and name, for example
 `variables.process.amount`. An absent value has no key. With
@@ -41,6 +42,9 @@ current reviewer, setting `page` for the current request. Multiple filters are
 combined with AND. Choices inside an identifier list or a variable `in` predicate
 are combined with OR. `assignee` accepts a user ID, `me`, or `unassigned`. Date
 ranges use an inclusive `*_from` and an exclusive `*_to`, both with offsets.
+To find the tasks of one submission, set `filters.businessKey` to the
+[business key](../reference/http-api.md#business-keys) you started its workflow
+with. It matches the whole key, and case matters.
 Use the V2 OpenAPI specification for the full schema.
 
 | Type | Operators |
@@ -111,7 +115,7 @@ business key, or general `orQueries`, and it sorts by one key.
 
 ## Enable variable search for a tenant
 
-1. Install the pinned core package (`m8flow-core==1.1.0b19`) and apply the host
+1. Install the pinned core package (`m8flow-core==1.1.0b20`) and apply the host
    Alembic migrations. Keep the feature off during the backfill.
 2. Prepare BPMN XML containing the model's full approved allowlist. Place a
    `<m8flow:searchVariable name="amount" type="number"/>` in the process's BPMN

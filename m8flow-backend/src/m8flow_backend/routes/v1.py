@@ -20,6 +20,7 @@ from m8flow_backend.auth import (
 )
 from m8flow_backend.authorization.decorators import require_permission
 from m8flow_backend.errors import ApiError
+from m8flow_backend.helpers.business_key import business_key_from_request
 from m8flow_backend.routes.capabilities_controller import permissions_check
 from m8flow_backend.routes import login_controller
 from m8flow_backend.routes.task_review_controller import require_task_candidate
@@ -185,10 +186,13 @@ def register_v1_routes(app: Flask) -> None:
             submission_metadata=workflow.start_variables(body.get("variables")),
             bpmn_process_id=body.get("bpmn_process_id"),
             collaboration_correlation_key=body.get("collaboration_correlation_key"),
+            business_key=business_key_from_request(body),
         )
         response = {"id": instance.id, "status": instance.status}
         if (key := getattr(instance, "collaboration_correlation_key", None)) is not None:
             response["collaboration_correlation_key"] = key
+        if instance.business_key is not None:
+            response["businessKey"] = instance.business_key
         return jsonify(response), 201
 
     @app.get(_v1_route("process-instances"))
@@ -201,7 +205,7 @@ def register_v1_routes(app: Flask) -> None:
             rows = workflow.list_instances_for_super_admin(session)
         else:
             rows = workflow.list_instances(session, tenant_id=tenant_id)
-        return jsonify([{"id": row.id, "status": row.status} for row in rows])
+        return jsonify([{"id": row.id, "status": row.status, "businessKey": row.business_key} for row in rows])
 
     @app.get(_v1_route("secrets"))
     @require_permission(

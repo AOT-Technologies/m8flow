@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="business_key_order_approval_definitions" targetNamespace="urn:m8flow:examples:business-key">
+  <bpmn:process id="business_key_order_approval" name="Order approval" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:scriptTask id="ReadKey" name="Read the key" scriptFormat="python">
+      <bpmn:script>order_reference = business_key</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:userTask id="ApproveOrder" name="Approve order" />
+    <bpmn:endEvent id="OrderDone" name="Order done" />
+    <bpmn:sequenceFlow id="OrderReceived_to_ReadKey" sourceRef="OrderReceived" targetRef="ReadKey" />
+    <bpmn:sequenceFlow id="ReadKey_to_ApproveOrder" sourceRef="ReadKey" targetRef="ApproveOrder" />
+    <bpmn:sequenceFlow id="ApproveOrder_to_OrderDone" sourceRef="ApproveOrder" targetRef="OrderDone" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="business_key_order_approval_diagram">
+    <bpmndi:BPMNPlane id="business_key_order_approval_plane" bpmnElement="business_key_order_approval">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReadKey_di" bpmnElement="ReadKey"><dc:Bounds x="280" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ApproveOrder_di" bpmnElement="ApproveOrder"><dc:Bounds x="430" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderDone_di" bpmnElement="OrderDone"><dc:Bounds x="612" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_ReadKey_di" bpmnElement="OrderReceived_to_ReadKey"><di:waypoint x="198" y="160" /><di:waypoint x="280" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReadKey_to_ApproveOrder_di" bpmnElement="ReadKey_to_ApproveOrder"><di:waypoint x="380" y="160" /><di:waypoint x="430" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ApproveOrder_to_OrderDone_di" bpmnElement="ApproveOrder_to_OrderDone"><di:waypoint x="530" y="160" /><di:waypoint x="612" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

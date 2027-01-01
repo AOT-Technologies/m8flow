@@ -11,6 +11,8 @@ import json
 import time
 from types import SimpleNamespace
 
+import pytest
+
 from m8flow_backend.services import nats_service
 from m8flow_backend.services.nats_token_service import NatsTokenService
 
@@ -92,3 +94,28 @@ def test_publish_event_takes_tenant_owner_and_key_from_the_authenticated_key(app
     assert (sent["tenant_id"], sent["api_key_id"]) == ("t1", "abc123")
     db_session.expire_all()
     assert db_session.scalars(select(NatsEventAuditModel)).one().username == "owner"
+
+
+@pytest.mark.parametrize("business_key", ["ORD-1001", None])
+def test_publish_event_sends_a_signed_business_key_only_when_there_is_one(app, db_session, monkeypatch, business_key):
+    from m8flow_backend.services.nats_token_service import AuthenticatedKey
+
+    fake = _FakeNats()
+    monkeypatch.setattr(nats_service, "NATS", lambda: fake)
+    monkeypatch.setattr(nats_service, "nats_url", lambda: "nats://nats:4222")
+    # No consumer answers here, so do not wait for a reply.
+    publish = nats_service.NatsService._publish
+    monkeypatch.setattr(
+        nats_service.NatsService, "_publish", staticmethod(lambda **kwargs: publish(**kwargs, reply_timeout=0.01))
+    )
+
+    with app.app_context():
+        nats_service.NatsService.publish_event(
+            authenticated=AuthenticatedKey(tenant_id="t1", key_id="abc123", created_by="owner", scope=None),
+            tenant_slug="acme", process_identifier="g/p", payload={}, business_key=business_key,
+        )
+
+    [event] = fake.sent
+    assert event.get("business_key") == business_key
+    assert ("business_key" in event) == (business_key is not None)
+    assert NatsTokenService.verify_trigger(event)

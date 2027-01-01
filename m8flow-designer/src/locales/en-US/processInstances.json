@@ -5,6 +5,7 @@
   "loadTasksError": "Failed to load tasks",
   "fields": {
     "id": "ID",
+    "businessKey": "Business key",
     "started": "Started",
     "startedBy": "Started by",
     "task": "Task",
@@ -27,7 +28,7 @@
     "notStarted": "Not Started"
   },
   "list": {
-    "searchPlaceholder": "Search by process model",
+    "searchPlaceholder": "Search by model or business key",
     "searchLabel": "Search process instances",
     "resultCount_one": "{{count}} instance",
     "resultCount_other": "{{count}} instances",

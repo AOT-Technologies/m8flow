@@ -45,6 +45,7 @@ class NatsService:
         stream_name: str | None = None,
         reply_timeout: float = 30.0,
         event_id: str | None = None,
+        business_key: str | None = None,
     ) -> dict:
         if NATS is None:
             raise ApiError(
@@ -73,6 +74,8 @@ class NatsService:
             # Signed with the rest, so the consumer can refuse a replayed copy.
             "issued_at": int(time.time()),
         }
+        if business_key is not None:
+            event_data["business_key"] = business_key
         # The raw key was authenticated at the HTTP edge and never enters the broker; the
         # consumer trusts this event because of the signature.
         event_data["signature"] = NatsTokenService.sign_trigger(event_data)
@@ -214,7 +217,8 @@ class NatsService:
         tenant_slug: str,
         process_identifier: str,
         payload: dict,
-        stream_name: str | None = None
+        stream_name: str | None = None,
+        business_key: str | None = None,
     ) -> dict:
         """Synchronous wrapper to publish event to NATS.
 
@@ -244,6 +248,7 @@ class NatsService:
             api_key_id=authenticated.key_id,
             stream_name=stream_name,
             event_id=event_id,
+            business_key=business_key,
         )
         try:
             return cls._run_coroutine(coro)

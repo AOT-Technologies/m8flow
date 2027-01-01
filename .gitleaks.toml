@@ -100,6 +100,8 @@ regexes = [
   # i18n label keys in ApiKeysPage.tsx.
   '''^apiKeys\.expiry\.days30$''',
   '''^apiKeys\.expiry\.days90$''',
+  # Expected signature of a made-up trigger event in test_nats_token_service.py.
+  '''^58960d068257bee55ba4229632a03ccb5f8aa4841ce1da09788546f3613dea50$''',
   # Host port and database name in the Keycloak database URL in sample.env.
   '''^5432/keycloak$''',
 ]

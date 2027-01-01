@@ -38,6 +38,8 @@ KNOWN_DIFFERENCES = {
     ("remove_index", "process_instance_event", ("m8f_tenant_id", "process_instance_id", "task_guid")),
     # Host migration adds the tenant-scoped process run statistics index.
     ("remove_index", "process_instance", ("m8f_tenant_id", "process_model_identifier", "started_at")),
+    # Host migration adds the index behind the host's search by business key.
+    ("remove_index", "process_instance", ("m8f_tenant_id", "business_key")),
     # Host and core name the same unique process GUID constraint differently.
     ("remove_constraint", "bpmn_process", ("guid",)),
     ("add_constraint", "bpmn_process", ("guid",)),
@@ -236,7 +238,7 @@ def test_upgrade_from_data_store_revision_and_back(admin_engine, migrated_databa
         with engine.begin() as connection:
             inspector = sa.inspect(connection)
             assert _CORE_RELEASE_TABLES | _TASK_SEARCH_TABLES <= set(inspector.get_table_names())
-            assert connection.scalars(stamp).all() == ["process_instance_cancellation"]
+            assert connection.scalars(stamp).all() == ["process_instance_business_key"]
             assert "claimed_at" in {column["name"] for column in inspector.get_columns("work_item")}
             assert "assignment" in {column["name"] for column in inspector.get_columns("process_instance_event")}
             assert {index["name"] for index in inspector.get_indexes("task_retry_attempt")} == {

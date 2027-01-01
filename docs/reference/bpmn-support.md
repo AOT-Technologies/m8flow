@@ -100,7 +100,7 @@ deadline alone does not select the timer branch. If the timer is consumed first,
 later signal delivery cannot change the winner. Scheduler and signal delivery
 processing order therefore determines which outcome appears in the task inbox.
 
-M8Flow uses `m8flow-core==1.1.0b19`, which includes the
+M8Flow uses `m8flow-core==1.1.0b20`, which includes the
 [event-based gateway fixes](https://github.com/AOT-Technologies/m8flow-core/pull/70).
 
 Download the [importable signal/timer template ZIP](../examples/signal-timer-event-gateway-template.zip)
@@ -416,6 +416,14 @@ Several task types take m8flow-specific settings in the properties panel:
 - **Business rule task.** Evaluates a DMN decision table stored in the same
   process model. A model can have several DMN files, and a DMN file several
   decisions; each decision id must be defined in only one file.
+
+### Read the business key
+
+Script tasks, conditions, and service task parameters can read the instance's
+[business key](http-api.md#business-keys) as `business_key`, for example
+`business_key + "-ChargeCard"`. It's `None` when the instance was started without
+a key. A script can't change the key. If the process has a variable of its own
+called `business_key`, an instance with a key reads the key instead.
 
 ## Files in a process model
 

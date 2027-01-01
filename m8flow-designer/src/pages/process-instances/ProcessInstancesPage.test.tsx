@@ -181,6 +181,32 @@ describe('ProcessInstancesPage', () => {
     expect(screen.queryByText('Started by me')).not.toBeInTheDocument();
   });
 
+  it('shows the business key column only when a row on the page has a key', async () => {
+    const longKey = 'ORD-'.padEnd(255, '9');
+    stubFetch({
+      results: [
+        mockInstance({ id: 1, businessKey: 'ORD-1001' }),
+        mockInstance({ id: 2, businessKey: longKey }),
+        mockInstance({ id: 3, businessKey: null }),
+      ],
+      pagination: { count: 3, total: 3, pages: 1 },
+    });
+    const { unmount } = renderWithOutlet({ scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false });
+
+    expect(await screen.findByText('ORD-1001')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Business key' })).toBeInTheDocument();
+    // The extra column needs the room of an empty Involvement column.
+    expect(screen.queryByRole('columnheader', { name: 'Involvement' })).not.toBeInTheDocument();
+    // A long key is cut off in its column and readable on hover.
+    expect(screen.getByText(longKey)).toHaveAttribute('title', longKey);
+    unmount();
+
+    stubFetch({ results: [mockInstance({ businessKey: null })], pagination: { count: 1, total: 1, pages: 1 } });
+    renderWithOutlet({ scopedTenantId: 't1', selectedTenantId: 't1', isSuperAdmin: false });
+    await screen.findByText('Invoice Approval');
+    expect(screen.queryByRole('columnheader', { name: 'Business key' })).not.toBeInTheDocument();
+  });
+
   it('fetches and renders instances for a concrete tenant', async () => {
     const fetchMock = stubFetch({ results: [mockInstance()], pagination: { count: 1, total: 1, pages: 1 } });
 

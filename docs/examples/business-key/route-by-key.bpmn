@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="business_key_route_by_key_definitions" targetNamespace="urn:m8flow:examples:business-key">
+  <bpmn:process id="business_key_route_by_key" name="Route by key" isExecutable="true">
+    <bpmn:startEvent id="OrderReceived" name="Order received" />
+    <bpmn:exclusiveGateway id="IsVip" name="VIP order?" default="IsVip_to_NormalOrder" />
+    <bpmn:userTask id="VipOrder" name="Handle VIP order" />
+    <bpmn:userTask id="NormalOrder" name="Handle normal order" />
+    <bpmn:endEvent id="OrderDone" name="Order done" />
+    <bpmn:sequenceFlow id="OrderReceived_to_IsVip" sourceRef="OrderReceived" targetRef="IsVip" />
+    <bpmn:sequenceFlow id="IsVip_to_VipOrder" sourceRef="IsVip" targetRef="VipOrder">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">business_key is not None and business_key.startswith("VIP-")</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="IsVip_to_NormalOrder" sourceRef="IsVip" targetRef="NormalOrder" />
+    <bpmn:sequenceFlow id="VipOrder_to_OrderDone" sourceRef="VipOrder" targetRef="OrderDone" />
+    <bpmn:sequenceFlow id="NormalOrder_to_OrderDone" sourceRef="NormalOrder" targetRef="OrderDone" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="business_key_route_by_key_diagram">
+    <bpmndi:BPMNPlane id="business_key_route_by_key_plane" bpmnElement="business_key_route_by_key">
+      <bpmndi:BPMNShape id="OrderReceived_di" bpmnElement="OrderReceived"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="IsVip_di" bpmnElement="IsVip"><dc:Bounds x="275" y="135" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="VipOrder_di" bpmnElement="VipOrder"><dc:Bounds x="400" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NormalOrder_di" bpmnElement="NormalOrder"><dc:Bounds x="400" y="250" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OrderDone_di" bpmnElement="OrderDone"><dc:Bounds x="582" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="OrderReceived_to_IsVip_di" bpmnElement="OrderReceived_to_IsVip"><di:waypoint x="198" y="160" /><di:waypoint x="275" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="IsVip_to_VipOrder_di" bpmnElement="IsVip_to_VipOrder"><di:waypoint x="325" y="160" /><di:waypoint x="400" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="IsVip_to_NormalOrder_di" bpmnElement="IsVip_to_NormalOrder"><di:waypoint x="300" y="185" /><di:waypoint x="300" y="290" /><di:waypoint x="400" y="290" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="VipOrder_to_OrderDone_di" bpmnElement="VipOrder_to_OrderDone"><di:waypoint x="500" y="160" /><di:waypoint x="582" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="NormalOrder_to_OrderDone_di" bpmnElement="NormalOrder_to_OrderDone"><di:waypoint x="500" y="290" /><di:waypoint x="600" y="290" /><di:waypoint x="600" y="178" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
