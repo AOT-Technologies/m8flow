@@ -4,7 +4,7 @@
 
 """Read the decisions a DMN document defines and the ones a BPMN document calls.
 
-Pure XML helpers with no host imports, so catalog modules can list decisions
+No host imports, so catalog modules can list decisions
 without importing :mod:`m8flow_backend.catalog.decisions`, which imports them.
 """
 
@@ -13,6 +13,14 @@ from __future__ import annotations
 from typing import Any
 
 from defusedxml import ElementTree as SafeElementTree
+from m8flow_core import api
+
+
+def supported() -> bool:
+    """Whether the installed m8flow-core accepts decision sources."""
+    return hasattr(api, "set_default_decision_source_resolver") and hasattr(
+        api, "DecisionSource"
+    )
 
 
 def _local_name(tag: Any) -> str:

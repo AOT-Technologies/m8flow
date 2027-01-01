@@ -20,8 +20,8 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from m8flow_backend import catalog
-from m8flow_backend.catalog import decisions, dmn_references, versions
-from m8flow_backend.catalog.dmn_decisions import decision_ids, decision_summaries
+from m8flow_backend.catalog import dmn_references, versions
+from m8flow_backend.catalog.dmn_decisions import decision_ids, decision_summaries, supported
 from m8flow_backend.errors import ApiError
 from m8flow_backend.models.dmn_library import DmnLibraryEntry, DmnLibraryVersion
 from m8flow_backend.models.process_model_version import ProcessModelRelease, ProcessModelState
@@ -262,7 +262,7 @@ def release_contents(session: Session, model: ProcessModelState) -> dict[str, An
         files[name] = versions.encode_file(xml)
     if not documents:
         return model.working
-    if not decisions.supported():
+    if not supported():
         raise ApiError("invalid_process_model", "The installed m8flow-core does not support library decisions.", 422)
     return {**model.working, "files": files, dmn_references.CONTENTS_KEY: documents}
 

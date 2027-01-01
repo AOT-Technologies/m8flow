@@ -35,6 +35,7 @@ from m8flow_backend.catalog.dmn_decisions import (
     called_decision_ids,
     decision_ids,
     decision_summaries,
+    supported,
 )
 from m8flow_backend.errors import ApiError
 
@@ -48,13 +49,6 @@ _cache_lock = threading.Lock()
 
 class DecisionSourceError(ValueError):
     """The model's DMN files can't supply a called decision unambiguously."""
-
-
-def supported() -> bool:
-    """Whether the installed m8flow-core accepts decision sources."""
-    return hasattr(api, "set_default_decision_source_resolver") and hasattr(
-        api, "DecisionSource"
-    )
 
 
 def install_resolver_at_boot() -> bool:
