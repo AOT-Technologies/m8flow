@@ -236,10 +236,41 @@ and outcome. An outcome of workflow_error means the message was committed
 and a later workflow step failed. Use the process instance's retry operation
 to recover from that failure.
 
-Missing or invalid request fields return 400. A 404 means no eligible catch
-matches, and the sender can retry with the same delivery ID. Multiple matches
-or changing the inputs of a committed delivery ID return 409. Identical
-retries return the original receipt.
+Intermediate message catches, message boundary events and message event
+sub-process starts can leave out the correlation key. The sender then names the
+instance with `processInstanceId`:
+
+```json
+{
+  "messageName": "Certificat Reçu",
+  "deliveryId": "sa2-cert-A102-001",
+  "processInstanceId": 32,
+  "payload": {"certificateNo": "C-889"}
+}
+```
+
+For a catch inside a called process, send the parent instance's ID. The message
+name alone still works for a Receive Task without a key, as long as only one is
+waiting.
+
+The whole payload goes into the `spiffworkflow:messageVariable` of the event or
+its message. Without one, the process continues and the payload is discarded.
+The API sets no size limit for the payload, but the proxy in front of it does.
+The bundled Designer proxy keeps nginx's default of 1 MB and answers larger
+requests with 413.
+
+A failed request changes nothing, and the sender can retry it with the same
+delivery ID. Identical retries of a delivered message return the original
+receipt.
+
+| Status | `error_code` | Cause |
+|---|---|---|
+| 400 | `validation_error` or a request validation error | A field is missing or invalid, or the message needs `processInstanceId` |
+| 403 | | The caller lacks the `message.correlate` permission |
+| 404 | `not_found` | No waiting catch matches. The instance doesn't exist in the active tenant, or `processDefinitionId`, `collaborationCorrelationKey` or the key values don't match it |
+| 409 | `invalid_state` | The instance named by `processInstanceId` is suspended, in error, ended, or not waiting for this message. Messages are not held for a catch that is reached later |
+| 409 | `ambiguous_message_correlation` | More than one waiting catch matches |
+| 409 | `message_delivery_conflict` | The delivery ID was already used with other inputs |
 
 
 ## Process model facts

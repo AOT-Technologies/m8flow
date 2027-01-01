@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="message_film_tax_request_definitions" targetNamespace="urn:m8flow:examples:message-catches">
+  <bpmn:message id="Certificate" name="Certificat reçu"><bpmn:extensionElements><spiffworkflow:messageVariable>certificate</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:message id="Fees" name="Honoraires reçus"><bpmn:extensionElements><spiffworkflow:messageVariable>fees</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:message id="Cancellation" name="Demande annulée"><bpmn:extensionElements><spiffworkflow:messageVariable>cancellation</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:process id="message_film_tax_request" name="Film tax request" isExecutable="true">
+    <bpmn:startEvent id="ProcessStarted" name="Start"></bpmn:startEvent>
+    <bpmn:subProcess id="Submit" name="Submit request">
+      <bpmn:startEvent id="SubmitStart" name="Start"></bpmn:startEvent>
+      <bpmn:intermediateCatchEvent id="WaitForCertificate" name="Wait for certificate"><bpmn:messageEventDefinition id="WaitForCertificate_message" messageRef="Certificate" /></bpmn:intermediateCatchEvent>
+      <bpmn:manualTask id="CheckCertificate" name="Check certificate"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Certificate number: {{ certificate['certificateNo'] }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+      <bpmn:endEvent id="Submitted" name="Submitted"></bpmn:endEvent>
+      <bpmn:sequenceFlow id="SubmitStart_to_WaitForCertificate" sourceRef="SubmitStart" targetRef="WaitForCertificate"></bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="WaitForCertificate_to_CheckCertificate" sourceRef="WaitForCertificate" targetRef="CheckCertificate"></bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="CheckCertificate_to_Submitted" sourceRef="CheckCertificate" targetRef="Submitted"></bpmn:sequenceFlow>
+    </bpmn:subProcess>
+    <bpmn:manualTask id="ReviewRequest" name="Review request"></bpmn:manualTask>
+    <bpmn:endEvent id="Approved" name="Approved"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="ProcessStarted_to_Submit" sourceRef="ProcessStarted" targetRef="Submit"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Submit_to_ReviewRequest" sourceRef="Submit" targetRef="ReviewRequest"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ReviewRequest_to_Approved" sourceRef="ReviewRequest" targetRef="Approved"></bpmn:sequenceFlow>
+    <bpmn:boundaryEvent id="FeesReceived" name="Fees received" attachedToRef="ReviewRequest" cancelActivity="false"><bpmn:messageEventDefinition id="FeesReceived_message" messageRef="Fees" /></bpmn:boundaryEvent>
+    <bpmn:manualTask id="RecordFees" name="Record fees"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Fees received: {{ fees['amount'] }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+    <bpmn:endEvent id="FeesRecorded" name="Fees recorded"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="FeesReceived_to_RecordFees" sourceRef="FeesReceived" targetRef="RecordFees"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="RecordFees_to_FeesRecorded" sourceRef="RecordFees" targetRef="FeesRecorded"></bpmn:sequenceFlow>
+    <bpmn:subProcess id="OnCancel" name="Cancel request" triggeredByEvent="true">
+      <bpmn:startEvent id="OnCancel_Start" name="Request cancelled" isInterrupting="true"><bpmn:messageEventDefinition id="OnCancel_Start_message" messageRef="Cancellation" /></bpmn:startEvent>
+      <bpmn:manualTask id="OnCancel_Task" name="Close request"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Request cancelled: {{ cancellation['reason'] }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+      <bpmn:endEvent id="OnCancel_End" name="Handled"></bpmn:endEvent>
+      <bpmn:sequenceFlow id="OnCancel_Start_to_OnCancel_Task" sourceRef="OnCancel_Start" targetRef="OnCancel_Task"></bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="OnCancel_Task_to_OnCancel_End" sourceRef="OnCancel_Task" targetRef="OnCancel_End"></bpmn:sequenceFlow>
+    </bpmn:subProcess>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="message_film_tax_request_diagram">
+    <bpmndi:BPMNPlane id="message_film_tax_request_plane" bpmnElement="message_film_tax_request">
+      <bpmndi:BPMNShape id="Submit_di" bpmnElement="Submit" isExpanded="true"><dc:Bounds x="260" y="60" width="420" height="200" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnCancel_di" bpmnElement="OnCancel" isExpanded="true"><dc:Bounds x="260" y="320" width="380" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProcessStarted_di" bpmnElement="ProcessStarted"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubmitStart_di" bpmnElement="SubmitStart"><dc:Bounds x="282" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WaitForCertificate_di" bpmnElement="WaitForCertificate"><dc:Bounds x="382" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckCertificate_di" bpmnElement="CheckCertificate"><dc:Bounds x="470" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Submitted_di" bpmnElement="Submitted"><dc:Bounds x="612" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewRequest_di" bpmnElement="ReviewRequest"><dc:Bounds x="750" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Approved_di" bpmnElement="Approved"><dc:Bounds x="932" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FeesReceived_di" bpmnElement="FeesReceived"><dc:Bounds x="807" y="182" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordFees_di" bpmnElement="RecordFees"><dc:Bounds x="910" y="260" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FeesRecorded_di" bpmnElement="FeesRecorded"><dc:Bounds x="1072" y="282" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnCancel_Start_di" bpmnElement="OnCancel_Start"><dc:Bounds x="292" y="382" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnCancel_Task_di" bpmnElement="OnCancel_Task"><dc:Bounds x="390" y="360" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnCancel_End_di" bpmnElement="OnCancel_End"><dc:Bounds x="562" y="382" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SubmitStart_to_WaitForCertificate_di" bpmnElement="SubmitStart_to_WaitForCertificate"><di:waypoint x="318" y="160" /><di:waypoint x="382" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="WaitForCertificate_to_CheckCertificate_di" bpmnElement="WaitForCertificate_to_CheckCertificate"><di:waypoint x="418" y="160" /><di:waypoint x="470" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckCertificate_to_Submitted_di" bpmnElement="CheckCertificate_to_Submitted"><di:waypoint x="570" y="160" /><di:waypoint x="612" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProcessStarted_to_Submit_di" bpmnElement="ProcessStarted_to_Submit"><di:waypoint x="198" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Submit_to_ReviewRequest_di" bpmnElement="Submit_to_ReviewRequest"><di:waypoint x="680" y="160" /><di:waypoint x="750" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRequest_to_Approved_di" bpmnElement="ReviewRequest_to_Approved"><di:waypoint x="850" y="160" /><di:waypoint x="932" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FeesReceived_to_RecordFees_di" bpmnElement="FeesReceived_to_RecordFees"><di:waypoint x="825" y="218" /><di:waypoint x="825" y="300" /><di:waypoint x="910" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RecordFees_to_FeesRecorded_di" bpmnElement="RecordFees_to_FeesRecorded"><di:waypoint x="1010" y="300" /><di:waypoint x="1072" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OnCancel_Start_to_OnCancel_Task_di" bpmnElement="OnCancel_Start_to_OnCancel_Task"><di:waypoint x="328" y="400" /><di:waypoint x="390" y="400" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OnCancel_Task_to_OnCancel_End_di" bpmnElement="OnCancel_Task_to_OnCancel_End"><di:waypoint x="490" y="400" /><di:waypoint x="562" y="400" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

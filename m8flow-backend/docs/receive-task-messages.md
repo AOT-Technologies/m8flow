@@ -16,7 +16,9 @@ The regression fixtures preserve the supplied examples:
   complete, with `order_status` set to `Paid` and `paid_amount` set to 300.
 
 Delivery selects exactly one waiting task in the active tenant. No match returns
-404; multiple matches return 409. For an uncorrelated message, use the existing
+404; multiple matches return 409. If the request names a `processInstanceId` and
+that instance is suspended, in error, ended, or not waiting for the message, it
+returns 409. For an uncorrelated message, use the existing
 `processInstanceId` or `processDefinitionId` selectors to narrow the lookup.
 Identical retries reuse the committed receipt. A changed request using the same
 delivery ID returns 409. Messages arriving before the task waits are not buffered.

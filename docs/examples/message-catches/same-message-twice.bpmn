@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="message_same_message_twice_definitions" targetNamespace="urn:m8flow:examples:message-catches">
+  <bpmn:message id="Certificate" name="Certificat reçu"><bpmn:extensionElements><spiffworkflow:messageVariable>certificate</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:process id="message_same_message_twice" name="Same message twice" isExecutable="true">
+    <bpmn:startEvent id="ProcessStarted" name="Start"></bpmn:startEvent>
+    <bpmn:parallelGateway id="Split" name=""></bpmn:parallelGateway>
+    <bpmn:intermediateCatchEvent id="FirstCertificate" name="First certificate"><bpmn:messageEventDefinition id="FirstCertificate_message" messageRef="Certificate" /></bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="SecondCertificate" name="Second certificate"><bpmn:messageEventDefinition id="SecondCertificate_message" messageRef="Certificate" /></bpmn:intermediateCatchEvent>
+    <bpmn:parallelGateway id="Join" name=""></bpmn:parallelGateway>
+    <bpmn:endEvent id="Done" name="Done"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="ProcessStarted_to_Split" sourceRef="ProcessStarted" targetRef="Split"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Split_to_FirstCertificate" sourceRef="Split" targetRef="FirstCertificate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="FirstCertificate_to_Join" sourceRef="FirstCertificate" targetRef="Join"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Join_to_Done" sourceRef="Join" targetRef="Done"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Split_to_SecondCertificate" sourceRef="Split" targetRef="SecondCertificate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="SecondCertificate_to_Join" sourceRef="SecondCertificate" targetRef="Join"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="message_same_message_twice_diagram">
+    <bpmndi:BPMNPlane id="message_same_message_twice_plane" bpmnElement="message_same_message_twice">
+      <bpmndi:BPMNShape id="ProcessStarted_di" bpmnElement="ProcessStarted"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_di" bpmnElement="Split"><dc:Bounds x="255" y="135" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FirstCertificate_di" bpmnElement="FirstCertificate"><dc:Bounds x="372" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SecondCertificate_di" bpmnElement="SecondCertificate"><dc:Bounds x="372" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Join_di" bpmnElement="Join"><dc:Bounds x="475" y="135" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done"><dc:Bounds x="582" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ProcessStarted_to_Split_di" bpmnElement="ProcessStarted_to_Split"><di:waypoint x="198" y="160" /><di:waypoint x="255" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Split_to_FirstCertificate_di" bpmnElement="Split_to_FirstCertificate"><di:waypoint x="305" y="160" /><di:waypoint x="372" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FirstCertificate_to_Join_di" bpmnElement="FirstCertificate_to_Join"><di:waypoint x="408" y="160" /><di:waypoint x="475" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Join_to_Done_di" bpmnElement="Join_to_Done"><di:waypoint x="525" y="160" /><di:waypoint x="582" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Split_to_SecondCertificate_di" bpmnElement="Split_to_SecondCertificate"><di:waypoint x="280" y="185" /><di:waypoint x="280" y="280" /><di:waypoint x="372" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SecondCertificate_to_Join_di" bpmnElement="SecondCertificate_to_Join"><di:waypoint x="408" y="280" /><di:waypoint x="500" y="280" /><di:waypoint x="500" y="185" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
