@@ -39,6 +39,51 @@ def test_external_message_catch_after_event_gateway_is_accepted():
     _reject_unsupported_constructs(EVENT_GATEWAY_SAMPLE.read_text(encoding="utf-8"))
 
 
+@pytest.mark.parametrize(("attributes", "kind"), [
+    ('instantiate="true"', "an instantiating"),
+    ('instantiate=" 1 "', "an instantiating"),
+    ('eventGatewayType="Parallel"', "a parallel"),
+    ('instantiate="true" eventGatewayType="Parallel"', "a parallel"),
+])
+def test_unsupported_event_gateway_types_are_named_on_save(attributes, kind):
+    sample = EVENT_GATEWAY_SAMPLE.read_text(encoding="utf-8")
+    xml = sample.replace("<bpmn:eventBasedGateway ", f"<bpmn:eventBasedGateway {attributes} ")
+    assert xml != sample
+    with pytest.raises(ApiError, match=f"is {kind} event-based gateway, which is not supported") as error:
+        _reject_unsupported_constructs(xml)
+    assert error.value.error_code == "unsupported_bpmn"
+    assert error.value.status_code == 400
+
+
+def test_event_gateway_type_is_reported_before_message_problems():
+    xml = (
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        '<message id="order" name="order"/><process id="process" isExecutable="true">'
+        '<eventBasedGateway id="wait" instantiate="true"/><intermediateCatchEvent id="catch">'
+        '<messageEventDefinition messageRef="order"/></intermediateCatchEvent>'
+        '<sequenceFlow id="flow" sourceRef="wait" targetRef="catch"/></process></definitions>'
+    )
+    with pytest.raises(ApiError, match="'wait' is an instantiating event-based gateway"):
+        _reject_unsupported_constructs(xml)
+
+
+@pytest.mark.parametrize("attributes", ['instantiate="false"', 'instantiate="0"', 'eventGatewayType="Exclusive"'])
+def test_explicitly_exclusive_event_gateway_is_accepted(attributes):
+    _reject_unsupported_constructs(
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<process id="process"><eventBasedGateway id="wait" {attributes}/></process></definitions>'
+    )
+
+
+@pytest.mark.parametrize("attributes", ['instantiate="true"', 'eventGatewayType="Parallel"'])
+def test_event_gateway_type_rule_leaves_existing_releases_alone(attributes):
+    _reject_unsupported_constructs(
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+        f'<process id="process"><eventBasedGateway id="wait" {attributes}/></process></definitions>',
+        authoring=False,
+    )
+
+
 def test_receive_task_after_event_gateway_is_rejected():
     xml = EVENT_GATEWAY_SAMPLE.read_text(encoding="utf-8")
     start = xml.index('<bpmn:intermediateCatchEvent id="Catch_payment"')

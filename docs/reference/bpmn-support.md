@@ -126,6 +126,11 @@ models are still rejected on save with `unsupported_bpmn`:
 - a message catch after the gateway in a model with several executable pools,
   unless a message flow from another pool targets it
 
+Instantiating event-based gateways (`instantiate="true"`, the gateway starts the
+process) and parallel ones (`eventGatewayType="Parallel"`, all events are needed)
+are not supported. Saving, importing or publishing one is rejected with
+`unsupported_bpmn` and a message naming the gateway and its type.
+
 If timer processing is delayed, a signal published after the timer deadline can
 still win when delivered before the runtime consumes the timer. An overdue
 deadline alone does not select the timer branch. If the timer is consumed first,

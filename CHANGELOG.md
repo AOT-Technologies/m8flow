@@ -22,7 +22,7 @@ after you upgrade.
 
 ### Added
 
-* An exclusive event-based gateway can wait for an external message, next to a timer, a signal or another message. The first event decides the path and the others are cancelled. Saving such a model used to fail with `unsupported_bpmn`. Send the message with `POST /v1.0/m8flow/messages/correlate`; see [event races](docs/reference/bpmn-support.md#event-races-after-event-based-gateways).
+* An exclusive event-based gateway can wait for an external message, next to a timer, a signal or another message. The first event decides the path and the others are cancelled. Saving such a model used to fail with `unsupported_bpmn`. Send the message with `POST /v1.0/m8flow/messages/correlate`; see [event races](docs/reference/bpmn-support.md#event-races-after-event-based-gateways). Gateways that start the process (instantiating) or wait for all events (parallel) are still refused on save, now with a message naming the gateway type.
 
 * Process instance cancel: `POST /v1.0/m8flow/process-instances/<instance-id>/cancel` runs the compensation handlers of the instance's completed work, newest first, then ends it with the new `cancelled` status (`cancelling` while a handler waits). An optional reason is stored and shown on the instance's events. The new `process.cancel` permission goes to `tenant-admin` and `editor`, like terminate; the migration adds the `m8flow_process_instance_cancellation` table, and existing tenants get the grant at their next permission sync. `has_failed_cancel` on the instance detail and list, also a list filter, reports a cancel that is incomplete because a handler failed.
 
