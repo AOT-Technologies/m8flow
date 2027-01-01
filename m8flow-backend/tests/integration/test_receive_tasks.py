@@ -172,7 +172,8 @@ def test_mixed_receive_tasks_deliver_independently_over_http():
             assert session.get(ProcessInstanceModel, first).status == "waiting"
 
         wrong_instance = client.post(ROUTE, headers=headers, json={**verification, "processInstanceId": first})
-        assert wrong_instance.status_code == 404, wrong_instance.text
+        assert wrong_instance.status_code == 409, wrong_instance.text
+        assert wrong_instance.json()["error_code"] == "invalid_state"
         verified = client.post(ROUTE, headers=headers, json=verification)
         assert verified.status_code == 200, verified.text
         assert verified.json()["processInstanceId"] == target

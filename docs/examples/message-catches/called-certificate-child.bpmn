@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="message_called_certificate_child_definitions" targetNamespace="urn:m8flow:examples:message-catches">
+  <bpmn:message id="Certificate" name="Certificat reçu"><bpmn:extensionElements><spiffworkflow:messageVariable>certificate</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:process id="message_called_certificate_child" name="Called certificate (child)" isExecutable="true">
+    <bpmn:startEvent id="ProcessStarted" name="Start"></bpmn:startEvent>
+    <bpmn:intermediateCatchEvent id="WaitForCertificate" name="Wait for certificate"><bpmn:messageEventDefinition id="WaitForCertificate_message" messageRef="Certificate" /></bpmn:intermediateCatchEvent>
+    <bpmn:manualTask id="CheckCertificate" name="Check certificate"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Certificate number: {{ certificate['certificateNo'] }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+    <bpmn:endEvent id="Done" name="Done"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="ProcessStarted_to_WaitForCertificate" sourceRef="ProcessStarted" targetRef="WaitForCertificate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="WaitForCertificate_to_CheckCertificate" sourceRef="WaitForCertificate" targetRef="CheckCertificate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="CheckCertificate_to_Done" sourceRef="CheckCertificate" targetRef="Done"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="message_called_certificate_child_diagram">
+    <bpmndi:BPMNPlane id="message_called_certificate_child_plane" bpmnElement="message_called_certificate_child">
+      <bpmndi:BPMNShape id="ProcessStarted_di" bpmnElement="ProcessStarted"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WaitForCertificate_di" bpmnElement="WaitForCertificate"><dc:Bounds x="272" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckCertificate_di" bpmnElement="CheckCertificate"><dc:Bounds x="380" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done"><dc:Bounds x="552" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ProcessStarted_to_WaitForCertificate_di" bpmnElement="ProcessStarted_to_WaitForCertificate"><di:waypoint x="198" y="160" /><di:waypoint x="272" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="WaitForCertificate_to_CheckCertificate_di" bpmnElement="WaitForCertificate_to_CheckCertificate"><di:waypoint x="308" y="160" /><di:waypoint x="380" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CheckCertificate_to_Done_di" bpmnElement="CheckCertificate_to_Done"><di:waypoint x="480" y="160" /><di:waypoint x="552" y="160" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

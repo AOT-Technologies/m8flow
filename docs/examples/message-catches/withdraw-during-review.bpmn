@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="message_withdraw_during_review_definitions" targetNamespace="urn:m8flow:examples:message-catches">
+  <bpmn:message id="Cancellation" name="Demande annulée"><bpmn:extensionElements><spiffworkflow:messageVariable>cancellation</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:process id="message_withdraw_during_review" name="Withdraw during review" isExecutable="true">
+    <bpmn:startEvent id="ProcessStarted" name="Start"></bpmn:startEvent>
+    <bpmn:manualTask id="ReviewRequest" name="Review request"></bpmn:manualTask>
+    <bpmn:endEvent id="Reviewed" name="Reviewed"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="ProcessStarted_to_ReviewRequest" sourceRef="ProcessStarted" targetRef="ReviewRequest"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ReviewRequest_to_Reviewed" sourceRef="ReviewRequest" targetRef="Reviewed"></bpmn:sequenceFlow>
+    <bpmn:boundaryEvent id="MessageReceived" name="Request cancelled" attachedToRef="ReviewRequest" cancelActivity="true"><bpmn:messageEventDefinition id="MessageReceived_message" messageRef="Cancellation" /></bpmn:boundaryEvent>
+    <bpmn:manualTask id="HandleMessage" name="Close request"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Request cancelled: {{ cancellation['reason'] }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+    <bpmn:endEvent id="Handled" name="Handled"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="MessageReceived_to_HandleMessage" sourceRef="MessageReceived" targetRef="HandleMessage"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="HandleMessage_to_Handled" sourceRef="HandleMessage" targetRef="Handled"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="message_withdraw_during_review_diagram">
+    <bpmndi:BPMNPlane id="message_withdraw_during_review_plane" bpmnElement="message_withdraw_during_review">
+      <bpmndi:BPMNShape id="ProcessStarted_di" bpmnElement="ProcessStarted"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewRequest_di" bpmnElement="ReviewRequest"><dc:Bounds x="260" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Reviewed_di" bpmnElement="Reviewed"><dc:Bounds x="442" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="MessageReceived_di" bpmnElement="MessageReceived"><dc:Bounds x="317" y="182" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="HandleMessage_di" bpmnElement="HandleMessage"><dc:Bounds x="420" y="260" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Handled_di" bpmnElement="Handled"><dc:Bounds x="592" y="282" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ProcessStarted_to_ReviewRequest_di" bpmnElement="ProcessStarted_to_ReviewRequest"><di:waypoint x="198" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRequest_to_Reviewed_di" bpmnElement="ReviewRequest_to_Reviewed"><di:waypoint x="360" y="160" /><di:waypoint x="442" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageReceived_to_HandleMessage_di" bpmnElement="MessageReceived_to_HandleMessage"><di:waypoint x="335" y="218" /><di:waypoint x="335" y="300" /><di:waypoint x="420" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="HandleMessage_to_Handled_di" bpmnElement="HandleMessage_to_Handled"><di:waypoint x="520" y="300" /><di:waypoint x="592" y="300" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

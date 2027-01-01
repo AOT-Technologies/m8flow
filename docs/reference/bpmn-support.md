@@ -11,12 +11,12 @@ file contains one of the following constructs, the save fails with the
 
 | Construct | BPMN element |
 |---|---|
-| Unsupported Message Event forms | Message events outside the supported collaboration routes and externally correlated catches described below |
+| Unsupported Message Event forms | Message events outside the supported collaboration routes and the external catches described below |
 | Conversations | `conversation`, `subConversation`, `callConversation`, `globalConversation`, `conversationLink`, `conversationAssociation`. These are modeling-only and nothing runs them. Put correlation keys directly on the `collaboration`. |
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
-| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the correlation and routing requirements below, or an inline compensation handler as described below. |
+| Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the message and routing requirements below, or an inline compensation handler as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
 start from an error, escalation or signal event, and non-interrupting timer event
@@ -144,10 +144,27 @@ See [Verify Signal Start Events](../examples/signal-starts/README.md) for import
 
 ### Intermediate Message Catch Events
 
-Use a named BPMN message and a complete correlation key with retrieval paths
-for the incoming JSON and bindings for the waiting workflow. The same key can
-contain several properties. Each accepted delivery advances one matching wait.
+Use a named BPMN message. To select the instance by business data, add a
+complete correlation key with retrieval paths for the incoming JSON and bindings
+for the waiting workflow. The same key can contain several properties. Each
+accepted delivery advances one matching wait.
+
+In a model with one executable process, an intermediate catch, a message
+boundary event or a message event sub-process start can also have no key, as in
+most Camunda 7 models. The sender then has to name the instance with
+`processInstanceId`. A key that is only partly declared is refused on save, and
+so is a message event without a message.
+
+Only one wait for a message can be open in an instance. Give parallel branches,
+or an event sub-process start and a catch, different message names. Iterations
+of a multi-instance activity that wait for the same message need a correlation
+key. Otherwise the delivery fails with 409 and nothing moves.
+
+Set a `messageVariable` on the event or its message to read the payload in the
+process. Without one the payload is discarded.
+
 See [the HTTP correlation endpoint](http-api.md#external-bpmn-message-delivery).
+See [Try the message catch samples](../examples/message-catches/README.md) for importable examples.
 
 ### Collaboration correlation
 

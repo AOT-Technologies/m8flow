@@ -30,7 +30,11 @@ after you upgrade.
 
 * Clicking a failed task on the process instance diagram, or the event that caught its error, shows the error code, message, failed task and time. The response body is included only for users who may see task data, with the secret values m8flow knows removed.
 
+* Message catches, message boundary events and message event sub-processes no longer need a correlation key, so Camunda 7 models that leave it out can be saved. The sender names the instance with `processInstanceId` in `POST /v1.0/m8flow/messages/correlate`; the message name alone returns 400. A message event without a message is refused on save, with its name. See [the HTTP endpoint](docs/reference/http-api.md#external-bpmn-message-delivery).
+
 ### Changed
+
+* `POST /v1.0/m8flow/messages/correlate` with a `processInstanceId` now returns 409 `invalid_state` instead of 404 when that instance is suspended, in error, ended, or not waiting for the message. This also applies to Receive Tasks and catches with a correlation key. Check clients that retry on 404. An instance that doesn't exist in the tenant still returns 404.
 
 * **Check processes that receive numbers or booleans as text.** Values from forms, external form pages and events now keep the type and length they were sent with. Text such as `"1500"` or `"false"` used to become a number or a boolean; it now stays text. A condition like `amount > 1000` then fails, `level == 2` no longer matches, and `approved` is true for the text `"false"`. Send real numbers and booleans, or convert them in a script. Values that are not valid JSON numbers, such as `NaN`, are refused.
 

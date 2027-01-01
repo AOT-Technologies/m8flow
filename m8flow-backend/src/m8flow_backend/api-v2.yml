@@ -2812,6 +2812,12 @@ paths:
   /messages/correlate:
     post:
       summary: Deliver an external BPMN message
+      description: >-
+        Delivers the message to exactly one waiting catch. Intermediate catches,
+        message boundary events and message event sub-process starts without a
+        correlation key need processInstanceId. The whole payload goes into the
+        event's messageVariable; without one it is discarded. A request that
+        fails leaves the deliveryId free to retry.
       operationId: m8flow_backend.routes.messages_controller.correlate_message
       tags:
         - ProcessInstances
@@ -2843,6 +2849,10 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 2147483647
+                  description: >-
+                    Target instance. Required for message events without a
+                    correlation key. For a wait inside a called process, send
+                    the parent instance's ID.
                 collaborationCorrelationKey:
                   type: string
                   minLength: 1
@@ -2871,15 +2881,18 @@ paths:
                     type: string
                     enum: [delivered, workflow_error]
         "400":
-          description: Invalid message, payload, or target selector
+          description: Invalid message, payload, or target selector, or a message that needs processInstanceId
         "401":
           description: Authentication required
         "403":
           description: Caller lacks the tenant's message correlation permission
         "404":
-          description: No matching waiting subscription
+          description: No matching waiting subscription, or the instance does not exist in the active tenant
         "409":
-          description: Multiple matching subscriptions or conflicting delivery ID reuse
+          description: >-
+            Multiple matching subscriptions, conflicting delivery ID reuse, or the
+            instance named by processInstanceId is suspended, in error, ended, or
+            not waiting for the message
 
   /process-instances/{process_instance_id}/suspend:
     post:

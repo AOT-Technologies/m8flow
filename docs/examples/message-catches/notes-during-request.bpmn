@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 AOT Technologies -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="message_notes_during_request_definitions" targetNamespace="urn:m8flow:examples:message-catches">
+  <bpmn:message id="Note" name="Note ajoutée"><bpmn:extensionElements><spiffworkflow:messageVariable>note</spiffworkflow:messageVariable></bpmn:extensionElements></bpmn:message>
+  <bpmn:process id="message_notes_during_request" name="Notes during request" isExecutable="true">
+    <bpmn:startEvent id="ProcessStarted" name="Start"></bpmn:startEvent>
+    <bpmn:manualTask id="PrepareRequest" name="Prepare request"></bpmn:manualTask>
+    <bpmn:manualTask id="ReviewRequest" name="Review request"></bpmn:manualTask>
+    <bpmn:endEvent id="Done" name="Done"></bpmn:endEvent>
+    <bpmn:sequenceFlow id="ProcessStarted_to_PrepareRequest" sourceRef="ProcessStarted" targetRef="PrepareRequest"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="PrepareRequest_to_ReviewRequest" sourceRef="PrepareRequest" targetRef="ReviewRequest"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ReviewRequest_to_Done" sourceRef="ReviewRequest" targetRef="Done"></bpmn:sequenceFlow>
+    <bpmn:subProcess id="OnMessage" name="Note added" triggeredByEvent="true">
+      <bpmn:startEvent id="OnMessage_Start" name="Note added" isInterrupting="false"><bpmn:messageEventDefinition id="OnMessage_Start_message" messageRef="Note" /></bpmn:startEvent>
+      <bpmn:manualTask id="OnMessage_Task" name="Read note"><bpmn:extensionElements><spiffworkflow:instructionsForEndUser>Note: {{ note['text'] }}</spiffworkflow:instructionsForEndUser></bpmn:extensionElements></bpmn:manualTask>
+      <bpmn:endEvent id="OnMessage_End" name="Handled"></bpmn:endEvent>
+      <bpmn:sequenceFlow id="OnMessage_Start_to_OnMessage_Task" sourceRef="OnMessage_Start" targetRef="OnMessage_Task"></bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="OnMessage_Task_to_OnMessage_End" sourceRef="OnMessage_Task" targetRef="OnMessage_End"></bpmn:sequenceFlow>
+    </bpmn:subProcess>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="message_notes_during_request_diagram">
+    <bpmndi:BPMNPlane id="message_notes_during_request_plane" bpmnElement="message_notes_during_request">
+      <bpmndi:BPMNShape id="OnMessage_di" bpmnElement="OnMessage" isExpanded="true"><dc:Bounds x="160" y="260" width="380" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProcessStarted_di" bpmnElement="ProcessStarted"><dc:Bounds x="162" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PrepareRequest_di" bpmnElement="PrepareRequest"><dc:Bounds x="260" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewRequest_di" bpmnElement="ReviewRequest"><dc:Bounds x="410" y="120" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done"><dc:Bounds x="582" y="142" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnMessage_Start_di" bpmnElement="OnMessage_Start"><dc:Bounds x="192" y="322" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnMessage_Task_di" bpmnElement="OnMessage_Task"><dc:Bounds x="290" y="300" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OnMessage_End_di" bpmnElement="OnMessage_End"><dc:Bounds x="462" y="322" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ProcessStarted_to_PrepareRequest_di" bpmnElement="ProcessStarted_to_PrepareRequest"><di:waypoint x="198" y="160" /><di:waypoint x="260" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PrepareRequest_to_ReviewRequest_di" bpmnElement="PrepareRequest_to_ReviewRequest"><di:waypoint x="360" y="160" /><di:waypoint x="410" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRequest_to_Done_di" bpmnElement="ReviewRequest_to_Done"><di:waypoint x="510" y="160" /><di:waypoint x="582" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OnMessage_Start_to_OnMessage_Task_di" bpmnElement="OnMessage_Start_to_OnMessage_Task"><di:waypoint x="228" y="340" /><di:waypoint x="290" y="340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="OnMessage_Task_to_OnMessage_End_di" bpmnElement="OnMessage_Task_to_OnMessage_End"><di:waypoint x="390" y="340" /><di:waypoint x="462" y="340" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
