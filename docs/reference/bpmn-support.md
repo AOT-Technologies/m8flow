@@ -311,6 +311,23 @@ Cancellation closes the Transaction's active tasks and timers. It runs undo
 handlers in reverse completion order and then follows the Cancel Boundary
 path. Normal completion follows the Transaction's ordinary outgoing flow.
 
+With an `m8flow-core` release after 1.1.0b20, a model with compensation can
+also use call activities, loops, multi-instance activities, error events and
+event subprocesses, as long as compensation doesn't have to handle them. Saving
+returns `unsupported_bpmn`, and the message names the element, when:
+
+- a call activity, loop or multi-instance activity has a compensation boundary,
+  is named by a compensation event's `activityRef`, or is an undo handler
+- a loop, multi-instance activity or event subprocess contains compensation.
+  The inline undo handler described above is allowed
+- any of these, or an error event, is inside an undo handler or inside a
+  Transaction that has a Cancel Boundary Event
+- a compensation boundary event has no undo handler
+
+A call activity without an undo handler is skipped when its scope is undone,
+and the process it calls can't use compensation. Earlier core versions reject
+these elements anywhere in a model that has compensation.
+
 If an undo handler fails, an operator with permission to manage the instance
 can select **Retry compensation** on the instance detail page after resolving
 the cause. The retry resumes the failed handler and keeps completed undo steps.

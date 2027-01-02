@@ -50,6 +50,8 @@ after you upgrade.
 
 ### Fixed
 
+* A model with compensation can also have call activities, loops, multi-instance activities, error events and event sub-processes that compensation doesn't involve. Before, one of these anywhere in the model stopped it from being saved. Where compensation would have to handle one, the error now names it, and a compensation boundary without a handler is named too. Needs an m8flow-core release after 1.1.0b20. See [BPMN support](docs/reference/bpmn-support.md#transaction-cancellation-and-compensation).
+
 * Upgrading a 2.1.1 or earlier database no longer crashes the backend on startup with `relation "task_search_configuration" does not exist`. It happened when a tenant had an unfinished process instance from before the signal registry and a published model that uses signals. The migration that registers signal starts now does its work after all the other migrations. Upgrade such a database straight to `head`: stopping at a revision in between is refused with a clear message.
 
 * Upgrading a 2.1.1 or earlier database on PostgreSQL no longer hangs or fails with `deadlock detected` when the scheduler polls or a process starts during the migrations. The migrations now wait for that work to finish before they lock any table.
