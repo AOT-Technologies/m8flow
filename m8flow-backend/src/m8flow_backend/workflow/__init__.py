@@ -3754,10 +3754,7 @@ def diagram_only_bpmn_xml(xml: str) -> str | None:
 _BPMN_MODEL_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 # Containers whose steps run in their own sub-workflow (event sub-processes are
 # `subProcess triggeredByEvent="true"`; multi-instance is a child element).
-# Not adHocSubProcess: Spiff 3's ad-hoc runtime fails as it starts
-# (`data_objects` KeyError in BpmnProcessSpec.path_complete), so it never
-# leaves steps to map.
-_EMBEDDED_CONTAINER_TAGS = frozenset({"subProcess", "transaction"})
+_EMBEDDED_CONTAINER_TAGS = frozenset({"subProcess", "transaction", "adHocSubProcess"})
 _COMPENSATION_HELPER_PREFIX = "__m8f_compensation_"
 
 

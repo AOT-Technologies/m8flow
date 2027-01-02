@@ -417,3 +417,32 @@ def test_catalog_still_validates_data_stores_in_existing_releases_with_conversat
         with pytest.raises(ApiError) as error:
             _reject_unsupported_constructs(xml.replace('dataStoreRef="shared"', 'dataStoreRef="missing"'), authoring=False)
         assert error.value.error_code == "validation_error"
+
+
+AD_HOC = (
+    '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p">'
+    '<adHocSubProcess id="checks"><userTask id="a"/></adHocSubProcess></process></definitions>'
+)
+
+
+def test_ad_hoc_subprocess_is_refused_on_save_by_a_core_without_support(monkeypatch):
+    monkeypatch.delattr(api, "validate_ad_hoc_bpmn", raising=False)
+    with pytest.raises(ApiError, match="does not support ad-hoc sub-processes") as error:
+        _reject_unsupported_constructs(AD_HOC)
+    assert (error.value.error_code, error.value.status_code) == ("unsupported_bpmn", 400)
+    _reject_unsupported_constructs(AD_HOC, authoring=False)
+
+
+def test_ad_hoc_subprocess_is_checked_by_core_on_save(monkeypatch):
+    checked = []
+    monkeypatch.setattr(api, "validate_ad_hoc_bpmn", checked.append, raising=False)
+    _reject_unsupported_constructs(AD_HOC)
+    assert checked == [AD_HOC]
+
+    def refuse(_xml):
+        raise ValidationError("Ad-hoc subprocess 'checks' contains no activity")
+
+    monkeypatch.setattr(api, "validate_ad_hoc_bpmn", refuse, raising=False)
+    with pytest.raises(ApiError, match="'checks' contains no activity") as error:
+        _reject_unsupported_constructs(AD_HOC)
+    assert (error.value.error_code, error.value.status_code) == ("unsupported_bpmn", 400)

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:spiffworkflow="http://spiffworkflow.org/bpmn/schema/1.0/core"  id="Def_row54" targetNamespace="http://bpmn.io/schema/bpmn" exporter="M8Flow BPMN 2.0 sample generator" exporterVersion="1.0">
+  <bpmn:process id="bpmn2_row54_adhoc_subprocess" name="Row 54 - Ad-hoc sub-process" isExecutable="true">
+    <bpmn:documentation>Excel row #54 | DOC-29 | Ad-hoc sub-process
+How to test: Start. Complete 'Background check' first, then 'Verify documents'. Leave 'Add notes' untouched.
+Expected: No eval TypeError / KeyError 'data_objects'. All 3 tasks are offered together in any order; after the two required ones the completion condition is true, 'Add notes' is cancelled and 'Onboarding complete' is created.</bpmn:documentation>
+    <bpmn:startEvent id="StartEvent_1" name="Start" />
+    <bpmn:scriptTask id="Task_init" name="Open case"><bpmn:script>docs_verified = False
+background_checked = False
+notes_added = False</bpmn:script></bpmn:scriptTask>
+    <bpmn:adHocSubProcess id="Adhoc_checks" name="Onboarding checks (any order)" ordering="Parallel" cancelRemainingInstances="true">
+      <bpmn:userTask id="Adhoc_docs" name="Verify documents"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row54-docs-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row54-docs-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+      <bpmn:userTask id="Adhoc_bg" name="Background check"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row54-bg-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row54-bg-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask>
+      <bpmn:userTask id="Adhoc_notes" name="Add notes (optional)"><bpmn:extensionElements><spiffworkflow:properties><spiffworkflow:property name="formJsonSchemaFilename" value="row54-notes-form-schema.json" /><spiffworkflow:property name="formUiSchemaFilename" value="row54-notes-form-uischema.json" /></spiffworkflow:properties></bpmn:extensionElements></bpmn:userTask><bpmn:completionCondition xsi:type="bpmn:tFormalExpression">docs_verified and background_checked</bpmn:completionCondition></bpmn:adHocSubProcess>
+    <bpmn:manualTask id="Task_done" name="Onboarding complete" />
+    <bpmn:endEvent id="EndEvent_1" name="Done" />
+    <bpmn:sequenceFlow id="Flow_StartEvent_1_Task_init" sourceRef="StartEvent_1" targetRef="Task_init" />
+    <bpmn:sequenceFlow id="Flow_Task_init_Adhoc_checks" sourceRef="Task_init" targetRef="Adhoc_checks" />
+    <bpmn:sequenceFlow id="Flow_Adhoc_checks_Task_done" sourceRef="Adhoc_checks" targetRef="Task_done" />
+    <bpmn:sequenceFlow id="Flow_Task_done_EndEvent_1" sourceRef="Task_done" targetRef="EndEvent_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Def_row54">
+    <bpmndi:BPMNPlane id="BPMNPlane_Def_row54" bpmnElement="bpmn2_row54_adhoc_subprocess">
+      <bpmndi:BPMNShape id="Adhoc_checks_di" bpmnElement="Adhoc_checks" isExpanded="true"><dc:Bounds x="470" y="55" width="520" height="165" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1"><dc:Bounds x="202" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_init_di" bpmnElement="Task_init"><dc:Bounds x="340" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Adhoc_docs_di" bpmnElement="Adhoc_docs"><dc:Bounds x="510" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Adhoc_bg_di" bpmnElement="Adhoc_bg"><dc:Bounds x="680" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Adhoc_notes_di" bpmnElement="Adhoc_notes"><dc:Bounds x="850" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_done_di" bpmnElement="Task_done"><dc:Bounds x="1190" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_1_di" bpmnElement="EndEvent_1"><dc:Bounds x="1392" y="122" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_StartEvent_1_Task_init_di" bpmnElement="Flow_StartEvent_1_Task_init"><di:waypoint x="238" y="140" /><di:waypoint x="340" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_init_Adhoc_checks_di" bpmnElement="Flow_Task_init_Adhoc_checks"><di:waypoint x="440" y="140" /><di:waypoint x="470" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Adhoc_checks_Task_done_di" bpmnElement="Flow_Adhoc_checks_Task_done"><di:waypoint x="990" y="140" /><di:waypoint x="1190" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Task_done_EndEvent_1_di" bpmnElement="Flow_Task_done_EndEvent_1"><di:waypoint x="1290" y="140" /><di:waypoint x="1392" y="140" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
