@@ -1451,7 +1451,8 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                     400,
                 )
 
-    # Authoring only, too: an ad-hoc release never started before core ran them.
+    # Authoring only, too: a published release may have one on a branch it never
+    # takes, so it keeps starting; core fails the instance if it is reached.
     if authoring and next(root.iter(BPMN + "adHocSubProcess"), None) is not None:
         validate = getattr(api, "validate_ad_hoc_bpmn", None)
         if validate is None:

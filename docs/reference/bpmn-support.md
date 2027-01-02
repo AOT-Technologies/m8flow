@@ -16,7 +16,7 @@ file contains one of the following constructs, the save fails with the
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
-| Unsupported ad-hoc sub-processes | `adHocSubProcess` with `ordering="Sequential"`, without any task, with a completion condition that is not a Python expression, or with a start event, end event, event subprocess or compensation handler directly inside. An installed core that cannot run ad-hoc sub-processes rejects all of them. |
+| Unsupported ad-hoc sub-processes | `adHocSubProcess` with `ordering="Sequential"`, without any task, with tasks that can never start because they only follow each other, with a completion condition that is not a Python expression, or with a start event, end event, event subprocess or compensation handler directly inside. An installed core that cannot run ad-hoc sub-processes rejects all of them. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the correlation and routing requirements below, or an inline compensation handler as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
@@ -48,7 +48,9 @@ properties panel.
 
 - The condition is a Python expression, checked each time a task is done. Once it
   is true, the remaining tasks are cancelled and the process continues. A
-  variable that isn't set yet means the condition isn't met.
+  variable that isn't set yet means the condition isn't met. So does a condition
+  that can't be evaluated, such as comparing an empty value or text with a
+  number; the backend logs a warning.
 - Without a condition, or if it is never true, the process continues when all
   tasks are done.
 - If **Cancel remaining instances** is off (`cancelRemainingInstances="false"`),
