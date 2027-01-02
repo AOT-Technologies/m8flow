@@ -30,6 +30,8 @@ after you upgrade.
 
 * Clicking a failed task on the process instance diagram, or the event that caught its error, shows the error code, message, failed task and time. The response body is included only for users who may see task data, with the secret values m8flow knows removed.
 
+* Ad-hoc sub-processes can be saved, published and run once the installed core supports them. All their tasks are offered together and can be done in any order. When the completion condition is true, the remaining tasks are cancelled and the process continues. These models used to save but fail on start; a core without support now refuses them on save. See [Ad-hoc sub-processes](docs/reference/bpmn-support.md#ad-hoc-sub-processes).
+
 ### Changed
 
 * **Check processes that receive numbers or booleans as text.** Values from forms, external form pages and events now keep the type and length they were sent with. Text such as `"1500"` or `"false"` used to become a number or a boolean; it now stays text. A condition like `amount > 1000` then fails, `level == 2` no longer matches, and `approved` is true for the text `"false"`. Send real numbers and booleans, or convert them in a script. Values that are not valid JSON numbers, such as `NaN`, are refused.

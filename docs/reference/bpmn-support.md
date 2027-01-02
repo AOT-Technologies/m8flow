@@ -16,6 +16,7 @@ file contains one of the following constructs, the save fails with the
 | Choreographies | `choreography`, `choreographyTask`, `subChoreography`, `callChoreography`, `globalChoreographyTask`, `choreographyRef`. These are modeling-only; model each participant's process instead. |
 | Unsupported compensation start-event forms | Compensation starts outside an inline event subprocess belonging to a regular embedded subprocess (including top-level placement), additional start events or event definitions, multiple compensation handlers per subprocess (including a boundary handler alongside an inline handler), recursive compensation or Cancel Events inside the handler, and sequence flows entering or leaving the handler. |
 | Complex Gateways | `complexGateway`. Use an Inclusive Gateway to split into or wait for the branches whose conditions are true, or an Exclusive Gateway with conditions to take a single branch. |
+| Unsupported ad-hoc sub-processes | `adHocSubProcess` with `ordering="Sequential"`, without any task, with a completion condition that is not a Python expression, or with a start event, end event, event subprocess or compensation handler directly inside. An installed core that cannot run ad-hoc sub-processes rejects all of them. |
 | Unsupported event subprocesses | `subProcess` with `triggeredByEvent="true"` must have at least one start event. Each start event must have a supported definition: error, escalation, signal, non-interrupting timer, message satisfying the correlation and routing requirements below, or an inline compensation handler as described below. |
 
 An ordinary embedded `subProcess` is allowed. So are event subprocesses that
@@ -35,8 +36,25 @@ The engine runs the following elements:
 | Event definitions | Timer, signal, escalation, error, link |
 | Tasks | Task, user task, manual task, script task, service task, business rule task, sequential and parallel multi-instance activities |
 | Gateways | Exclusive, parallel, inclusive, exclusive event-based |
-| Structure | Embedded subprocess, call activity, pools, lanes, sequence flows with conditions |
+| Structure | Embedded subprocess, ad-hoc sub-process, call activity, pools, lanes, sequence flows with conditions |
 | Data | Data objects, data stores |
+
+### Ad-hoc sub-processes
+
+An ad-hoc sub-process offers all its tasks at the same time, to be done in any
+order. In the designer, turn on **Ad-hoc** for a sub-process, remove its start
+and end events, and enter the **Completion condition** under **Completion** in the
+properties panel.
+
+- The condition is a Python expression, checked each time a task is done. Once it
+  is true, the remaining tasks are cancelled and the process continues. A
+  variable that isn't set yet means the condition isn't met.
+- Without a condition, or if it is never true, the process continues when all
+  tasks are done.
+- If **Cancel remaining instances** is off (`cancelRemainingInstances="false"`),
+  the remaining tasks stay open and must be done as well.
+- Tasks share their values: what one task submits, the others see.
+- A task with an incoming sequence flow is offered after the task before it.
 
 ### Timer start cycles
 

@@ -1451,6 +1451,16 @@ def _reject_unsupported_constructs(xml: str, *, authoring: bool = True) -> Eleme
                     400,
                 )
 
+    # Authoring only, too: an ad-hoc release never started before core ran them.
+    if authoring and next(root.iter(BPMN + "adHocSubProcess"), None) is not None:
+        validate = getattr(api, "validate_ad_hoc_bpmn", None)
+        if validate is None:
+            raise ApiError("unsupported_bpmn", "The installed core does not support ad-hoc sub-processes", 400)
+        try:
+            validate(xml)
+        except ValidationError as exc:
+            raise ApiError("unsupported_bpmn", str(exc), 400) from exc
+
     if next(root.iter(BPMN + "dataStore"), None) is not None or next(root.iter(BPMN + "dataStoreReference"), None) is not None:
         try:
             api.validate_data_store_bpmn(xml)
