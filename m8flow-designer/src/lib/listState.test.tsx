@@ -33,6 +33,7 @@ describe('useListParams', () => {
   it.each([
     ['/processes', 'search=private'], ['/process-instances', 'search=private&page=3'],
     ['/task-review', 'page=3'], ['/templates', 'search=private&page=3'], ['/tenants', 'search=private'],
+    ['/dmn-library', 'search=private&page=3'],
     ['/tenant-management', 'search=private&page=3'], ['/tenant-management/t1', 'search=private&page=3'],
     ['/connectors', 'search=private'], ['/system/nats', 'source=consumer&page=3'], ['/processes/', 'search=private'],
   ])('resets remembered list queries on tenant switch at %s', (path, query) => {

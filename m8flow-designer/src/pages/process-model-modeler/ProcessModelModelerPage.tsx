@@ -53,6 +53,7 @@ import { AddProcessModelFileDialog, fileOpensInModeler } from '@/pages/process-m
 import { ProcessModelVersionHistory } from '@/pages/process-model-detail/components/ProcessModelVersionHistory';
 import { ProcessModelVersionStatus } from '@/pages/process-model-detail/components/ProcessModelVersionStatus';
 import { useProcessModelVersionPermissions } from '@/pages/process-model-detail/components/useProcessModelVersionPermissions';
+import { canPublishAgain, dmnPagePath, fetchDmnLibrary, type DmnLibraryItem } from '@/lib/dmnLibraryApi';
 import { downloadTextFile } from '@/lib/download';
 import { encodeProcessModelId } from '@/lib/processModelId';
 import { useActiveTenant, useCapabilities } from '@/components/session/hooks';
@@ -116,6 +117,7 @@ export default function ProcessModelModelerPage() {
     canUpdateProcessModelFiles,
     canDeleteProcessModelFiles,
     decisionRegistryEnabled,
+    canReadDmnLibrary,
   } = useCapabilities();
   // super-admin may edit catalog files when a concrete tenant is selected.
   /** Tenant the backend resolved this model to, for All-Tenants navigation
@@ -188,6 +190,7 @@ export default function ProcessModelModelerPage() {
       published_version: version.published_version,
       draft_version: version.draft_version,
       has_unpublished_changes: version.has_unpublished_changes,
+      library_update_available: version.library_update_available,
     });
   }, []);
   const versionPermissions = useProcessModelVersionPermissions(
@@ -318,6 +321,20 @@ export default function ProcessModelModelerPage() {
       cancelled = true;
     };
   }, [tenantId]);
+
+  // Shared DMN files for Business Rule Tasks. Like the searches above, the
+  // field only loses its options when this fails.
+  const [dmnLibrary, setDmnLibrary] = useState<DmnLibraryItem[]>([]);
+  const offersLibrary = canReadDmnLibrary && Boolean(decisionRegistryEnabled) && !needsTenantToWrite;
+  useEffect(() => {
+    setDmnLibrary([]);
+    if (!offersLibrary) return undefined;
+    let cancelled = false;
+    fetchDmnLibrary(effectiveTenantId)
+      .then((items) => { if (!cancelled) setDmnLibrary(items); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [effectiveTenantId, offersLibrary]);
 
   // Call Activity's "Launch Editor" (Task Configuration Parity plan, Phase
   // 3) — resolves the called process model's *primary* file (same lookup
@@ -804,7 +821,7 @@ export default function ProcessModelModelerPage() {
           onSetPrimary={() => void handleSetPrimary()}
           onViewXml={() => void handleViewXml()}
           status={modelStatus}
-          pendingDraft={versionState.has_unpublished_changes}
+          pendingDraft={canPublishAgain(versionState)}
           versioned={Boolean(versionState.working_revision)}
           timerStartSchedules={timerStartSchedules}
           onPublish={
@@ -879,6 +896,12 @@ export default function ProcessModelModelerPage() {
               onDirtyChange={handleDirtyChange}
               files={modelFiles}
               listAllDecisions={Boolean(decisionRegistryEnabled)}
+              dmnLibrary={dmnLibrary}
+              onLaunchLibraryDmn={canReadDmnLibrary ? (key) => {
+                const to = dmnPagePath(key, tenantId);
+                if (dirty) setLeaveTo(to);
+                else navigate(to);
+              } : undefined}
               onReadFile={handleReadModelFile}
               onWriteFile={handleWriteModelFile}
               onCreateFile={handleCreateModelFile}

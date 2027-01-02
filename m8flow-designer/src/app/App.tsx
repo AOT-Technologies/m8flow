@@ -62,6 +62,8 @@ const SecretShowPage = lazyPage(() => import('@/pages/configuration/SecretShowPa
 const NatsEmailConfigPage = lazyPage(() => import('@/pages/configuration/NatsEmailConfigPage'));
 const NamedValuesPage = lazyPage(() => import('@/pages/configuration/NamedValuesPage'));
 const NamedValueEditPage = lazyPage(() => import('@/pages/configuration/NamedValueEditPage'));
+const DmnLibraryPage = lazyPage(() => import('@/pages/dmn-library/DmnLibraryPage'));
+const DmnLibraryEntryPage = lazyPage(() => import('@/pages/dmn-library/DmnLibraryEntryPage'));
 const ConnectorsPage = lazyPage(() => import('@/pages/connectors/ConnectorsPage'));
 const ConnectorProfilesPage = lazyPage(() => import('@/pages/connectors/ConnectorProfilesPage'));
 const ConnectorProfileEditPage = lazyPage(() => import('@/pages/connectors/ConnectorProfileEditPage'));
@@ -143,6 +145,22 @@ function AppShellRoutes() {
           element={
             <Suspense fallback={<LoadingFallback labelKey="shell.routeLoading.template" />}>
               <TemplateModelerPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="dmn-library"
+          element={
+            <Suspense fallback={<LoadingFallback labelKey="shell.routeLoading.dmnLibrary" />}>
+              <DmnLibraryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="dmn-library/:dmnKey"
+          element={
+            <Suspense fallback={<LoadingFallback labelKey="shell.routeLoading.dmnLibrary" />}>
+              <DmnLibraryEntryPage />
             </Suspense>
           }
         />

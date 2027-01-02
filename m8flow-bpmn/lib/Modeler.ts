@@ -36,6 +36,7 @@ import { customRendererModule } from './features/customRenderer';
 import { droppedConstructReplaceFilterModule } from './features/droppedConstructCreate';
 import { droppedConstructPanelModule } from './features/droppedConstructPanel';
 import { errorPropertiesModule } from './features/errorProperties';
+import { libraryDecisionVersionModule } from './features/libraryDecisionVersion';
 import { externalFormPropertiesModule } from './features/externalFormPropertiesProvider';
 import { callActivityDataMappingsModule } from './features/callActivityDataMappings';
 import {
@@ -82,6 +83,7 @@ Modeler.prototype._m8flowModules = [
   // is by provider priority (400 < spiff's 500), not module position.
   scriptContextPadModule,
   externalFormPropertiesModule,
+  libraryDecisionVersionModule,
   // Adds standard BPMN input/output association editors to Call Activities.
   callActivityDataMappingsModule,
   // Must register after `spiffworkflow` — it finds-and-replaces the

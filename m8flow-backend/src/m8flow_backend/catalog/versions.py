@@ -18,7 +18,9 @@ from m8flow_core import api
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
+from m8flow_backend.catalog import dmn_references
 from m8flow_backend.errors import ApiError
+from m8flow_backend.models.dmn_library import DmnLibraryEntry
 from m8flow_backend.models.process_model_version import ProcessModelRelease, ProcessModelState
 
 
@@ -206,7 +208,21 @@ def draft_number(session: Session, model: ProcessModelState) -> int | None:
     latest = release(session, model, model.latest_version)
     if latest is None:
         return 1
-    return latest.version + 1 if latest.contents != model.working else None
+    return latest.version + 1 if dmn_references.authored(latest.contents) != model.working else None
+
+
+def library_update_available(session: Session, latest: ProcessModelRelease | None) -> bool:
+    """Whether publishing again would move a "Latest" library decision to a newer version."""
+    if latest is None or dmn_references.CONTENTS_KEY not in latest.contents:
+        return False
+    pinned = {ref.key: ref.version for ref in dmn_references.references(latest.contents) if ref.latest}
+    if not pinned:
+        return False
+    current = session.execute(select(DmnLibraryEntry.key, DmnLibraryEntry.latest_version).where(
+        DmnLibraryEntry.m8f_tenant_id == latest.m8f_tenant_id, DmnLibraryEntry.key.in_(pinned),
+        DmnLibraryEntry.deleted.is_(False),
+    ))
+    return any(version is not None and version != pinned[key] for key, version in current)
 
 
 def manual_start_available(xml: str, *, bpmn_process_id: str | None = None) -> bool:
@@ -240,6 +256,7 @@ def fields(session: Session, model: ProcessModelState) -> dict[str, Any]:
         "published_version": model.latest_version,
         "draft_version": draft,
         "has_unpublished_changes": model.latest_version is not None and draft is not None,
+        "library_update_available": library_update_available(session, latest),
         "working_revision": model.working_revision,
     }
 
@@ -261,12 +278,14 @@ def replace_working(model: ProcessModelState, contents: dict[str, Any]) -> None:
 
 
 def add_release(
-    session: Session, model: ProcessModelState, *, published_by: str | None, published_at: datetime | None
+    session: Session, model: ProcessModelState, *, published_by: str | None, published_at: datetime | None,
+    contents: dict[str, Any] | None = None,
 ) -> ProcessModelRelease:
     version = (model.latest_version or 0) + 1
     entry = ProcessModelRelease(
         m8f_tenant_id=model.m8f_tenant_id, model_id=model.model_id, generation=model.generation,
-        version=version, contents=model.working, published_by=published_by, published_at=published_at,
+        version=version, contents=model.working if contents is None else contents,
+        published_by=published_by, published_at=published_at,
     )
     session.add(entry)
     model.latest_version = version

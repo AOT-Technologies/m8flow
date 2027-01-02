@@ -413,9 +413,12 @@ Several task types take m8flow-specific settings in the properties panel:
 - **Service task.** Calls a connector operator, such as `http/PostRequestV2`.
   Parameters can contain `M8FLOW_SECRET:<key>` sentinels, and the optional
   `m8flow_profile` parameter selects a connector profile.
-- **Business rule task.** Evaluates a DMN decision table stored in the same
-  process model. A model can have several DMN files, and a DMN file several
-  decisions; each decision id must be defined in only one file.
+- **Business rule task.** Evaluates a DMN decision table from the same
+  process model or from the tenant's DMN library. A model can have several DMN
+  files, and a DMN file several decisions; each decision id must be defined in
+  only one of the model's files. A library decision is stored as
+  `library:<key>:<decision-id>@latest` or `...@<version>`; see
+  [Share decision tables between processes](../how-to/share-decision-tables.md).
 
 ## Files in a process model
 

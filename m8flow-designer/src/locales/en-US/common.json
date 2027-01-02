@@ -84,6 +84,8 @@
     "empty": "No versions yet.",
     "loadFailed": "Could not load version history.",
     "publishChanges": "Publish Changes",
+    "libraryUpdate": "Library update available",
+    "libraryUpdateHint": "A newer version of a shared DMN is published. Publish this process again to use it.",
     "restore": "Restore to Draft",
     "discard": "Discard Changes",
     "restoreTitle": "Restore V{{version}} to draft?",

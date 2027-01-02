@@ -8,6 +8,7 @@ import apiKeys from './en-US/apiKeys.json';
 import celery from './en-US/celery.json';
 import configuration from './en-US/configuration.json';
 import connectors from './en-US/connectors.json';
+import dmnLibrary from './en-US/dmnLibrary.json';
 import mcpConnection from './en-US/mcpConnection.json';
 import mcpTools from './en-US/mcpTools.json';
 import messages from './en-US/messages.json';
@@ -28,6 +29,7 @@ const pages: PageTranslation = {
   celery,
   configuration,
   connectors,
+  dmnLibrary,
   mcpConnection,
   mcpTools,
   messages,

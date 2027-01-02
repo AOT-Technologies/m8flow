@@ -86,6 +86,8 @@
     "empty": "Zatím nejsou žádné verze.",
     "loadFailed": "Historii verzí se nepodařilo načíst.",
     "publishChanges": "Publikovat změny",
+    "libraryUpdate": "K dispozici je aktualizace knihovny",
+    "libraryUpdateHint": "Byla publikována novější verze sdíleného DMN. Chcete-li ji použít, publikujte tento proces znovu.",
     "restore": "Obnovit do konceptu",
     "discard": "Zahodit změny",
     "restoreTitle": "Obnovit V{{version}} do konceptu?",

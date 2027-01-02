@@ -15,7 +15,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from m8flow_backend import catalog, workflow
-from m8flow_backend.catalog import versions
+from m8flow_backend.catalog import dmn_library, dmn_references, versions
 from m8flow_backend.catalog.dmn_decisions import decision_summaries
 from m8flow_backend.errors import ApiError
 from m8flow_backend.models.process_model_template import ProcessModelTemplateModel
@@ -36,6 +36,7 @@ def version_fields(tenant_id: str, model_id: str, status: str) -> dict[str, Any]
         "published_version": None if status == "draft" else 1,
         "draft_version": 1 if status == "draft" else None,
         "has_unpublished_changes": False,
+        "library_update_available": False,
         "working_revision": versions.legacy_revision(legacy[1]) if legacy else None,
         "manual_start_available": versions.release_manual_start_available(legacy[1], model_id, status) if legacy else False,
     }
@@ -229,16 +230,19 @@ def set_primary(model: ProcessModelState, file_name: str, process_id: str | None
 def publish(session: Session, model: ProcessModelState, *, user_id: int, username: str) -> None:
     if model.status == "paused":
         raise ApiError("process_model_paused", "Resume the process before publishing changes.", 409)
-    draft = versions.draft_number(session, model)
-    if draft is None and model.status == "published":
+    contents = dmn_library.release_contents(session, model)
+    latest = versions.release(session, model, model.latest_version)
+    changed = latest is None or latest.contents != contents
+    if not changed and model.status == "published":
         return
-    if draft is not None:
+    if changed:
         selected_process_id(model.working, model.model_id, validate_start=True)
-        entry = versions.add_release(session, model, published_by=username, published_at=datetime.now(UTC))
+        entry = versions.add_release(
+            session, model, published_by=username, published_at=datetime.now(UTC), contents=contents,
+        )
         workflow.deploy_release(session, entry=entry, user_id=user_id)
     else:
-        entry = versions.release(session, model, model.latest_version)
-        workflow.deploy_release(session, entry=entry, user_id=user_id, resume=True)
+        workflow.deploy_release(session, entry=latest, user_id=user_id, resume=True)
     model.status = "published"
     versions.touch(model)
     session.flush()
@@ -266,7 +270,7 @@ def restore(session: Session, model: ProcessModelState, number: int | None) -> N
     entry = versions.release(session, model, number if number is not None else model.latest_version)
     if entry is None:
         raise ApiError("not_found", "Published version not found", 404)
-    versions.replace_working(model, entry.contents)
+    versions.replace_working(model, dmn_references.authored(entry.contents))
 
 
 def history(session: Session, tenant_id: str, model_id: str) -> dict[str, Any]:

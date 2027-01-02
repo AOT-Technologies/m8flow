@@ -21,6 +21,7 @@ import {
   type ScriptUnitTest,
   type ScriptUnitTestRunResult,
 } from '@/lib/api';
+import { canPublishAgain } from '@/lib/dmnLibraryApi';
 import { startErrorMessage } from '@/lib/startProcessError';
 import { AddProcessModelFileDialog, fileOpensInModeler } from './AddProcessModelFileDialog';
 import { CopyProcessModelDialog } from './CopyProcessModelDialog';
@@ -467,7 +468,7 @@ export function ProcessModelOverview({
               </Button>
             ) : null}
             {((status === 'paused' && onChangeStatus)
-              || (status !== 'paused' && (!isPublished || detail.has_unpublished_changes)
+              || (status !== 'paused' && (!isPublished || canPublishAgain(detail))
                 && (onPublish || (!detail.working_revision && onChangeStatus)))) ? (
               <Button
                 type="button"

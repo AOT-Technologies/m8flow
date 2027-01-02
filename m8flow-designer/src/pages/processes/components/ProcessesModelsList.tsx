@@ -27,6 +27,7 @@ import {
   type ProcessModelListItem,
   type ProcessModelStatus,
 } from '@/lib/api';
+import { canPublishAgain } from '@/lib/dmnLibraryApi';
 import { literalTransValues } from '@/i18n';
 import { ActionMenu } from '@/components/library/action-menu/ActionMenu';
 import { ConfirmDialog } from '@/components/library/confirm-dialog/ConfirmDialog';
@@ -395,7 +396,7 @@ export function ProcessesModelsList({
               // pausing something never published is refused with a 400.
               ...(onChangeModelStatus && (normalizeProcessModelStatus(model.status) === 'paused'
                 ? mayChangeStatus
-                : (mayPublish?.(model) ?? true) && (model.status === 'draft' || model.has_unpublished_changes))
+                : (mayPublish?.(model) ?? true) && (model.status === 'draft' || canPublishAgain(model)))
                 ? [
                     {
                       label:

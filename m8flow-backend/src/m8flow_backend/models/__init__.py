@@ -5,6 +5,7 @@
 from m8flow_core.models.tenant import M8flowTenantModel, TenantStatus
 from m8flow_backend.models.celery_task import CeleryTaskModel
 from m8flow_backend.models.data_store import DataStoreModel
+from m8flow_backend.models.dmn_library import DmnLibraryEntry, DmnLibraryVersion
 from m8flow_backend.models.external_form_request import ExternalFormRequestModel
 from m8flow_backend.models.process_instance_cancellation import ProcessInstanceCancellationModel
 from m8flow_backend.models.process_instance_error import ProcessInstanceErrorModel
@@ -36,6 +37,8 @@ __all__ = [
     "ApiLogModel",
     "CeleryTaskModel",
     "ConfigurationModel",
+    "DmnLibraryEntry",
+    "DmnLibraryVersion",
     "ExternalFormRequestModel",
     "HostBase",
     "M8flowNatsApiKeyModel",

@@ -18,6 +18,7 @@ export const LIST_QUERY_KEYS = {
   '/process-instances': ['search', 'status', 'completed', 'startedBy', 'scope', 'sort', 'page', 'perPage'],
   '/task-review': ['page', 'perPage', 'sort', 'assignment'],
   '/templates': ['search', 'visibility', 'order', 'page', 'view'],
+  '/dmn-library': ['search', 'status', 'order', 'page'],
   '/tenants': ['search', 'field', 'status', 'sort', 'dir'],
   '/tenant-management': ['tab', 'search', 'page'],
   '/connectors': ['search'],

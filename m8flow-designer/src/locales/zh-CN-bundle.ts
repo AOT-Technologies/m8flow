@@ -9,6 +9,7 @@ import celery from './zh-CN/celery.json';
 import common from './zh-CN/common.json';
 import configuration from './zh-CN/configuration.json';
 import connectors from './zh-CN/connectors.json';
+import dmnLibrary from './zh-CN/dmnLibrary.json';
 import home from './zh-CN/home.json';
 import mcpConnection from './zh-CN/mcpConnection.json';
 import mcpTools from './zh-CN/mcpTools.json';
@@ -33,6 +34,7 @@ const zh: Translation = {
   common,
   configuration,
   connectors,
+  dmnLibrary,
   home,
   mcpConnection,
   mcpTools,

@@ -114,6 +114,7 @@ active tenant.
 | `GET /v1.0/m8flow/process-groups` | List process groups |
 | `GET /v1.0/m8flow/process-models` | List process models |
 | `POST /v1.0/m8flow/process-models/<model-id>/start` | Start a process instance |
+| `GET /v1.0/m8flow/dmn-library` | List the tenant's shared DMN files. `GET`, `PUT` and `DELETE` on `/<key>`, and `POST` on `/<key>/publish` and `/<key>/restore`, manage one file. |
 | `POST /v1.0/process-instances` | Start a process instance by model identifier in the request body |
 | `GET /v1.0/m8flow/process-instances` | List process instances. `has_failed_cancel=true` keeps those whose cancel is incomplete because an undo step failed. |
 | `GET /v1.0/m8flow/process-instances/<instance-id>` | One process instance |

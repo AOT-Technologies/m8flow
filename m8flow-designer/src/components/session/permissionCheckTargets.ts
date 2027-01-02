@@ -50,6 +50,9 @@ export const permissionCheckTargets = {
   updateTemplateFiles: ['/m8flow/templates/{id}/files/{file}', 'PUT'],
   deleteTemplateFiles: ['/m8flow/templates/{id}/files/{file}', 'DELETE'],
   createProcessModelsFromTemplates: ['/m8flow/templates/{id}/create-process-model', 'POST'],
+  readDmnLibrary: ['/m8flow/dmn-library', 'GET'],
+  // Create, edit, publish, restore and delete share one grant.
+  manageDmnLibrary: ['/m8flow/dmn-library', 'POST'],
   readNatsMonitoring: ['/m8flow/nats/streams', 'GET'],
   readCeleryMonitoring: ['/m8flow/celery/overview', 'GET'],
   // Every Celery control action shares one super-admin grant (/m8flow/celery/control/*).

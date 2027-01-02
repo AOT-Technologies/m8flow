@@ -9,6 +9,7 @@ import celery from './fi/celery.json';
 import common from './fi/common.json';
 import configuration from './fi/configuration.json';
 import connectors from './fi/connectors.json';
+import dmnLibrary from './fi/dmnLibrary.json';
 import home from './fi/home.json';
 import mcpConnection from './fi/mcpConnection.json';
 import mcpTools from './fi/mcpTools.json';
@@ -33,6 +34,7 @@ const fi: Translation = {
   common,
   configuration,
   connectors,
+  dmnLibrary,
   home,
   mcpConnection,
   mcpTools,

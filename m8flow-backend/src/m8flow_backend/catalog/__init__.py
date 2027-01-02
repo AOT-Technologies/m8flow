@@ -37,6 +37,7 @@ from m8flow_backend.catalog.collaboration import (
 from m8flow_backend.observability.log_sanitize import sanitize_log_value
 from m8flow_backend import workflow
 from m8flow_backend.catalog import versioned, versions
+from m8flow_backend.catalog.dmn_decisions import called_decision_ids
 
 LOGGER = logging.getLogger(__name__)
 
@@ -1277,7 +1278,7 @@ def model_dmn_xml(
 def select_dmn_xml(sources: dict[str, str], bpmn_xml: str) -> str | None:
     if not sources:
         return None
-    called = _called_decision_ids(bpmn_xml)
+    called = called_decision_ids(bpmn_xml)
     names = sorted(sources)
     # ponytail: one DMN per definition is core's limit -- a BPMN calling decisions
     # from two files still gets only the first; lift it in m8flow-core if needed.
@@ -1286,16 +1287,6 @@ def select_dmn_xml(sources: dict[str, str], bpmn_xml: str) -> str | None:
 
 def _xml_local_name(tag: Any) -> str:
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
-
-
-def _called_decision_ids(bpmn_xml: str) -> set[str]:
-    """Decisions the BPMN's business rule tasks call: `spiffworkflow:calledDecisionId`,
-    the reference core's Spiff parser resolves."""
-    try:
-        root = SafeElementTree.fromstring(bpmn_xml)
-    except (ParseError, ValueError):
-        return set()
-    return {(el.text or "").strip() for el in root.iter() if _xml_local_name(el.tag) == "calledDecisionId"}
 
 
 def _dmn_decision_id(dmn_xml: str) -> str | None:

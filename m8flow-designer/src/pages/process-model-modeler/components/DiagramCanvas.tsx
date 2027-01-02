@@ -57,6 +57,8 @@ export type DiagramCanvasProps = {
   /** BPMN-only (DmnCanvas doesn't use these yet) — see BpmnCanvasProps. */
   files?: BpmnCanvasFile[];
   listAllDecisions?: BpmnCanvasProps['listAllDecisions'];
+  dmnLibrary?: BpmnCanvasProps['dmnLibrary'];
+  onLaunchLibraryDmn?: BpmnCanvasProps['onLaunchLibraryDmn'];
   onReadFile?: (fileName: string) => Promise<string>;
   onWriteFile?: (fileName: string, content: string) => Promise<void>;
   onCreateFile?: (fileName: string, content: string) => Promise<void>;
@@ -86,6 +88,8 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
       onDirtyChange,
       files,
       listAllDecisions,
+      dmnLibrary,
+      onLaunchLibraryDmn,
       onReadFile,
       onWriteFile,
       onCreateFile,
@@ -116,6 +120,8 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
               onDirtyChange={onDirtyChange}
               files={files}
               listAllDecisions={listAllDecisions}
+              dmnLibrary={dmnLibrary}
+              onLaunchLibraryDmn={onLaunchLibraryDmn}
               onReadFile={onReadFile}
               onWriteFile={onWriteFile}
               onCreateFile={onCreateFile}
@@ -160,6 +166,8 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
             onDirtyChange={onDirtyChange}
             files={files}
             listAllDecisions={listAllDecisions}
+            dmnLibrary={dmnLibrary}
+            onLaunchLibraryDmn={onLaunchLibraryDmn}
             onReadFile={onReadFile}
             onWriteFile={onWriteFile}
             onCreateFile={onCreateFile}

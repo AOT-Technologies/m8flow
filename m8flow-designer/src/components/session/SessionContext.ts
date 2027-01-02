@@ -88,6 +88,8 @@ export type CapabilityFlags = {
   /** `permissions-check` POST on `/m8flow/nats-tokens`: create and revoke. */
   canManageNatsApiKeys: boolean;
   /** Operation-specific UI hints from POST /permissions-check. */
+  canReadDmnLibrary: boolean;
+  canManageDmnLibrary: boolean;
   canCreateProcessModels: boolean;
   canDeleteProcessModels: boolean;
   canCreateProcessGroups: boolean;

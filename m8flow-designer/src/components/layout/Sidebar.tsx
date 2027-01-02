@@ -119,6 +119,7 @@ export type SidebarProps = {
   showSetup?: boolean;
   /** Setup → Templates link when the backend grants template read access. */
   showTemplates?: boolean;
+  showDmnLibrary?: boolean;
   /** Setup → API Keys link when the backend grants NATS API key read access. */
   showApiKeys?: boolean;
   /** Show MCP Connection when its backend read permission is granted. */
@@ -193,6 +194,7 @@ const CONNECTORS_CHILD: SidebarChild = {
   labelKey: 'shell.nav.connectors',
   to: '/connectors',
 };
+const DMN_LIBRARY_CHILD: SidebarChild = { labelKey: 'shell.nav.dmnLibrary', to: '/dmn-library' };
 const API_KEYS_CHILD: SidebarChild = {
   labelKey: 'shell.nav.apiKeys',
   to: '/api-keys',
@@ -304,6 +306,7 @@ function SidebarView({
   showConnectors = false,
   showSetup = true,
   showTemplates = true,
+  showDmnLibrary = false,
   showApiKeys = false,
   showMcpConnection = true,
   showMcpTools = false,
@@ -334,6 +337,7 @@ function SidebarView({
     ...(showNamedValues ? [NAMED_VALUES_CHILD] : []),
     showConnectors ? CONNECTORS_CHILD : SETUP_CHILDREN[1],
     ...(showTemplates ? [SETUP_CHILDREN[2]] : []),
+    ...(showDmnLibrary ? [DMN_LIBRARY_CHILD] : []),
     ...(showApiKeys ? [API_KEYS_CHILD] : []),
   ];
 

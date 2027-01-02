@@ -9,6 +9,7 @@ import celery from './pt-BR/celery.json';
 import common from './pt-BR/common.json';
 import configuration from './pt-BR/configuration.json';
 import connectors from './pt-BR/connectors.json';
+import dmnLibrary from './pt-BR/dmnLibrary.json';
 import home from './pt-BR/home.json';
 import mcpConnection from './pt-BR/mcpConnection.json';
 import mcpTools from './pt-BR/mcpTools.json';
@@ -33,6 +34,7 @@ const ptBR: Translation = {
   common,
   configuration,
   connectors,
+  dmnLibrary,
   home,
   mcpConnection,
   mcpTools,
