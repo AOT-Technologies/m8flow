@@ -50,11 +50,13 @@ USER root
 # module links it): the base ships them, nothing here runs them, and they carry
 # Trivy findings Debian has no fix for. No apt or dpkg runs after this, so the
 # missing Essential packages do not matter.
+# dpkg goes last, in its own step, because apt needs it to purge the others.
 RUN apt-get update \
   && apt-get upgrade -y -q \
   && apt-get purge -y --allow-remove-essential util-linux bsdutils mount login libmount1 \
     libsmartcols1 libblkid1 libuuid1 liblastlog2-2 perl-base ncurses-bin ncurses-base libncursesw6 \
     libsqlite3-0 \
+  && dpkg --purge --force-remove-essential --force-depends dpkg \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=setup /app /app
 COPY --from=setup /app/venv /app/venv

@@ -92,12 +92,14 @@ RUN /usr/local/bin/pip install --no-cache-dir --root-user-action=ignore --upgrad
 # and libsqlite3-0 (only Python's unused sqlite3 module links it): the base
 # ships them, nothing here runs them, and they carry Trivy/Grype findings. No
 # apt or dpkg runs after this, so the missing Essential packages do not matter.
+# dpkg goes last, in its own step, because apt needs it to purge the others.
 RUN apt-get update \
     && apt-get install -y -q --no-install-recommends --only-upgrade zlib1g \
     libssl3t64 openssl openssl-provider-legacy libzstd1 libc6 libc-bin passwd login.defs \
     && apt-get purge -y --allow-remove-essential util-linux bsdutils mount login libmount1 \
     libsmartcols1 libblkid1 libuuid1 liblastlog2-2 perl-base ncurses-bin ncurses-base libncursesw6 \
     libsqlite3-0 apt libapt-pkg7.0 sqv \
+    && dpkg --purge --force-remove-essential --force-depends dpkg \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user and directories
