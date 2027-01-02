@@ -7245,7 +7245,9 @@ components:
         decisions: *dmn_library_decisions
         used_by:
           type: array
-          description: Process models whose draft or current release calls a decision of this DMN
+          description: >-
+            Process models whose draft or current release calls a decision of this DMN.
+            Returned by GET only.
           items:
             type: object
             properties:

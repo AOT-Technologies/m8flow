@@ -28,7 +28,8 @@ export type DmnLibraryUsage = {
 export type DmnLibraryDetail = DmnLibraryItem & {
   dmn_xml: string;
   versions: { version: number; published_at: string | null; published_by: string | null }[];
-  used_by: DmnLibraryUsage[];
+  /** Only `fetchDmn` returns it: the server skips this slow lookup on writes. */
+  used_by?: DmnLibraryUsage[];
 };
 
 const PATH = '/m8flow/dmn-library';

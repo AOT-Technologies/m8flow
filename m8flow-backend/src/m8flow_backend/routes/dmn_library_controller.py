@@ -71,7 +71,10 @@ def create_dmn(body: dict[str, Any]):
 def get_dmn(key: str):
     session = g.db_session
     tenant_id = require_tenant_id(require_current_user())
-    return success_response(dmn_library.detail(session, dmn_library.get(session, tenant_id, key)), 200)
+    result = dmn_library.detail(session, dmn_library.get(session, tenant_id, key))
+    # Only here: it reads every process model, too slow for writes, which hold the tenant's catalog lock.
+    result["used_by"] = dmn_library.usage(session, tenant_id, key)
+    return success_response(result, 200)
 
 
 @handle_api_errors

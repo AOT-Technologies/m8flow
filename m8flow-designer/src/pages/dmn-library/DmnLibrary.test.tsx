@@ -218,7 +218,11 @@ describe('DMN library editor', () => {
     api.fetchDmn.mockResolvedValue({ ...detail, used_by: [
       { process_model_id: 'orders/price', display_name: 'Price order', draft_versions: ['latest'], published_versions: [1] },
     ] });
+    api.updateDmn.mockResolvedValue({ ...detail, used_by: undefined }); // as the server answers a write
     show('/dmn-library/discounts');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click(button(/^Save/));
+    await waitFor(() => expect(api.updateDmn).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     expect(screen.getByRole('link', { name: 'Price order' })).toHaveAttribute('href', '/processes/orders:price');
     expect(screen.getByText('Draft: Latest · Published: 1')).toBeInTheDocument();

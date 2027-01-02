@@ -16,7 +16,7 @@ from typing import Any
 from uuid import uuid4
 
 from defusedxml import ElementTree as SafeElementTree
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from m8flow_backend import catalog
@@ -138,6 +138,7 @@ def create(
     entry.display_name = display_name.strip() or key
     entry.description = description.strip()
     entry.working_xml = dmn_xml
+    entry.latest_version = None  # a reused key offers nothing until its own first publish
     entry.deleted = False
     _touch(entry)
     session.flush()
@@ -164,7 +165,10 @@ def publish(session: Session, entry: DmnLibraryEntry, *, username: str) -> None:
     latest = version(session, entry, entry.latest_version)
     if latest is not None and latest.dmn_xml == entry.working_xml:
         return
-    number = (entry.latest_version or 0) + 1
+    # Not `latest_version`: a deleted DMN with this key may have left versions.
+    number = (session.scalar(select(func.max(DmnLibraryVersion.version)).where(
+        DmnLibraryVersion.m8f_tenant_id == entry.m8f_tenant_id, DmnLibraryVersion.key == entry.key,
+    )) or 0) + 1
     session.add(DmnLibraryVersion(
         m8f_tenant_id=entry.m8f_tenant_id, key=entry.key, version=number, dmn_xml=entry.working_xml,
         published_at=datetime.now(UTC), published_by=username,
@@ -296,7 +300,6 @@ def detail(session: Session, entry: DmnLibraryEntry) -> dict[str, Any]:
         "versions": [
             {"version": number, "published_at": at.isoformat(), "published_by": by} for number, at, by in history
         ],
-        "used_by": usage(session, entry.m8f_tenant_id, entry.key),
     }
 
 

@@ -311,13 +311,27 @@ def test_models_without_library_decisions_are_stored_as_before(tenant):
     assert set(release.contents) == {"files", "primary_file_name", "primary_process_id"}
 
 
+def test_latest_never_means_the_deleted_dmn_that_had_the_same_key(tenant):
+    tenant.publish_dmn(dmn("deleted"))
+    dmn_library.delete(tenant.session, dmn_library.get(tenant.session, tenant.id, "discounts"))
+    tenant.session.commit()
+    dmn_library.create(tenant.session, tenant.id, "discounts", dmn_xml=dmn("new"))
+    model = tenant.model("m/uses", bpmn(LATEST))
+    with pytest.raises(ApiError, match="has no published version"):
+        tenant.publish(model)
+
+    tenant.publish_dmn(dmn("new"))
+    tenant.publish(model)
+    assert data(tenant.start("m/uses"))["discount"] == "new"
+
+
 def test_a_dmn_cannot_be_deleted_while_a_draft_or_current_release_uses_it(tenant):
     tenant.publish_dmn(dmn("v1"))
     model = tenant.model("m/uses", bpmn(LATEST))
     entry = dmn_library.get(tenant.session, tenant.id, "discounts")
 
     def used_by():
-        rows = dmn_library.detail(tenant.session, entry)["used_by"]
+        rows = dmn_library.usage(tenant.session, tenant.id, entry.key)
         return [(row["process_model_id"], row["draft_versions"], row["published_versions"]) for row in rows]
 
     assert used_by() == [("m/uses", ["latest"], [])]

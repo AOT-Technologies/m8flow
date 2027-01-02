@@ -12,7 +12,7 @@ from sqlalchemy import select
 from m8flow_backend import identity
 from m8flow_backend.auth import encode_auth_token
 from m8flow_backend.auth.tenant_context import SELECTED_TENANT_COOKIE_NAME
-from m8flow_backend.catalog import versioned
+from m8flow_backend.catalog import dmn_library, versioned
 from m8flow_backend.models.dmn_library import DmnLibraryVersion
 
 URL = "/v1.0/m8flow/dmn-library"
@@ -123,7 +123,10 @@ def test_a_reused_key_continues_the_version_numbers(client, login, db_session):
         assert client.get(f"{URL}/discounts{path}", headers=headers).status_code == 404
     assert client.delete(f"{URL}/discounts", headers=headers).status_code == 404
 
-    again = _publish(client, headers, _create(client, headers, xml=dmn("new")))
+    draft = _create(client, headers, xml=dmn("new"))
+    assert (draft["latest_version"], draft["has_unpublished_changes"]) == (None, True)
+    assert client.get(URL, headers=headers).json[0]["published_decisions"] == []
+    again = _publish(client, headers, draft)
     assert again["latest_version"] == 2
     assert db_session.scalars(
         select(DmnLibraryVersion.dmn_xml).order_by(DmnLibraryVersion.version)
@@ -239,6 +242,19 @@ def test_super_admin_lists_every_tenant_and_writes_to_the_selected_one(client, l
     assert client.delete(f"{URL}/discounts", headers=root).status_code == 400
     assert client.delete(f"{URL}/discounts?tenantId=t2", headers=root).status_code == 200
     assert [row["tenant_id"] for row in client.get(URL, headers=root).json] == ["t1"]
+
+
+def test_writes_do_not_read_every_process_model(client, login, monkeypatch):
+    headers = login("editor")
+
+    def scanned(*_args):
+        raise AssertionError("a write looked up the DMN's process models")
+
+    monkeypatch.setattr(dmn_library, "usage", scanned)
+    published = _publish(client, headers, _save(client, headers, _create(client, headers), dmn("v2")))
+    restored = client.post(f"{URL}/discounts/restore", headers=_at(headers, published), json={"version": 1})
+    assert restored.status_code == 200
+    assert "used_by" not in restored.json
 
 
 def test_a_dmn_in_use_shows_its_models_and_cannot_be_deleted(client, login, db_session):

@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { formatLocale } from '@/i18n';
 import {
   deleteDmn, dmnErrorMessage, fetchDmn, fetchDmnVersion, publishDmn, restoreDmn, updateDmn, type DmnLibraryDetail,
+  type DmnLibraryUsage,
 } from '@/lib/dmnLibraryApi';
 import { downloadTextFile } from '@/lib/download';
 import { encodeProcessModelId } from '@/lib/processModelId';
@@ -51,6 +52,7 @@ function DmnEditor({ dmnKey, tenantId }: { dmnKey: string; tenantId: string | nu
   const canManage = useCapabilities().canManageDmnLibrary && !(needsTenantForWrite && !tenantId);
   const canvas = useRef<DiagramCanvasHandle>(null);
   const [entry, setEntry] = useState<DmnLibraryDetail | null>(null);
+  const [usedBy, setUsedBy] = useState<DmnLibraryUsage[]>([]);
   // What the canvas opened. Not `entry.dmn_xml`: a save would import the diagram again.
   const [opened, setOpened] = useState<{ xml: string; version: number | null } | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -69,6 +71,7 @@ function DmnEditor({ dmnKey, tenantId }: { dmnKey: string; tenantId: string | nu
       .then((result) => {
         if (cancelled) return;
         setEntry(result);
+        setUsedBy(result.used_by ?? []);
         setOpened({ xml: result.dmn_xml, version: null });
       })
       .catch((err: unknown) => { if (!cancelled) setError(dmnErrorMessage(err, t('dmnLibrary.loadFailed'))); });
@@ -149,7 +152,7 @@ function DmnEditor({ dmnKey, tenantId }: { dmnKey: string; tenantId: string | nu
                 {t('common.modelVersions.history')}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => setDialog('usage')}>
-                {t('dmnLibrary.usedBy', { total: entry.used_by.length })}
+                {t('dmnLibrary.usedBy', { total: usedBy.length })}
               </Button>
               {canManage ? (
                 <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => setDialog('details')}>
@@ -165,7 +168,7 @@ function DmnEditor({ dmnKey, tenantId }: { dmnKey: string; tenantId: string | nu
                   <Button
                     type="button" variant="outline" size="sm" disabled={busy !== null}
                     className={`${tool} text-destructive hover:text-destructive`}
-                    onClick={() => setDialog(entry.used_by.length ? 'usage' : 'delete')}
+                    onClick={() => setDialog(usedBy.length ? 'usage' : 'delete')}
                   >
                     <Trash2 className="size-3.5" aria-hidden />
                     {t('common.delete')}
@@ -265,11 +268,11 @@ function DmnEditor({ dmnKey, tenantId }: { dmnKey: string; tenantId: string | nu
 
       {entry && dialog === 'usage' ? (
         <Modal open onOpenChange={() => setDialog(null)} title={t('dmnLibrary.usedByTitle')}>
-          {entry.used_by.length ? (
+          {usedBy.length ? (
             <>
               {canManage ? <p className="text-sm text-muted-foreground">{t('dmnLibrary.inUse')}</p> : null}
               <ul className="divide-y divide-border">
-                {entry.used_by.map((model) => (
+                {usedBy.map((model) => (
                   <li key={model.process_model_id} className="py-3 text-sm">
                     <Link
                       className="font-medium text-info"
